@@ -361,7 +361,21 @@ fn scan_one(d: &Definition, hw: &specs::Specs, h: &History) -> R<Value> {
     let now = d.read()?;
     eligible(d, hw, h, &now)?;
     let want = d.desired(&now)?;
-    Ok(json!({"id":d.id,"now":now,"want":want,"supported":true,"current":d.describe(&now)}))
+    let reset = changed_back(d, h, &now, &want);
+    Ok(
+        json!({"id":d.id,"now":now,"want":want,"supported":true,"current":d.describe(&now),"reset":reset}),
+    )
+}
+// True when Atrium's last write for this choice was an apply and Windows no longer has it.
+// `after` is the last value Atrium wrote. An apply only records values that meet the target, so
+// the target check also excludes undos recorded before the `restored` flag existed. Comparing
+// with the current target rather than the stored string ignores unrelated edits to a merged
+// value, such as another DirectX preference.
+fn changed_back(d: &Definition, h: &History, now: &State, want: &str) -> bool {
+    h.original.get(&d.id).is_some_and(|o| {
+        let applied = Some(o.after.clone());
+        !o.restored && now.as_deref() != Some(want) && d.desired(&applied).ok() == applied
+    })
 }
 
 // A privileged request contains IDs and fingerprints only. Derive writes from
@@ -537,6 +551,7 @@ pub fn apply(dir: &Path, picks: &[Pick]) -> R<Vec<String>> {
                 before,
                 after: p.value.clone(),
                 location: String::new(),
+                restored: false,
             });
         }
     }
@@ -701,6 +716,58 @@ mod tests {
             "HDR=0;SwapEffectUpgradeEnable=1;"
         );
         assert!(merge("SwapEffectUpgradeEnable=unknown;", f).is_err())
+    }
+    #[test]
+    fn notices_settings_changed_back() {
+        let check = |id: &str, before: State, after: &str, restored: bool, now: State| {
+            let d = lookup(id).unwrap();
+            let mut h = History::default();
+            h.original.insert(
+                id.into(),
+                Change {
+                    id: id.into(),
+                    before,
+                    after: after.into(),
+                    location: String::new(),
+                    restored,
+                },
+            );
+            let want = d.desired(&now).unwrap();
+            changed_back(d, &h, &now, &want)
+        };
+        let on = || Some("1".to_string());
+        let off = || Some("0".to_string());
+        // Applied, then Windows put the old value back or removed it.
+        assert!(check("game-mode-on", off(), "1", false, off()));
+        assert!(check("game-mode-on", None, "1", false, None));
+        // Still applied.
+        assert!(!check("game-mode-on", off(), "1", false, on()));
+        // Undone, in this version and in journals written before the restored flag.
+        assert!(!check("game-mode-on", off(), "1", true, off()));
+        assert!(!check("game-mode-on", off(), "0", false, off()));
+        // Undoing a missing value stores "", which is this setting's target.
+        assert!(!check("classic-menu", None, "", true, None));
+        assert!(check("classic-menu", None, "", false, None));
+        // Another DirectX preference changed but ours is still set.
+        let dx = |s: &str| Some(s.to_string());
+        let wrote = "VRR=1;SwapEffectUpgradeEnable=1;";
+        assert!(!check(
+            "windowed-games",
+            dx("VRR=1;"),
+            wrote,
+            false,
+            dx("VRR=0;SwapEffectUpgradeEnable=1;")
+        ));
+        assert!(check(
+            "windowed-games",
+            dx("VRR=1;"),
+            wrote,
+            false,
+            dx("VRR=1;SwapEffectUpgradeEnable=0;")
+        ));
+        // Never applied.
+        let d = lookup("game-mode-on").unwrap();
+        assert!(!changed_back(d, &History::default(), &off(), "1"));
     }
     #[test]
     fn partial_failure_rolls_back_without_touching_new_edits() {

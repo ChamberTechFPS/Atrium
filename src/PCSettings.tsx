@@ -49,6 +49,7 @@ type Choice = PCInfo & {
   want: string;
   supported: boolean;
   ready: boolean;
+  reset?: boolean;
 };
 const groups: Record<string, [LucideIcon, string]> = {
   "Gaming & input": [
@@ -196,6 +197,9 @@ function Card({
                 <span className="good">Already set · {r.target}</span>
               ) : (
                 <>
+                  {r.reset && r.ready && (
+                    <span className="changedTag">Changed back ·</span>
+                  )}
                   {r.current ?? r.now ?? "Windows default"}
                   <ArrowRight />
                   <b>{r.target}</b>

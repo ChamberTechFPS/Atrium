@@ -26,6 +26,8 @@ PC settings has nine categories. **Add** saves a choice to the active profile. C
 
 **Source & details** shows exactly which values a choice touches. Review explains what you gain, what might stop working, the scope and when a change takes effect. Entries marked **Caution** require extra confirmation. See [the offline Windows guide](WINDOWS.md) for the full list.
 
+**Changed back** appears on Home when a Windows or game update, another app or an in-game menu reverses a setting Atrium applied. Each scan compares the values Atrium last wrote with the current ones. Re-apply reviews only those settings, separately for Windows and each game. Settings you've removed from the active profile, undone sessions and running games are left out. Game detection starts with sessions applied in this version and covers the ten sessions Recovery keeps.
+
 Game settings retains **Keep current** and **Show pending only**. Expand **Recent changes** on Home or open **Recovery** to see change reports. Undo applies to the last session, which can include both scopes in older versions.
 
 Close any older copy of Atrium first. Run `Atrium.exe` beside `WebView2Loader.dll` with Microsoft Edge WebView2 Runtime installed. This unsigned development build needs no installation. Start it normally. Scanning is read-only. Machine-wide changes request administrator access at apply or restore time.

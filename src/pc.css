@@ -290,3 +290,7 @@ dialog code {
   .pcCards{gap:10px}
   .pcGroup .topic span{font-size:12px}
 }
+.pcState .changedTag {
+  color: #efbe85;
+  font-weight: 560;
+}

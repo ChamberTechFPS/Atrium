@@ -205,3 +205,13 @@ input.visuallyHidden{padding:0;border:0;width:1px;height:1px}
  .homeEmpty,.homeSections .noHistory{min-height:134px}
 }
 
+.changedBack{display:flex;align-items:center;gap:18px;flex-wrap:wrap;border:1px solid #5a4a33;background:#241f19;border-radius:16px;padding:18px clamp(20px,2.4vw,30px);margin-bottom:22px}
+.changedBack>svg{color:#efbe85;width:24px;height:24px}
+.changedBack .grow{flex:1 1 280px;min-width:0}
+.changedBack h2{font-size:17px;margin:0 0 4px}
+.changedBack p{margin:0;color:#d4c9b8;line-height:1.5}
+.changedBackList{display:flex;flex-wrap:wrap;gap:10px}
+.changedBackList button{background:#302819;border-color:#5f4e35;gap:10px}
+.changedBackList button:hover{background:#3b3120}
+.changedBackList svg{color:#efbe85}
+.changedBackList b{color:#f6d7ac;font-weight:570}

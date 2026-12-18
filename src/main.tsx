@@ -25,6 +25,7 @@ import {
   FolderClock,
   Plus,
   ArrowLeft,
+  RotateCcw,
 } from "lucide-react";
 import { plan, definitions, picks, parseProfile, setRule } from "./model.mjs";
 import "./style.css";
@@ -43,6 +44,8 @@ type Row = Partial<PCInfo> & {
   supported: boolean;
   why: string;
   source?: string;
+  /** Atrium applied this value and something has since changed it back. */
+  reset?: boolean;
 };
 type Item = Row & {
   key: string;
@@ -227,26 +230,43 @@ function App() {
     game?.slug ?? "",
   );
   const playing = (g: Game) => active.includes(g.slug);
-  const gamePicks =
-    game && !playing(game) && !game.issue ? picks(settings) : [];
+  const editable = (g: Game) => !playing(g) && !g.issue && !g.manual.length;
   const pcScope = page === 0 || page === 1;
+  // Re-apply reviews only the settings that were changed back, not everything pending.
+  const [resetOnly, onlyResets] = useState(false);
+  const resetsOnly = resetOnly && modal === "review";
+  const review = (
+    pcScope ? windows : game && editable(game) ? settings : []
+  ).filter((r) => r.ready && (!resetsOnly || r.reset));
   const pcPending = picks(windows).length;
   const pcMatched = windows.filter(r=>r.reason==="Already set").length;
   const pcUnavailable = windows.filter(r=>r.reason==="Unavailable"||r.reason==="Incompatible choice").length;
   const scopeName = pcScope ? "Windows" : game?.name;
-  const count = pcScope ? picks(windows).length : gamePicks.length;
+  const count = review.length;
   const [filter, setFilter] = useState(false);
   const labelCount = (n: number) => (n === 1 ? "1 change" : n + " changes");
   const available = (g: Game) =>
     picks(plan(g.rows, profile.rules, g.slug)).length;
+  const changedBack = (items: Item[]) =>
+    items.filter((r) => r.ready && r.reset).length;
+  const gameResets = (g: Game) =>
+    changedBack(plan(g.rows, profile.rules, g.slug));
+  const settingCount = (n: number) => (n === 1 ? "1 setting" : n + " settings");
   const gameStatus = (g: Game) =>
     !g.found || playing(g) || g.manual.length || g.issue
       ? title(g)
-      : available(g)
-        ? labelCount(available(g)) + " to review"
-        : "No pending changes";
+      : gameResets(g)
+        ? settingCount(gameResets(g)) + " changed back"
+        : available(g)
+          ? labelCount(available(g)) + " to review"
+          : "No pending changes";
   const applied = data?.history.length ?? 0;
   const found = games.filter((g) => g.found);
+  const pcResets = changedBack(windows);
+  const resetGames = found
+    .filter(editable)
+    .map((g) => ({ g, n: gameResets(g) }))
+    .filter(({ n }) => n > 0);
   const title = (g: Game) =>
     playing(g)
       ? "Running"
@@ -320,6 +340,7 @@ function App() {
       dialog.current?.showModal();
       dialog.current?.scrollTo(0, 0);
     } else dialog.current?.close();
+    if (modal !== "review") onlyResets(false);
   }, [modal]);
   function update(rules: Profile["rules"]) {
     if (esports) {
@@ -399,8 +420,8 @@ function App() {
     void run(async () => {
       const warnings = await invoke<string[]>("apply", {
         slug: pcScope ? "" : game.slug,
-        windows: pcScope ? picks(windows) : [],
-        game: pcScope ? [] : gamePicks,
+        windows: pcScope ? picks(review) : [],
+        game: pcScope ? [] : picks(review),
         version: data?.version,
       });
       await refresh();
@@ -571,7 +592,7 @@ function App() {
           </small>
         </div>
         <span className={r.ready ? "accent" : ""}>
-          {r.ready ? "Will change" : r.reason}
+          {r.ready ? (r.reset ? "Changed back" : "Will change") : r.reason}
         </span>
         <select
           aria-label={r.name}
@@ -594,9 +615,6 @@ function App() {
       </div>
     );
   }
-  const review = (pcScope ? windows : settings).filter(
-    (r) => r.ready && count > 0,
-  );
   const [acknowledged, acknowledge] = useState(false);
   const needsConsent = pcScope && review.some((r) => r.impact === "Caution");
   const needsAdmin = pcScope && review.some((r) => r.admin);
@@ -918,8 +936,18 @@ function App() {
             {scopeName} · {profile.name}
           </small>
           <h2>
-            Apply {labelCount(count)} to {scopeName}?
+            {resetsOnly ? "Re-apply" : "Apply"} {labelCount(count)} to{" "}
+            {scopeName}?
           </h2>
+          {resetsOnly && (
+            <p>
+              {count === 1 ? "This setting was" : "These settings were"}{" "}
+              changed back after Atrium applied{" "}
+              {count === 1 ? "it" : "them"}, usually by a Windows or game
+              update, another app or an in-game menu. To stop these reminders
+              for a setting, remove it from your profile.
+            </p>
+          )}
           <p>
             {pcScope
               ? "Game files stay untouched."
@@ -1031,7 +1059,41 @@ function App() {
     navigate(0);
   }
   const brand = <button type="button" className="brand" aria-current={page===0&&!setup?"page":undefined} aria-label="Atrium home" title={setup?"Go to Home without saving setup":"Home"} onClick={home}>Atrium<span>.</span></button>;
-  const openReview=()=>{acknowledge(false);show("review")};
+  const openReview=()=>{onlyResets(false);acknowledge(false);show("review")};
+  function reviewResets(g?: Game) {
+    if (g) openGame(g);
+    onlyResets(true);
+    acknowledge(false);
+    show("review");
+  }
+  const changedBackPanel = (pcResets > 0 || resetGames.length > 0) && (
+    <section className="changedBack" aria-labelledby="changed-back-title">
+      <RotateCcw />
+      <div className="grow">
+        <h2 id="changed-back-title">Some settings were changed back</h2>
+        <p>
+          An update, another app or an in-game menu reversed settings Atrium
+          applied. Review them to re-apply.
+        </p>
+      </div>
+      <div className="changedBackList">
+        {pcResets > 0 && (
+          <button disabled={busy} onClick={() => reviewResets()}>
+            <Monitor />
+            <span>Windows · {settingCount(pcResets)}</span>
+            <b>Re-apply</b>
+          </button>
+        )}
+        {resetGames.map(({ g, n }) => (
+          <button key={g.slug} disabled={busy} onClick={() => reviewResets(g)}>
+            <Gamepad2 />
+            <span>{g.name} · {settingCount(n)}</span>
+            <b>Re-apply</b>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
   const displayMode=pc?.width&&pc.height?pc.width+" × "+pc.height:"Resolution unavailable";
   const status=[pcMatched&&(pcMatched===1?"1 PC setting matches":pcMatched+" PC settings match"),pcUnavailable&&pcUnavailable+" unavailable"].filter(Boolean).join(" · ");
   const spotlight=found.slice().sort((a,b)=>Number(playing(b))-Number(playing(a))||Number(b===game)-Number(a===game));
@@ -1097,6 +1159,7 @@ function App() {
           </button>
         )}
         {page===0&&<>
+         {changedBackPanel}
          <section className="launch" aria-label="Your setup">
           <div className="hero profileHero">
            <div className="scope"><Layers/> Active profile</div>

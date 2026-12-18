@@ -274,6 +274,68 @@ const data = {
       result.game.some((x) => x.id === "sg.ShadowQuality"),
       false,
     );
+    // One pending Windows choice and one pending Fortnite setting were changed back after an
+    // apply. Re-apply must send just those, not every other pending change in the profile.
+    const reset = await page.evaluate(() => {
+      const fixture = window.example;
+      const rules = JSON.parse(localStorage.profiles)[+localStorage.profileIndex].rules;
+      const defaults = ["game-mode-on", "menu-delay-off", "min-animate"];
+      const win = fixture.windows.find(
+        (r) =>
+          r.supported &&
+          r.now !== r.want &&
+          (rules["windows/" + r.id] ?? (defaults.includes(r.id) ? "auto" : "protect")) === "auto",
+      );
+      const fortnite = fixture.games.find((g) => g.slug === "fortnite");
+      const row = fortnite.rows.find(
+        (r) => r.supported && r.now !== r.want && rules["fortnite/" + r.id] !== "protect",
+      );
+      win.reset = true;
+      row.reset = true;
+      const pending = fortnite.rows.filter(
+        (r) => r.supported && r.now !== r.want && rules["fortnite/" + r.id] !== "protect",
+      ).length;
+      return { win: win.id, game: row.id, name: row.name, pending };
+    });
+    assert.ok(reset.pending > 1, "fixture needs other pending game settings");
+    await click("Rescan");
+    await page.getByText("Scan complete.").click();
+    const panel = page.locator(".changedBack");
+    await panel.getByText("Windows · 1 setting").waitFor();
+    await panel.getByText("Fortnite · 1 setting").waitFor();
+    await page.locator(".featuredGame").getByText("1 setting changed back").waitFor();
+    await shot("changedBack");
+    await panel.locator("button").filter({ hasText: "Windows" }).click();
+    await page.getByRole("heading", { name: "Re-apply 1 change to Windows?" }).waitFor();
+    await shot("changedBackReview");
+    if (await page.locator(".pcConsent input").count())
+      await page.locator(".pcConsent input").check();
+    await click("Apply and verify");
+    await home();
+    const rewin = await page.evaluate(() => window.applied);
+    assert.deepEqual(rewin.windows.map((x) => x.id), [reset.win]);
+    assert.deepEqual(rewin.game, []);
+    await panel.locator("button").filter({ hasText: "Fortnite" }).click();
+    await page.getByRole("heading", { name: "Re-apply 1 change to Fortnite?" }).waitFor();
+    assert.equal(await page.locator("dialog").getByText(reset.name, { exact: true }).count(), 1);
+    await click("Close");
+    // Closing the dialog leaves reset-only mode: the full review is back.
+    await page.locator(".setting").filter({ hasText: reset.name }).getByText("Changed back").waitFor();
+    await page.getByRole("button", { name: "Review " + reset.pending + " changes" }).click();
+    await page.getByRole("heading", { name: "Apply " + reset.pending + " changes to Fortnite?" }).waitFor();
+    await click("Close");
+    await click("Atrium home");
+    await home();
+    await panel.locator("button").filter({ hasText: "Fortnite" }).click();
+    await click("Apply and verify");
+    await home();
+    const regame = await page.evaluate(() => window.applied);
+    assert.equal(regame.slug, "fortnite");
+    assert.deepEqual(regame.game.map((x) => x.id), [reset.game]);
+    await page.evaluate(() => {
+      window.example.windows.forEach((r) => delete r.reset);
+      window.example.games.forEach((g) => g.rows.forEach((r) => delete r.reset));
+    });
     await page.setViewportSize({ width: 960, height: 680 });
     await chooseProfile("Tournament");
     await page.reload();

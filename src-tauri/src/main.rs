@@ -106,7 +106,26 @@ fn known(s: &catalog::Setting, v: &str) -> bool {
     s.values.keys().any(|x| patch::same_value(v, x))
         || (s.values.is_empty() && !v.contains(['\r', '\n']) && v.len() < 100 && !v.is_empty())
 }
-fn rows(g: &Game, pc: &Pc, nvidia: bool) -> Value {
+/// Raw values Atrium last wrote to a game, from verified sessions still in the journal. Undo
+/// removes its session, so undone writes drop out. Sessions older than the journal's ten are
+/// forgotten, and reports from before 0.6 have no raw values.
+fn applied(h: &History, slug: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for s in h.sessions.iter().rev() {
+        for r in s
+            .report
+            .iter()
+            .filter(|r| r["id"] == slug && r["status"] == "Verified")
+        {
+            if let (Some(k), Some(v)) = (r["key"].as_str(), r["value"].as_str()) {
+                out.insert(k.to_owned(), v.to_owned());
+            }
+        }
+    }
+    out
+}
+fn rows(g: &Game, pc: &Pc, nvidia: bool, h: &History) -> Value {
+    let applied = applied(h, &g.slug);
     let data = target(g, pc)
         .and_then(|(_, p)| fs::read(p).map_err(err))
         .and_then(|b| patch::decode(&b).map(|x| x.1).map_err(err));
@@ -125,7 +144,12 @@ fn rows(g: &Game, pc: &Pc, nvidia: bool) -> Value {
                 && now
                     .as_deref()
                     .is_some_and(|v| known(s, v) || patch::same_value(v, &want));
-            rows.push(json!({"id":s.key,"name":s.label,"why":s.why,"now":now,"want":want,"values":s.values,"supported":supported}));
+            // A game update, the in-game menu or another tool changed what Atrium wrote.
+            let reset = now
+                .as_deref()
+                .zip(applied.get(&s.key))
+                .is_some_and(|(now, wrote)| !patch::same_value(now, wrote));
+            rows.push(json!({"id":s.key,"name":s.label,"why":s.why,"now":now,"want":want,"values":s.values,"supported":supported,"reset":reset}));
         }
     }
     json!({"slug":g.slug,"name":g.name,"found":found,"running":pc.is_running(g),"issue":data.err(),"rows":rows,"manual":g.manual})
@@ -148,6 +172,10 @@ struct Change {
     before: Option<String>,
     after: String,
     location: String,
+    /// In `History::original` only: the last write was an undo, so `after` is a restored value
+    /// rather than an applied one. Undo stores a missing value as "", which can match a target.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    restored: bool,
 }
 impl History {
     fn read(dir: &Path) -> R<Self> {
@@ -184,7 +212,10 @@ impl History {
         for c in &changes {
             self.original
                 .entry(c.id.clone())
-                .and_modify(|o| o.after = c.after.clone())
+                .and_modify(|o| {
+                    o.after = c.after.clone();
+                    o.restored = false
+                })
                 .or_insert_with(|| c.clone());
         }
         self.sessions.insert(
@@ -268,8 +299,8 @@ async fn scan(app: State<'_, App>) -> R<Value> {
         .gpus
         .iter()
         .any(|g| g.name.to_lowercase().contains("nvidia"));
-    let games: Vec<Value> = cat.games.iter().map(|g| rows(g, &pc, nv)).collect();
     let h = History::read(&app.dir)?;
+    let games: Vec<Value> = cat.games.iter().map(|g| rows(g, &pc, nv, &h)).collect();
     let windows = system::scan(&hw, &h);
     Ok(
         json!({"hw":hw,"games":games,"windows":windows,"version":cat.version,"history":h.sessions,"original":h.original.keys().collect::<Vec<_>>()}),
@@ -372,6 +403,7 @@ async fn apply(
                 before,
                 after: digest(&out),
                 location,
+                restored: false,
             });
             file = Some((p, bytes, out));
         }
@@ -390,7 +422,8 @@ async fn apply(
                 .find(|s| s.key == pick.id)
                 .ok_or("Unknown setting")?;
             let display = |v: &String| setting.values.get(v).unwrap_or(v).clone();
-            h.sessions[0].report.push(json!({"id":slug,"label":setting.label,"before":pick.now.as_ref().map(display),"after":display(&pick.value)}));
+            // key and value are the raw write, used to notice when it's changed back.
+            h.sessions[0].report.push(json!({"id":slug,"label":setting.label,"before":pick.now.as_ref().map(display),"after":display(&pick.value),"key":pick.id,"value":pick.value}));
         }
     }
     h.save(dir)?;
@@ -452,7 +485,8 @@ async fn undo(app: State<'_, App>, original: bool) -> R<()> {
     }
     for c in changes {
         if let Some(o) = h.original.get_mut(&c.id) {
-            o.after = c.before.unwrap_or_default()
+            o.after = c.before.unwrap_or_default();
+            o.restored = true
         }
     }
     h.save(dir)
@@ -519,6 +553,7 @@ mod tests {
             before: Some(old),
             after: digest(b"edited"),
             location: p.to_string_lossy().into_owned(),
+            restored: false,
         };
         restore(&dir, &cat, &pc, &change).unwrap();
         assert_eq!(fs::read(&p).unwrap(), b"original");
@@ -536,10 +571,45 @@ mod tests {
                 before: Some(i.to_string()),
                 after: (i + 1).to_string(),
                 location: String::new(),
+                restored: false,
             }]);
         }
         assert_eq!(h.sessions.len(), 10);
         assert_eq!(h.original["x"].before.as_deref(), Some("0"))
+    }
+    #[test]
+    fn remembers_raw_game_writes() {
+        let session = |rows: Value| Session {
+            at: 0,
+            changes: vec![],
+            report: rows.as_array().unwrap().clone(),
+        };
+        let row = |key: &str, value: &str, status: &str| json!({"id":"fortnite","label":key,"before":"x","after":"y","key":key,"value":value,"status":status});
+        // Listed oldest first, then reversed: History::record keeps the newest first.
+        let mut sessions = vec![
+            session(json!([row("sg.ShadowQuality", "0", "Verified")])),
+            session(json!([
+                row("sg.ShadowQuality", "1", "Verified"),
+                row("bUseVSync", "False", "Verified")
+            ])),
+            session(json!([row("FrameRateLimit", "240", "Restored")])),
+            session(
+                json!([{"id":"fortnite","label":"Old","before":"a","after":"b","status":"Verified"}]),
+            ),
+            session(json!([{"id":"cs2","key":"sg.ShadowQuality","value":"9","status":"Verified"}])),
+        ];
+        sessions.reverse();
+        let mut h = History {
+            sessions,
+            ..Default::default()
+        };
+        let got = applied(&h, "fortnite");
+        assert_eq!(got.get("sg.ShadowQuality").map(String::as_str), Some("1"));
+        assert_eq!(got.get("bUseVSync").map(String::as_str), Some("False"));
+        assert_eq!(got.len(), 2);
+        // Undo removes the newest session, so the earlier write is what counts again.
+        h.sessions.drain(..4);
+        assert_eq!(applied(&h, "fortnite")["sg.ShadowQuality"], "0");
     }
     #[test]
     fn fixture() {
