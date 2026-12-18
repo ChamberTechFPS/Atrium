@@ -1,0 +1,2770 @@
+[
+  {
+    "id": "game-mode-on",
+    "name": "Windows Game Mode",
+    "category": "Gaming & input",
+    "why": "Ask Windows to prioritize games while you play.",
+    "risk": "Background work may take longer. Gains depend on the game.",
+    "impact": "Choice",
+    "when": "Next game",
+    "target": "On",
+    "source": "GameOptimizer + Playbook",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\GameBar",
+        "name": "AutoGameModeEnabled",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "auto-game-mode",
+    "name": "Automatic Game Mode detection",
+    "category": "Gaming & input",
+    "why": "Allow Windows to recognize games and use Game Mode automatically.",
+    "risk": "Some games may still need to be identified by Windows.",
+    "impact": "Choice",
+    "when": "Next game",
+    "target": "On",
+    "source": "Playbook · 4-registry.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "SOFTWARE\\Microsoft\\GameBar",
+        "name": "AllowAutoGameMode",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "windowed-games",
+    "name": "Windowed game optimizations",
+    "category": "Gaming & input",
+    "why": "Lower display delay for supported DirectX 10 and 11 games in a window or borderless mode.",
+    "risk": "Some older games may flicker. This leaves your HDR and variable refresh choices alone.",
+    "impact": "Review",
+    "when": "Next game",
+    "target": "On",
+    "source": "Playbook · Enable-WindowedGameOptimizations.ps1",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\DirectX\\UserGpuPreferences",
+        "name": "DirectXUserGlobalSettings",
+        "type": "merge",
+        "set": "SwapEffectUpgradeEnable=1"
+      }
+    ]
+  },
+  {
+    "id": "gpu-scheduling",
+    "name": "GPU scheduling",
+    "category": "Gaming & input",
+    "why": "Let a supported graphics card manage more of its own work. Some frame generation features need this.",
+    "risk": "An unsupported driver can ignore it. Check for stutter or instability after restarting.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "On",
+    "source": "GameOptimizer + Playbook",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
+        "name": "HwSchMode",
+        "type": "dword",
+        "set": "2"
+      }
+    ]
+  },
+  {
+    "id": "game-priority",
+    "name": "Game scheduling priority",
+    "category": "Gaming & input",
+    "why": "Give games that use Windows multimedia scheduling more CPU priority.",
+    "risk": "Background audio or streaming may suffer. Games that skip this scheduler may see no change.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Game priority",
+    "source": "GameOptimizer + Playbook",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+        "name": "SystemResponsiveness",
+        "type": "dword",
+        "set": "10"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+        "name": "Priority",
+        "type": "dword",
+        "set": "6"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+        "name": "Scheduling Category",
+        "type": "sz",
+        "set": "High"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+        "name": "SFIO Priority",
+        "type": "sz",
+        "set": "High"
+      }
+    ]
+  },
+  {
+    "id": "foreground-boost",
+    "name": "Foreground CPU boost",
+    "category": "Gaming & input",
+    "why": "Favor the active window when Windows shares CPU time.",
+    "risk": "Streaming, voice chat or other background apps may become less responsive.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Foreground boost",
+    "source": "GameOptimizer + Playbook",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+        "name": "Win32PrioritySeparation",
+        "type": "dword",
+        "set": "38"
+      }
+    ]
+  },
+  {
+    "id": "mouse-accel-off",
+    "name": "Disable mouse acceleration",
+    "category": "Gaming & input",
+    "why": "Make pointer movement more predictable in Windows and games that use its pointer settings.",
+    "risk": "Your desktop aim will feel different. Games using raw mouse input may be unaffected.",
+    "impact": "Review",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "GameOptimizer + Playbook",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Mouse",
+        "name": "MouseSpeed",
+        "type": "sz",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Mouse",
+        "name": "MouseThreshold1",
+        "type": "sz",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Mouse",
+        "name": "MouseThreshold2",
+        "type": "sz",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "game-capture-off",
+    "name": "Disable Game Bar recording",
+    "category": "Gaming & input",
+    "why": "Avoid recording overhead if you never save Windows gameplay clips.",
+    "risk": "You lose background clips for this account. Keep recording if you use it.",
+    "impact": "Review",
+    "when": "Next game",
+    "target": "Off",
+    "source": "GameOptimizer + Playbook",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "System\\GameConfigStore",
+        "name": "GameDVR_Enabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+        "name": "AppCaptureEnabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "capture-policy",
+    "name": "Block game recording for all users",
+    "category": "Gaming & input",
+    "why": "Prevent Windows game recording across accounts on a shared PC.",
+    "risk": "Other users also lose Game Bar recording. Leave this off to keep their preferences.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Blocked",
+    "source": "GameOptimizer + Playbook",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR",
+        "name": "AllowGameDVR",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "controller-bar",
+    "name": "Disable the Game Bar controller shortcut",
+    "category": "Gaming & input",
+    "why": "Avoid opening the overlay when you press the controller’s Xbox button.",
+    "risk": "That button no longer opens Game Bar.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 4-registry.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "SOFTWARE\\Microsoft\\GameBar",
+        "name": "UseNexusForGameBarEnabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "menu-delay-off",
+    "name": "Instant menus",
+    "category": "Desktop & input",
+    "why": "Open submenus as soon as you hover over them.",
+    "risk": "Accidental hovers can open menus. This changes desktop behavior only.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "No delay",
+    "source": "GameOptimizer + Playbook",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop",
+        "name": "MenuShowDelay",
+        "type": "sz",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "min-animate",
+    "name": "Reduce window animations",
+    "category": "Desktop & input",
+    "why": "Skip the animation when you minimize or restore a window.",
+    "risk": "The transition may feel abrupt. This has no direct effect on game FPS.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Reduced",
+    "source": "Playbook · 4-registry.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop\\WindowMetrics",
+        "name": "MinAnimate",
+        "type": "sz",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "visual-effects",
+    "name": "Simplify Windows effects",
+    "category": "Desktop & input",
+    "why": "Reduce desktop animations and visual effects.",
+    "risk": "Changes several visual preferences together, including cues you may rely on.",
+    "impact": "Review",
+    "when": "Sign out",
+    "target": "Performance",
+    "source": "Playbook · 4-registry.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects",
+        "name": "VisualFXSetting",
+        "type": "dword",
+        "set": "2"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop",
+        "name": "UserPreferencesMask",
+        "type": "binary",
+        "set": "9012038010000000"
+      }
+    ]
+  },
+  {
+    "id": "taskbar-left",
+    "name": "Align taskbar to the left",
+    "category": "Desktop & input",
+    "why": "Put Start and pinned apps at the left edge.",
+    "risk": "Changes where you reach for icons.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Left",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "TaskbarAl",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "hide-view",
+    "name": "Hide Task View on the taskbar",
+    "category": "Desktop & input",
+    "why": "Make room for pinned games by hiding this shortcut.",
+    "risk": "Use Win + Tab to switch desktops.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Hidden",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowTaskViewButton",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "hide-search",
+    "name": "Hide Search on the taskbar",
+    "category": "Desktop & input",
+    "why": "Make room for pinned games by hiding this shortcut.",
+    "risk": "Press the Windows key and type to search.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Hidden",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        "name": "SearchboxTaskbarMode",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "hide-widgets",
+    "name": "Hide Widgets on the taskbar",
+    "category": "Desktop & input",
+    "why": "Make room for pinned games by hiding this shortcut.",
+    "risk": "Glanceable widgets disappear from the taskbar.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Hidden",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "TaskbarDa",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "hide-chat",
+    "name": "Hide Chat on the taskbar",
+    "category": "Desktop & input",
+    "why": "Make room for pinned games by hiding this shortcut.",
+    "risk": "Open messaging from Start instead.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Hidden",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "TaskbarMn",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "hide-copilot",
+    "name": "Hide Copilot on the taskbar",
+    "category": "Desktop & input",
+    "why": "Make room for pinned games by hiding this shortcut.",
+    "risk": "The app may still be installed.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Hidden",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowCopilotButton",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "file-ext",
+    "name": "Show file extensions",
+    "category": "Desktop & input",
+    "why": "See the difference between a settings file and an executable.",
+    "risk": "Renaming the extension can change how the file opens.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Visible",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "HideFileExt",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "hidden",
+    "name": "Show hidden files",
+    "category": "Desktop & input",
+    "why": "Find hidden game configuration folders more easily.",
+    "risk": "You may see files normally hidden to prevent accidental edits.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Visible",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Hidden",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "this-pc",
+    "name": "Open Explorer at This PC",
+    "category": "Desktop & input",
+    "why": "Get straight to your drives when looking for game folders.",
+    "risk": "Home and recent files take an extra click.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "This PC",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "LaunchTo",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "classic-menu",
+    "name": "Classic right-click menu",
+    "category": "Desktop & input",
+    "why": "Reach older Explorer commands without an extra click.",
+    "risk": "Newer shell commands can disappear. Windows updates may ignore this setting.",
+    "impact": "Review",
+    "when": "Sign out",
+    "target": "Classic",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",
+        "name": "(Default)",
+        "type": "sz",
+        "set": ""
+      }
+    ]
+  },
+  {
+    "id": "lock-screen",
+    "name": "Skip the decorative lock screen",
+    "category": "Desktop & input",
+    "why": "Show the sign-in prompt sooner on supported editions.",
+    "risk": "Hides lock screen widgets and images for all accounts. Sign-in is still required.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Skipped",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization",
+        "name": "NoLockScreen",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "access-sticky",
+    "name": "Disable Sticky Keys shortcut",
+    "category": "Desktop & input",
+    "why": "Avoid prompts triggered by pressing Shift five times while playing.",
+    "risk": "Resets other preferences for Sticky Keys. Keep your settings if you rely on this feature.",
+    "impact": "Caution",
+    "when": "Sign out",
+    "target": "Shortcut off",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Accessibility\\StickyKeys",
+        "name": "Flags",
+        "type": "sz",
+        "set": "506"
+      }
+    ]
+  },
+  {
+    "id": "access-toggle",
+    "name": "Disable Toggle Keys shortcut",
+    "category": "Desktop & input",
+    "why": "Avoid prompts triggered by holding Num Lock while playing.",
+    "risk": "Resets other preferences for Toggle Keys. Keep your settings if you rely on this feature.",
+    "impact": "Caution",
+    "when": "Sign out",
+    "target": "Shortcut off",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Accessibility\\ToggleKeys",
+        "name": "Flags",
+        "type": "sz",
+        "set": "58"
+      }
+    ]
+  },
+  {
+    "id": "access-filter",
+    "name": "Disable Filter Keys shortcut",
+    "category": "Desktop & input",
+    "why": "Avoid prompts triggered by holding right Shift while playing.",
+    "risk": "Resets other preferences for Filter Keys. Keep your settings if you rely on this feature.",
+    "impact": "Caution",
+    "when": "Sign out",
+    "target": "Shortcut off",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Accessibility\\Keyboard Response",
+        "name": "Flags",
+        "type": "sz",
+        "set": "122"
+      }
+    ]
+  },
+  {
+    "id": "dark",
+    "name": "Windows dark mode",
+    "category": "Desktop & input",
+    "why": "Use a darker interface for Windows and supported apps.",
+    "risk": "Some apps ignore the theme or become harder to read.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Dark",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "name": "AppsUseLightTheme",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "name": "SystemUsesLightTheme",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "transparency",
+    "name": "Disable transparency",
+    "category": "Desktop & input",
+    "why": "Use solid backgrounds for easier reading.",
+    "risk": "The desktop loses its translucent effects.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "name": "EnableTransparency",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "snap",
+    "name": "Disable Snap Assist",
+    "category": "Desktop & input",
+    "why": "Avoid suggestions after placing a window beside a game.",
+    "risk": "You will need to arrange neighboring windows yourself.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "SnapAssist",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "diagnostics",
+    "name": "Limit Windows diagnostic data",
+    "category": "Privacy & suggestions",
+    "why": "Request the lowest diagnostic level allowed by this Windows edition.",
+    "risk": "Required diagnostics may still be sent. Support has less data for troubleshooting.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Minimum",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+        "name": "AllowTelemetry",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection",
+        "name": "AllowTelemetry",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "diag-loggers",
+    "name": "Reduce diagnostic logging",
+    "category": "Privacy & suggestions",
+    "why": "Stop two Windows telemetry logging sessions from starting at boot.",
+    "risk": "Reduces information available to troubleshoot issues.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\Diagtrack-Listener",
+        "name": "Start",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\SQMLogger",
+        "name": "Start",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "ads-id",
+    "name": "Turn off the advertising ID",
+    "category": "Privacy & suggestions",
+    "why": "Limit personalized ads based on this Windows account.",
+    "risk": "Ads can still appear.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo",
+        "name": "Enabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "usage",
+    "name": "Stop tracking app launches",
+    "category": "Privacy & suggestions",
+    "why": "Limit the app usage history Windows uses for suggestions.",
+    "risk": "Frequently used apps may be harder to find.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_TrackProgs",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "activity",
+    "name": "Limit activity history",
+    "category": "Privacy & suggestions",
+    "why": "Turn off the activity feed and publishing of activity records.",
+    "risk": "Cross-device activity features may stop working.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+        "name": "EnableActivityFeed",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+        "name": "PublishUserActivities",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "copilot-pc",
+    "name": "Disable legacy Copilot for all users",
+    "category": "Privacy & suggestions",
+    "why": "Apply the Windows Copilot policy across this PC.",
+    "risk": "May not affect the standalone Copilot app. Other accounts lose the integrated feature.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+        "name": "TurnOffWindowsCopilot",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "copilot-user",
+    "name": "Disable legacy Copilot for this account",
+    "category": "Privacy & suggestions",
+    "why": "Hide the integrated assistant where the policy is supported.",
+    "risk": "Newer standalone Copilot apps may ignore this policy.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+        "name": "TurnOffWindowsCopilot",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "recall",
+    "name": "Disable Recall snapshots",
+    "category": "Privacy & suggestions",
+    "why": "Prevent Recall from saving screen snapshots on compatible PCs.",
+    "risk": "You cannot search past screen activity. Existing snapshots may be removed by Windows.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+        "name": "DisableAIDataAnalysis",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "click-to-do",
+    "name": "Disable Click to Do",
+    "category": "Privacy & suggestions",
+    "why": "Remove screen-based AI quick actions on supported devices.",
+    "risk": "Text and image shortcuts from Click to Do become unavailable.",
+    "impact": "Choice",
+    "when": "Restart",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+        "name": "DisableClickToDo",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "web-search",
+    "name": "Hide web suggestions in Start",
+    "category": "Privacy & suggestions",
+    "why": "Keep Windows search focused on local results.",
+    "risk": "You may need to search the web separately.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "DisableSearchBoxSuggestions",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "start-suggest",
+    "name": "Hide Start recommendations",
+    "category": "Privacy & suggestions",
+    "why": "Reduce promotional suggestions in Start.",
+    "risk": "You may miss useful recommendations.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_IrisRecommendations",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "start-account",
+    "name": "Reduce Start account prompts",
+    "category": "Privacy & suggestions",
+    "why": "Show fewer account notifications in the Start menu.",
+    "risk": "Some account reminders may be less visible.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_AccountNotifications",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "ai-apps",
+    "name": "Block apps from using Windows AI models",
+    "category": "Privacy & suggestions",
+    "why": "Limit access to system text and image generation features.",
+    "risk": "Apps relying on these models may lose features.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Denied",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\systemAIModels",
+        "name": "Value",
+        "type": "sz",
+        "set": "Deny"
+      }
+    ]
+  },
+  {
+    "id": "dictionary",
+    "name": "Limit typing personalization",
+    "category": "Privacy & suggestions",
+    "why": "Restrict learning from typed words, handwriting and contacts.",
+    "risk": "Suggestions and handwriting recognition may be less accurate.",
+    "impact": "Review",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\InputPersonalization",
+        "name": "RestrictImplicitInkCollection",
+        "type": "dword",
+        "set": "1"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\InputPersonalization",
+        "name": "RestrictImplicitTextCollection",
+        "type": "dword",
+        "set": "1"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\InputPersonalization\\TrainedDataStore",
+        "name": "HarvestContacts",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Personalization\\Settings",
+        "name": "AcceptedPrivacyPolicy",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "search-history",
+    "name": "Disable device search history",
+    "category": "Privacy & suggestions",
+    "why": "Keep recent queries out of personalized search.",
+    "risk": "You lose recent search suggestions.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings",
+        "name": "IsDeviceSearchHistoryEnabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "cloud-search",
+    "name": "Disable cloud search",
+    "category": "Privacy & suggestions",
+    "why": "Exclude Microsoft and work account results from Windows Search.",
+    "risk": "Online files and work results may be harder to find.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings",
+        "name": "IsMSACloudSearchEnabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings",
+        "name": "IsAADCloudSearchEnabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "suggested-apps",
+    "name": "Stop suggested apps",
+    "category": "Privacy & suggestions",
+    "why": "Reduce suggested apps and silent promotional installs.",
+    "risk": "You may miss app recommendations.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SystemPaneSuggestionsEnabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338388Enabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SilentInstalledAppsEnabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "tips",
+    "name": "Reduce Windows tips and ads",
+    "category": "Privacy & suggestions",
+    "why": "Cut down on setup suggestions, promotions and tips.",
+    "risk": "New Windows features may be less discoverable.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SoftLandingEnabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338389Enabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-310093Enabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338393Enabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-353694Enabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-353696Enabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "spotlight",
+    "name": "Hide lock screen tips",
+    "category": "Privacy & suggestions",
+    "why": "Reduce promotional overlays on the lock screen.",
+    "risk": "You lose Spotlight tips and information.",
+    "impact": "Choice",
+    "when": "Sign out",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "RotatingLockScreenOverlayEnabled",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338387Enabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "block-programs",
+    "name": "Block telemetry programs",
+    "category": "Privacy & suggestions",
+    "why": "The Playbook attempts to prevent three diagnostic programs from running.",
+    "risk": "This can disrupt compatibility checks. Atrium leaves executable redirection untouched.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "hosts",
+    "name": "Telemetry domain block list",
+    "category": "Privacy & suggestions",
+    "why": "The Playbook blocks six diagnostic domains using the hosts file.",
+    "risk": "Shared endpoints may also serve troubleshooting tools. Atrium does not edit the hosts file.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · Update-HostsTelemetryBlocks.ps1",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "power-throttling",
+    "name": "Disable power throttling",
+    "category": "Power & performance",
+    "why": "Let background processes use more of the CPU when busy.",
+    "risk": "Battery drain, temperatures and competition with games can increase.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Off",
+    "source": "Playbook · 1-power.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling",
+        "name": "PowerThrottlingOff",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "usb-global",
+    "name": "Clear the old USB suspend override",
+    "category": "Power & performance",
+    "why": "Return global USB power behavior to the active plan.",
+    "risk": "Some USB devices may sleep again.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "System default",
+    "source": "Playbook · 1-power.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Services\\USB",
+        "name": "DisableSelectiveSuspend",
+        "type": "delete",
+        "set": null
+      }
+    ]
+  },
+  {
+    "id": "kernel-memory",
+    "name": "Keep more system code in memory",
+    "category": "Power & performance",
+    "why": "Reduce paging of some Windows components on systems with at least 8 GB of memory.",
+    "risk": "Leaves less memory available for games and can worsen memory pressure.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Resident",
+    "source": "Playbook · 4-registry.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management",
+        "name": "DisablePagingExecutive",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "power-usb",
+    "name": "Keep USB devices awake",
+    "category": "Power & performance",
+    "why": "Avoid idle power transitions for USB devices.",
+    "risk": "Connected devices can draw more power.",
+    "impact": "Review",
+    "when": "Current plan",
+    "target": "Saving off on AC",
+    "source": "Playbook · Set-ChamberPowerPlan.ps1",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "active scheme usb",
+        "name": "usb",
+        "type": "power",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "power-pcie",
+    "name": "Reduce PCI Express power saving",
+    "category": "Power & performance",
+    "why": "Avoid power transitions on the graphics and expansion bus.",
+    "risk": "Can increase idle heat and power draw.",
+    "impact": "Review",
+    "when": "Current plan",
+    "target": "Saving off on AC",
+    "source": "Playbook · Set-ChamberPowerPlan.ps1",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "active scheme pcie",
+        "name": "pcie",
+        "type": "power",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "power-processor",
+    "name": "Performance CPU limits",
+    "category": "Power & performance",
+    "why": "Request full minimum and maximum CPU performance and keep cores available on AC power.",
+    "risk": "Can increase heat and fan noise. Skipped on multi-chip X3D processors with more than eight cores.",
+    "impact": "Review",
+    "when": "Current plan",
+    "target": "100% on AC",
+    "source": "Playbook · Set-ChamberPowerPlan.ps1",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "active scheme processor",
+        "name": "max",
+        "type": "power",
+        "set": "100"
+      },
+      {
+        "hive": "HKLM",
+        "key": "active scheme processor",
+        "name": "min",
+        "type": "power",
+        "set": "100"
+      },
+      {
+        "hive": "HKLM",
+        "key": "active scheme processor",
+        "name": "parking",
+        "type": "power",
+        "set": "100"
+      }
+    ]
+  },
+  {
+    "id": "power-display",
+    "name": "Keep the screen awake",
+    "category": "Power & performance",
+    "why": "Avoid screen blanking while plugged in.",
+    "risk": "Static images increase OLED wear. This conflicts with the five-minute OLED option.",
+    "impact": "Review",
+    "when": "Current plan",
+    "target": "Never on AC",
+    "source": "Playbook · Set-ChamberPowerPlan.ps1",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "active scheme display",
+        "name": "display",
+        "type": "power",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "power-standby",
+    "name": "Prevent automatic sleep",
+    "category": "Power & performance",
+    "why": "Keep long downloads and unattended tasks running on AC power.",
+    "risk": "The computer stays awake until you put it to sleep.",
+    "impact": "Review",
+    "when": "Current plan",
+    "target": "Never on AC",
+    "source": "Playbook · Set-ChamberPowerPlan.ps1",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "active scheme standby",
+        "name": "standby",
+        "type": "power",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "power-disk",
+    "name": "Keep disks awake",
+    "category": "Power & performance",
+    "why": "Avoid spin-up delays on hard drives while plugged in.",
+    "risk": "Increases energy use. SSDs may see little benefit.",
+    "impact": "Review",
+    "when": "Current plan",
+    "target": "Never on AC",
+    "source": "Playbook · Set-ChamberPowerPlan.ps1",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "active scheme disk",
+        "name": "disk",
+        "type": "power",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "power-oled",
+    "name": "Five-minute OLED timeout",
+    "category": "Power & performance",
+    "why": "Turn the screen off after five idle minutes on AC and battery to reduce static image exposure.",
+    "risk": "The screen may turn off while reading. This conflicts with keeping the screen awake.",
+    "impact": "Review",
+    "when": "Current plan",
+    "target": "5 minutes",
+    "source": "Playbook · 8-configure-windows.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "active scheme oled",
+        "name": "display",
+        "type": "power",
+        "set": "300"
+      },
+      {
+        "hive": "HKLM",
+        "key": "active scheme oled",
+        "name": "battery-display",
+        "type": "power",
+        "set": "300"
+      }
+    ]
+  },
+  {
+    "id": "oled-bar",
+    "name": "Auto-hide the taskbar",
+    "category": "Power & performance",
+    "why": "Reduce static elements on OLED screens.",
+    "risk": "Move the pointer to the screen edge to see pinned apps.",
+    "impact": "Choice",
+    "when": "Immediate",
+    "target": "Auto-hide",
+    "source": "Playbook · Enable-OledSafety.ps1",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Explorer",
+        "name": "Taskbar",
+        "type": "shell",
+        "set": "3"
+      }
+    ]
+  },
+  {
+    "id": "fast-start",
+    "name": "Disable Fast Startup",
+    "category": "Power & performance",
+    "why": "Allow a fresh driver start after shutdown while retaining hibernation.",
+    "risk": "Booting after shutdown can take longer.",
+    "impact": "Review",
+    "when": "Shutdown",
+    "target": "Off",
+    "source": "Playbook · Set-ChamberPowerPlan.ps1",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power",
+        "name": "HiberbootEnabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "scheme",
+    "name": "Chamber power plan and hibernation",
+    "category": "Power & performance",
+    "why": "The setup script creates a separate power plan and turns off hibernation on desktops.",
+    "risk": "Replacing an existing plan could erase custom settings. Atrium adjusts the active plan above and keeps hibernation available.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · Set-ChamberPowerPlan.ps1",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "boot",
+    "name": "Boot options",
+    "category": "Power & performance",
+    "why": "The Playbook changes how processors keep time at startup, hides the boot animation and skips the boot menu delay.",
+    "risk": "These settings can complicate recovery or choosing another operating system. Atrium leaves the boot configuration intact.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · 2-bcd.yml",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "ntfs",
+    "name": "Last-access timestamps",
+    "category": "Power & performance",
+    "why": "The Playbook reduces file metadata updates on NTFS drives.",
+    "risk": "Tools relying on access dates can lose information that undo cannot reconstruct.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · 4-registry.yml",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "service-timeout",
+    "name": "Shorter service shutdown",
+    "category": "Power & performance",
+    "why": "Wait 1.5 seconds for services at shutdown.",
+    "risk": "Services may have insufficient time to save data.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "1.5 seconds",
+    "source": "Playbook · 4-registry.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control",
+        "name": "WaitToKillServiceTimeout",
+        "type": "sz",
+        "set": "1500"
+      }
+    ]
+  },
+  {
+    "id": "hung-app",
+    "name": "Earlier frozen app detection",
+    "category": "Power & performance",
+    "why": "Mark apps as unresponsive after two seconds.",
+    "risk": "Busy apps can look frozen when they are still working.",
+    "impact": "Review",
+    "when": "Sign out",
+    "target": "2 seconds",
+    "source": "Playbook · 4-registry.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop",
+        "name": "HungAppTimeout",
+        "type": "sz",
+        "set": "2000"
+      }
+    ]
+  },
+  {
+    "id": "app-timeout",
+    "name": "Shorter app shutdown",
+    "category": "Power & performance",
+    "why": "Wait two seconds for apps at sign-out.",
+    "risk": "Slow apps may not finish saving.",
+    "impact": "Caution",
+    "when": "Sign out",
+    "target": "2 seconds",
+    "source": "Playbook · 4-registry.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop",
+        "name": "WaitToKillAppTimeout",
+        "type": "sz",
+        "set": "2000"
+      }
+    ]
+  },
+  {
+    "id": "end-tasks",
+    "name": "Auto-close unresponsive apps",
+    "category": "Power & performance",
+    "why": "Reduce shutdown prompts for stuck apps.",
+    "risk": "Unsaved work may be lost. Restoring the setting cannot recover lost work.",
+    "impact": "Caution",
+    "when": "Sign out",
+    "target": "Auto-close",
+    "source": "Playbook · 4-registry.yml",
+    "admin": false,
+    "fields": [
+      {
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop",
+        "name": "AutoEndTasks",
+        "type": "sz",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "network-throttle-off",
+    "name": "Remove multimedia network throttling",
+    "category": "Network & updates",
+    "why": "Lift the Windows multimedia packet cap where it applies.",
+    "risk": "CPU load can rise under heavy traffic. Lower ping is not guaranteed.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Uncapped",
+    "source": "GameOptimizer + Playbook",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+        "name": "NetworkThrottlingIndex",
+        "type": "dword",
+        "set": "4294967295"
+      }
+    ]
+  },
+  {
+    "id": "tcp-default",
+    "name": "Clear legacy TCP delay overrides",
+    "category": "Network & updates",
+    "why": "Remove two global overrides that can interfere with Windows defaults.",
+    "risk": "Existing custom network tuning will change.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "System default",
+    "source": "Playbook · 4-registry.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+        "name": "TcpNoDelay",
+        "type": "delete",
+        "set": null
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\MSMQ\\Parameters",
+        "name": "TCPNoDelay",
+        "type": "delete",
+        "set": null
+      }
+    ]
+  },
+  {
+    "id": "socket-default",
+    "name": "Reset socket buffer overrides",
+    "category": "Network & updates",
+    "why": "Allow Windows to choose send and receive buffer sizes.",
+    "risk": "Network behavior may change for tuned applications.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "System default",
+    "source": "Playbook · 4-registry.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+        "name": "DefaultSendWindow",
+        "type": "delete",
+        "set": null
+      },
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+        "name": "DefaultReceiveWindow",
+        "type": "delete",
+        "set": null
+      }
+    ]
+  },
+  {
+    "id": "delivery",
+    "name": "Disable peer update sharing",
+    "category": "Network & updates",
+    "why": "Download updates without sharing update data with other PCs.",
+    "risk": "Other devices may need to download more data directly.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization",
+        "name": "DODownloadMode",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "driver-search",
+    "name": "Limit automatic driver searches",
+    "category": "Network & updates",
+    "why": "Reduce unwanted driver replacements where Windows honors this option.",
+    "risk": "You may need to find drivers yourself. This does not block every driver update.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Limited",
+    "source": "Playbook · 4-registry.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\DriverSearching",
+        "name": "SearchOrderConfig",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "maintenance",
+    "name": "Restore automatic maintenance",
+    "category": "Network & updates",
+    "why": "Remove the old setting that prevents Windows maintenance.",
+    "risk": "Background maintenance may use resources when the PC is idle.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "System default",
+    "source": "Playbook · 4-registry.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Schedule\\Maintenance",
+        "name": "MaintenanceDisabled",
+        "type": "delete",
+        "set": null
+      }
+    ]
+  },
+  {
+    "id": "tcp-auto",
+    "name": "Restore TCP auto-tuning",
+    "category": "Network & updates",
+    "why": "Let Windows adjust how much data it receives at once. This may help downloads on fast connections.",
+    "risk": "Overrides custom network tuning. Older routers may struggle with larger transfers.",
+    "impact": "Review",
+    "when": "New connections",
+    "target": "Normal",
+    "source": "Playbook · 9-network.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "TCP",
+        "name": "autotuninglevel",
+        "type": "tcp",
+        "set": "normal"
+      }
+    ]
+  },
+  {
+    "id": "tcp-ecn",
+    "name": "Disable TCP congestion notifications",
+    "category": "Network & updates",
+    "why": "May help connections through older network equipment that mishandles these signals.",
+    "risk": "Compatible networks lose an early warning when busy. Lower ping is not guaranteed.",
+    "impact": "Review",
+    "when": "New connections",
+    "target": "Disabled",
+    "source": "Playbook · 9-network.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "TCP",
+        "name": "ecncapability",
+        "type": "tcp",
+        "set": "disabled"
+      }
+    ]
+  },
+  {
+    "id": "updates",
+    "name": "Automatic Windows updates",
+    "category": "Network & updates",
+    "why": "The optional Playbook policy stops automatic updates so you can choose when to install them.",
+    "risk": "Missing patches can expose the PC. Use Windows Update to schedule a restart instead.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · 7-security.yml",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "background",
+    "name": "Limit background Store apps",
+    "category": "Background apps",
+    "why": "Reduce activity from closed Store apps.",
+    "risk": "Mail, Phone Link and other apps can stop syncing or sending notifications.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Denied",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy",
+        "name": "LetAppsRunInBackground",
+        "type": "dword",
+        "set": "2"
+      }
+    ]
+  },
+  {
+    "id": "edge-start",
+    "name": "Disable Edge startup boost",
+    "category": "Background apps",
+    "why": "Avoid preloading Edge when you sign in.",
+    "risk": "Edge can open more slowly and show a managed settings notice.",
+    "impact": "Choice",
+    "when": "Next launch",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+        "name": "StartupBoostEnabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "edge-run",
+    "name": "Close Edge background processes",
+    "category": "Background apps",
+    "why": "Reduce Edge activity after its last window closes.",
+    "risk": "Extensions and notifications may stop until you reopen Edge.",
+    "impact": "Review",
+    "when": "Next launch",
+    "target": "Off",
+    "source": "Playbook · 5-privacy.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+        "name": "BackgroundModeEnabled",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "search-priority",
+    "name": "Lower search indexing priority",
+    "category": "Background apps",
+    "why": "Let other work go first while Windows builds its search index.",
+    "risk": "Search results may take longer to update.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Low",
+    "source": "Playbook · 9-network.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\SearchIndexer.exe\\PerfOptions",
+        "name": "CpuPriorityClass",
+        "type": "dword",
+        "set": "1"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\SearchIndexer.exe\\PerfOptions",
+        "name": "IoPriority",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\SearchProtocolHost.exe\\PerfOptions",
+        "name": "CpuPriorityClass",
+        "type": "dword",
+        "set": "1"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\SearchFilterHost.exe\\PerfOptions",
+        "name": "CpuPriorityClass",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "shell-priority",
+    "name": "Restore shell process priorities",
+    "category": "Background apps",
+    "why": "Remove old priority overrides for the Windows interface and app broker.",
+    "risk": "Custom priorities for those processes will be lost until restored.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "System default",
+    "source": "Playbook · 9-network.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\sihost.exe\\PerfOptions",
+        "name": "CpuPriorityClass",
+        "type": "delete",
+        "set": null
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\RuntimeBroker.exe\\PerfOptions",
+        "name": "CpuPriorityClass",
+        "type": "delete",
+        "set": null
+      }
+    ]
+  },
+  {
+    "id": "compat-priority",
+    "name": "Lower compatibility check priority",
+    "category": "Background apps",
+    "why": "Give foreground tasks priority over the compatibility scan.",
+    "risk": "Windows compatibility checks may take longer to finish.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Low",
+    "source": "Playbook · 9-network.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\CompatTelRunner.exe\\PerfOptions",
+        "name": "CpuPriorityClass",
+        "type": "dword",
+        "set": "1"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\CompatTelRunner.exe\\PerfOptions",
+        "name": "IoPriority",
+        "type": "dword",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "error-priority",
+    "name": "Lower crash reporting priority",
+    "category": "Background apps",
+    "why": "Let other work go first while Windows handles an app crash.",
+    "risk": "Crash reporting can take longer.",
+    "impact": "Review",
+    "when": "Restart",
+    "target": "Low",
+    "source": "Playbook · 9-network.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\WerFault.exe\\PerfOptions",
+        "name": "CpuPriorityClass",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "onedrive",
+    "name": "OneDrive removal and setup",
+    "category": "Background apps",
+    "why": "The Playbook removes OneDrive and its setup startup entry.",
+    "risk": "Cloud-only files can become inaccessible locally. Check sync and backups before using Installed apps to uninstall.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · 6-debloat.yml",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "inbox",
+    "name": "Preinstalled app cleanup",
+    "category": "Background apps",
+    "why": "Use Installed apps to remove unused apps from the Playbook list. This can free storage.",
+    "risk": "App data may be lost. Reinstallation can require the Store. Review each app before uninstalling.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · Invoke-BalancedDebloat.ps1",
+    "admin": false,
+    "fields": [],
+    "details": [
+      "Outlook for Windows",
+      "Solitaire and casual games",
+      "Microsoft Teams consumer app",
+      "Clipchamp",
+      "Microsoft Copilot app",
+      "Widgets and web experience",
+      "Phone Link",
+      "Bing and MSN apps",
+      "Feedback Hub and Get Help",
+      "Media apps",
+      "Family, People, and To Do",
+      "Power Automate, Whiteboard, and Maps",
+      "Office hub and extra productivity apps",
+      "Spotify",
+      "Dev Home",
+      "LinkedIn and Skype",
+      "Cortana and Mixed Reality Portal",
+      "Sticky Notes",
+      "Alarms and Clock",
+      "Quick Assist"
+    ]
+  },
+  {
+    "id": "xbox-apps",
+    "name": "Xbox app cleanup",
+    "category": "Background apps",
+    "why": "The optional Xbox list removes the launcher and overlay components.",
+    "risk": "Game Pass, sign-in, recording and cloud saves may stop working. Reinstallation may require the Store.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · Invoke-BalancedDebloat.ps1",
+    "admin": false,
+    "fields": [],
+    "details": [
+      "Xbox app and Game Pass app",
+      "Xbox overlays and identity providers"
+    ]
+  },
+  {
+    "id": "service-diagtrack",
+    "name": "Disable Diagnostic tracking",
+    "category": "Services",
+    "why": "Reduce background diagnostics.",
+    "risk": "Windows support will have less usage data.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "DiagTrack",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-wersvc",
+    "name": "Disable Windows error reporting",
+    "category": "Services",
+    "why": "Reduce activity after application crashes.",
+    "risk": "You lose automatic error reports and some troubleshooting information.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "WerSvc",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-diagnosticshub-standardcollector-service",
+    "name": "Disable Diagnostics collector",
+    "category": "Services",
+    "why": "Avoid background diagnostic collection.",
+    "risk": "Developer profiling tools may stop working.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "DiagnosticsHub.StandardCollector.Service",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-dmwappushservice",
+    "name": "Disable Device management messaging",
+    "category": "Services",
+    "why": "Skip work or school device messages on a personal PC.",
+    "risk": "Workplace or school management may break.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "dmwappushservice",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-wisvc",
+    "name": "Disable Windows Insider",
+    "category": "Services",
+    "why": "Skip Insider preview support.",
+    "risk": "You may stop receiving Insider preview builds.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "wisvc",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-wsearch",
+    "name": "Disable Windows Search",
+    "category": "Services",
+    "why": "Reduce disk usage from indexing.",
+    "risk": "File and Outlook searches may slow down or miss results.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "WSearch",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-sysmain",
+    "name": "Disable SysMain",
+    "category": "Services",
+    "why": "Avoid preloading apps you rarely use.",
+    "risk": "Frequently used apps may load more slowly.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "SysMain",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-wmpnetworksvc",
+    "name": "Disable Media sharing",
+    "category": "Services",
+    "why": "Stop legacy media library sharing.",
+    "risk": "Other devices may no longer see your media.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "WMPNetworkSvc",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-tabletinputservice",
+    "name": "Disable Touch keyboard and handwriting",
+    "category": "Services",
+    "why": "Skip input components on desktops without touch.",
+    "risk": "Touch, pen and on-screen input can stop working.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "TabletInputService",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-mapsbroker",
+    "name": "Disable Downloaded maps",
+    "category": "Services",
+    "why": "Prevent offline map maintenance.",
+    "risk": "Offline maps may become outdated or unavailable.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "MapsBroker",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-pcasvc",
+    "name": "Disable Program compatibility assistant",
+    "category": "Services",
+    "why": "Avoid background checks for older programs.",
+    "risk": "Older games may lose automatic compatibility fixes.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "PcaSvc",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-remoteregistry",
+    "name": "Disable Remote Registry",
+    "category": "Services",
+    "why": "Limit remote registry administration.",
+    "risk": "Remote IT tools may stop working.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "RemoteRegistry",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-tapisrv",
+    "name": "Disable Telephony",
+    "category": "Services",
+    "why": "Avoid legacy phone support.",
+    "risk": "Some calling software or VPN connections may fail.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "TapiSrv",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-fax",
+    "name": "Disable Fax",
+    "category": "Services",
+    "why": "Skip unused fax support.",
+    "risk": "Windows fax features stop working.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "Fax",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-retaildemo",
+    "name": "Disable Retail demo",
+    "category": "Services",
+    "why": "Prevent retail demonstration features.",
+    "risk": "Retail demo mode will not work.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "RetailDemo",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-xblauthmanager",
+    "name": "Disable Xbox sign-in",
+    "category": "Services",
+    "why": "Avoid Xbox sign-in activity if you never use Xbox services.",
+    "risk": "Xbox and Game Pass sign-in can fail.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "XblAuthManager",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-xblgamesave",
+    "name": "Disable Xbox game saves",
+    "category": "Services",
+    "why": "Avoid background syncing when you don’t play Xbox games.",
+    "risk": "Cloud saves may fall out of date.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "XblGameSave",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-xboxnetapisvc",
+    "name": "Disable Xbox networking",
+    "category": "Services",
+    "why": "Stop Xbox networking support.",
+    "risk": "Xbox multiplayer and party chat may fail.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "XboxNetApiSvc",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-xboxgipsvc",
+    "name": "Disable Xbox accessory management",
+    "category": "Services",
+    "why": "Avoid Xbox accessory background activity.",
+    "risk": "Controller configuration and firmware updates may fail.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "XboxGipSvc",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "service-gamingservices",
+    "name": "Disable Gaming Services",
+    "category": "Services",
+    "why": "Keep Game Pass services from starting if you only play outside the Microsoft Store.",
+    "risk": "Store and Game Pass games may stop launching.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "service",
+        "name": "GamingServices",
+        "type": "service",
+        "set": "4"
+      }
+    ]
+  },
+  {
+    "id": "task-microsoft-compatibility-appraiser",
+    "name": "Disable Compatibility appraiser",
+    "category": "Scheduled tasks",
+    "why": "Reduce scheduled app compatibility scans.",
+    "risk": "Windows may miss upgrade or app compatibility issues.",
+    "impact": "Review",
+    "when": "Next run",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "task",
+        "name": "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser",
+        "type": "task",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "task-programdataupdater",
+    "name": "Disable Program inventory",
+    "category": "Scheduled tasks",
+    "why": "Avoid inventory refreshes for installed software.",
+    "risk": "Windows may miss upgrade or app compatibility issues.",
+    "impact": "Review",
+    "when": "Next run",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "task",
+        "name": "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater",
+        "type": "task",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "task-pcapatchdbtask",
+    "name": "Disable Compatibility patch database",
+    "category": "Scheduled tasks",
+    "why": "Reduce scheduled searches for compatibility fixes.",
+    "risk": "Windows may miss upgrade or app compatibility issues.",
+    "impact": "Review",
+    "when": "Next run",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "task",
+        "name": "\\Microsoft\\Windows\\Application Experience\\PcaPatchDbTask",
+        "type": "task",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "task-marebackup",
+    "name": "Disable Compatibility backup",
+    "category": "Scheduled tasks",
+    "why": "Avoid this scheduled application backup task.",
+    "risk": "Windows may miss upgrade or app compatibility issues.",
+    "impact": "Review",
+    "when": "Next run",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "task",
+        "name": "\\Microsoft\\Windows\\Application Experience\\MareBackup",
+        "type": "task",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "task-consolidator",
+    "name": "Disable Experience improvement reports",
+    "category": "Scheduled tasks",
+    "why": "Reduce background usage reports.",
+    "risk": "Windows will receive less information for diagnosing issues.",
+    "impact": "Review",
+    "when": "Next run",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "task",
+        "name": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator",
+        "type": "task",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "task-usbceip",
+    "name": "Disable USB experience reports",
+    "category": "Scheduled tasks",
+    "why": "Limit collection of USB usage data.",
+    "risk": "Windows will receive less information for diagnosing issues.",
+    "impact": "Review",
+    "when": "Next run",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "task",
+        "name": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip",
+        "type": "task",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "task-microsoft-windows-diskdiagnosticdatacollector",
+    "name": "Disable Disk diagnostic data collection",
+    "category": "Scheduled tasks",
+    "why": "Reduce scheduled reports on drive behavior.",
+    "risk": "Less drive information is available when investigating faults.",
+    "impact": "Review",
+    "when": "Next run",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "task",
+        "name": "\\Microsoft\\Windows\\DiskDiagnostic\\Microsoft-Windows-DiskDiagnosticDataCollector",
+        "type": "task",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "task-dmclient",
+    "name": "Disable Windows feedback prompts",
+    "category": "Scheduled tasks",
+    "why": "Reduce Windows requests for feedback.",
+    "risk": "Windows will receive less information for diagnosing issues.",
+    "impact": "Review",
+    "when": "Next run",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "task",
+        "name": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient",
+        "type": "task",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "task-dmclientonscenariodownload",
+    "name": "Disable Scenario feedback prompts",
+    "category": "Scheduled tasks",
+    "why": "Skip extra feedback requests after feature changes.",
+    "risk": "Windows will receive less information for diagnosing issues.",
+    "impact": "Review",
+    "when": "Next run",
+    "target": "Disabled",
+    "source": "Playbook · 3-services.yml",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "task",
+        "name": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload",
+        "type": "task",
+        "set": "0"
+      }
+    ]
+  },
+  {
+    "id": "vbs-on",
+    "name": "Enable virtualization-based security",
+    "category": "Windows security",
+    "why": "Ask Windows to isolate sensitive system functions using virtualization.",
+    "risk": "Requires compatible firmware and hardware. Some drivers or older virtual machines may conflict.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "On",
+    "source": "GameOptimizer",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard",
+        "name": "EnableVirtualizationBasedSecurity",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "memory-integrity-on",
+    "name": "Enable Memory Integrity",
+    "category": "Windows security",
+    "why": "Ask Windows to check kernel code in an isolated environment.",
+    "risk": "Incompatible drivers can stop devices or Windows from starting. Check Windows Security for incompatible drivers first.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "On",
+    "source": "GameOptimizer",
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity",
+        "name": "Enabled",
+        "type": "dword",
+        "set": "1"
+      }
+    ]
+  },
+  {
+    "id": "disable-vbs",
+    "name": "Disable virtualization protections",
+    "category": "Windows security",
+    "why": "The optional Playbook setting targets legacy driver compatibility.",
+    "risk": "Reduces kernel protection and can prevent some competitive games from launching. Atrium keeps these protections in place.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · 7-security.yml",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "smart-app",
+    "name": "Turn off Smart App Control",
+    "category": "Windows security",
+    "why": "The Playbook option allows more unfamiliar applications to run.",
+    "risk": "This removes an application safety check and can be hard to reverse. Atrium leaves it untouched.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · 7-security.yml",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "defender",
+    "name": "Restore Windows antivirus policies",
+    "category": "Windows security",
+    "why": "The Playbook removes older policy overrides intended to turn off protection.",
+    "risk": "These policies can be managed or protected. Inspect protection status in Windows Security.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · 7-security.yml",
+    "admin": false,
+    "fields": [],
+    "details": []
+  },
+  {
+    "id": "encryption",
+    "name": "Turn off device encryption",
+    "category": "Windows security",
+    "why": "The setup option simplifies access when moving a disk between machines.",
+    "risk": "Files on a lost or stolen drive may be exposed. Atrium does not decrypt disks.",
+    "impact": "Guide",
+    "when": "Manual",
+    "target": "Manual",
+    "source": "Playbook · 7-security.yml",
+    "admin": false,
+    "fields": [],
+    "details": []
+  }
+]

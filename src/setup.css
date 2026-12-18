@@ -1,0 +1,506 @@
+.wizard {
+  min-height: 100vh;
+  padding: clamp(20px, 4vh, 48px) 5.4vw;
+  background:
+    radial-gradient(ellipse at top left, #221f304d, transparent 58%), #101014;
+  display: flex;
+  flex-direction: column;
+}
+.wizHeader,
+.wizLayout {
+  width: min(100%, 1130px);
+  margin-inline: auto;
+}
+.wizHeader {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: clamp(20px, 4vh, 50px);
+}
+.wizHeader > .text {
+  justify-self: end;
+}
+.wizHeader ol,
+.wizHeader li,
+.rigSpecs > div,
+.rigFoot,
+.answer,
+.wizActions,
+.whyList li,
+.esportsWarning,
+.planPeek summary,
+.reviewGroup > summary,
+.presetNote {
+  display: flex;
+  align-items: center;
+}
+.wizHeader ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.wizHeader li {
+  gap: 9px;
+  font-size: 13px;
+  color: #9c99ad;
+}
+.wizHeader li + li:before {
+  content: "";
+  height: 1px;
+  width: clamp(20px, 3vw, 42px);
+  background: #383640;
+  margin: 0 10px 0 18px;
+}
+.wizHeader li span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  font-size: 12px;
+  border: 1px solid #45424e;
+}
+.wizHeader li.reached {
+  color: var(--accent);
+}
+.wizHeader li.reached span {
+  border-color: #a892d7;
+}
+.wizHeader li[aria-current] span {
+  background: #c3affb;
+  color: #1e172d;
+}
+.wizHeader li svg {
+  width: 14px;
+}
+.wizLayout {
+  display: grid;
+  grid-template-columns: minmax(244px, 32%) minmax(0, 1fr);
+  gap: clamp(34px, 5.2vw, 85px);
+  align-items: center;
+  margin-block: auto;
+  padding-bottom: 3vh;
+}
+.rig {
+  overflow: hidden;
+  background: #19191f;
+  border: 1px solid #34313d;
+  border-radius: 18px;
+  align-self: center;
+}
+.rigHead {
+  padding: 32px 26px 22px;
+  background:
+    linear-gradient(90deg, #19191fda 5%, #19191f3a),
+    linear-gradient(0deg, #19191f 2%, transparent 85%),
+    url(/atrium.png) 72% 54% / cover;
+}
+.rigHead small {
+  font-weight: 550;
+  color: #9addcb;
+}
+.rigHead small span {
+  height: 6px;
+  width: 6px;
+  background: #90d8bc;
+  border-radius: 50%;
+  box-shadow: 0 0 10px #90d8bc8a;
+}
+.rigHead h2 {
+  margin: 22px 0 4px;
+  letter-spacing: -1px;
+  font-size: 28px;
+}
+.rigHead p {
+  font-size: 12px;
+  margin: 0;
+  color: #cecbd9;
+}
+.rigSpecs {
+  padding: 0 26px;
+}
+.rigSpecs > div {
+  padding: 15px 0;
+  gap: 14px;
+}
+.rigSpecs > div + div,
+.rigFoot {
+  border-top: 1px solid var(--border);
+}
+.rigSpecs svg {
+  color: #b5a2e9;
+}
+.rigSpecs strong {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  font-weight: 510;
+}
+.rigFoot {
+  color: #9ad8c2;
+  font-size: 12px;
+  gap: 8px;
+  padding: 17px 26px;
+  margin-top: 8px;
+  background: #17171c;
+}
+.wizard h1,
+.setupWelcome h1 {
+  outline: 0;
+}
+.wizard h1 {
+  font-size: clamp(32px, 3.1vw, 44px);
+  font-weight: 550;
+  letter-spacing: -0.045em;
+}
+.questions > p {
+  font-size: 15px;
+  color: #bbb8ca;
+  max-width: 63ch;
+  margin: 10px 0 22px;
+  line-height: 1.6;
+}
+.goalCards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.goalCards button {
+  position: relative;
+  flex-direction: column;
+  align-items: start;
+  text-align: left;
+  padding: 18px 19px;
+  gap: 6px;
+  background: #19191f;
+  border-radius: 13px;
+}
+.goalCards button svg {
+  color: #aaa5b9;
+  margin-bottom: 5px;
+  width: 21px;
+  height: 21px;
+}
+.goalCards button[aria-pressed="true"] {
+  border-color: #ac94e2;
+  background: linear-gradient(125deg, #2e273e, #211e2b);
+}
+.goalCards button[aria-pressed="true"] svg {
+  color: #d5bfff;
+}
+.goalCards button:after {
+  content: "";
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid #686572;
+  border-radius: 50%;
+}
+.goalCards button[aria-pressed="true"]:after {
+  background: #d0b6fd;
+  border-color: #ceb9fc;
+  box-shadow: inset 0 0 0 3px #282236;
+}
+.goalCards button:hover {
+  border-color: #c3affb;
+}
+.goalCards strong {
+  font-size: 16px;
+  font-weight: 580;
+}
+.goalCards p,
+.answer p,
+.esportsWarning p,
+.presetNote p {
+  margin: 0;
+  line-height: 1.5;
+  font-size: 13px;
+  font-weight: 400;
+  color: #bbb8c9;
+}
+.answer {
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+  border-bottom: 1px solid #2c2b34;
+}
+.answer strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+.answer.gameDetect {
+  background: transparent;
+  border: 0;
+  padding-inline: 0;
+  text-align: left;
+  width: 100%;
+  border-radius: 0;
+}
+.answer.gameDetect:hover strong {
+  color: var(--accent);
+}
+.segments {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  background: #19191f;
+  border: 1px solid #31303a;
+  padding: 4px;
+  border-radius: 11px;
+}
+.segments button {
+  padding: 8px 13px;
+  min-width: 58px;
+  font-size: 13px;
+  color: #b6b4c0;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+}
+.segments button:hover {
+  background: #2d2b38;
+}
+.segments button[aria-pressed="true"] {
+  background: #3a304f;
+  color: #e1d5ff;
+  box-shadow: inset 0 0 0 1px #53436f;
+}
+.wizActions {
+  gap: 10px;
+  margin-top: 24px;
+}
+.wizActions button:first-child {
+  margin-right: auto;
+}
+.wizActions .primary {
+  min-width: 157px;
+}
+.presets button {
+  padding: 14px 42px 14px 16px;
+  gap: 4px;
+}
+.presets button svg {
+  display: none;
+}
+.presets button:after {
+  top: 16px;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #1a191f;
+  border: 1px solid #302f39;
+  border-radius: 12px;
+  padding: 16px 0;
+  margin: 14px 0 18px;
+}
+.totals > div {
+  padding-inline: 18px;
+  color: #bcb9c8;
+  font-size: 13px;
+}
+.totals > div + div {
+  border-left: 1px solid #3b3943;
+}
+.totals strong {
+  letter-spacing: -0.5px;
+  color: #eeeaf8;
+  font-size: 22px;
+  display: block;
+  margin-bottom: 2px;
+}
+.totals > div:first-child strong {
+  color: var(--accent);
+}
+.whyList ul {
+  padding: 0;
+  margin: 9px 0;
+  display: grid;
+  gap: 7px;
+}
+.whyList li {
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  color: #cbc8d4;
+  line-height: 1.5;
+}
+.whyList li svg {
+  color: #98d6bc;
+  width: 15px;
+  stroke-width: 2.25;
+}
+.whyList small,
+.adminHint {
+  display: flex;
+  margin-top: 7px;
+}
+.adminHint svg {
+  width: 15px;
+}
+.planPeek {
+  font-size: 13px;
+  margin-top: 13px;
+}
+.planPeek summary {
+  gap: 7px;
+  list-style: none;
+  color: var(--accent);
+  width: fit-content;
+}
+.planPeek[open] > summary svg,
+.reviewGroup[open] > summary svg {
+  transform: rotate(180deg);
+}
+.planPeek > div {
+  padding: 14px 0 3px;
+}
+.planPeek p {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+  max-width: none;
+}
+.planPeek p span {
+  color: #cec2e3;
+  text-align: right;
+}
+.esportsWarning,
+.presetNote,
+.riskSummary {
+  padding: 14px 16px;
+  background: #241f1d;
+  color: #f2c48c;
+  gap: 12px;
+  border: 1px solid #4f3e33;
+  border-radius: 12px;
+  align-items: start;
+}
+.esportsWarning p,
+.presetNote p {
+  margin-top: 5px;
+  color: #dad1c6;
+}
+.presetNote {
+  margin-bottom: 14px;
+}
+.presetNote button {
+  margin-left: auto;
+}
+.presetNote p {
+  max-width: 90ch;
+}
+.riskSummary ul {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #e4d7c6;
+  padding-left: 17px;
+  line-height: 1.55;
+}
+.reviewList > p {
+  font-size: 13px;
+  margin: 14px 0 9px;
+}
+.reviewGroup {
+  border-top: 1px solid var(--border);
+}
+.reviewGroup > summary {
+  list-style: none;
+  gap: 8px;
+  font-weight: 510;
+  padding: 12px 0;
+}
+.reviewGroup > summary span {
+  margin-left: auto;
+  color: var(--accent);
+}
+.reviewGroup > summary em {
+  font-weight: 400;
+  font-size: 12px;
+  color: #efbe85;
+  margin-right: 20px;
+  font-style: normal;
+}
+.reviewList > small {
+  max-width: none;
+  display: block;
+  margin: 10px 0;
+}
+@media (max-width: 1100px), (max-height: 760px) {
+  .wizard {
+    padding: 20px 4vw;
+  }
+  .wizLayout {
+    gap: 34px;
+    align-items: center;
+    padding-bottom: 0;
+    grid-template-columns: 28% minmax(0, 1fr);
+  }
+  .wizHeader {
+    margin-bottom: 20px;
+  }
+  .rigHead {
+    padding: 20px 18px;
+  }
+  .rigHead h2 {
+    margin-top: 14px;
+    font-size: 24px;
+  }
+  .rigSpecs {
+    padding: 0 18px;
+  }
+  .rigSpecs > div {
+    padding: 13px 0;
+    gap: 10px;
+  }
+  .rigFoot {
+    padding: 14px 18px;
+  }
+  .rigSpecs strong {
+    font-size: 13px;
+  }
+  .questions > p {
+    font-size: 14px;
+    margin: 6px 0 15px;
+  }
+  .segments button {
+    padding: 8px 10px;
+    min-width: 49px;
+  }
+  .answer {
+    padding: 14px 0;
+  }
+  .answer p,
+  .goalCards p {
+    font-size: 12px;
+  }
+  .goalCards button {
+    padding: 15px;
+  }
+  .presets button {
+    padding-right: 35px;
+  }
+  .wizActions {
+    margin-top: 18px;
+  }
+  .totals {
+    padding: 10px 0;
+    margin: 12px 0;
+  }
+  .wizard h1 {
+    font-size: 32px;
+  }
+  .whyList li {
+    font-size: 12px;
+  }
+  .whyList ul {
+    gap: 4px;
+  }
+}

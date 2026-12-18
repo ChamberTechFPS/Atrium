@@ -1,0 +1,863 @@
+{
+  "version": 1793994677,
+  "games": [
+    {
+      "slug": "call-of-duty",
+      "name": "Call of Duty",
+      "tile": "COD",
+      "launcher": "battlenet",
+      "find": {
+        "steam": 1938090,
+        "uninstall": "Call of Duty",
+        "paths": [
+          "{localappdata}/Activision/Call of Duty"
+        ]
+      },
+      "process": [
+        "cod.exe"
+      ],
+      "files": [
+        {
+          "path": "{localappdata}/Activision/Call of Duty/players/s.1.0.cod26.txt",
+          "also": [
+            "{documents}/Call of Duty/players/s.1.0.cod26.txt"
+          ],
+          "format": "cod",
+          "settings": [
+            {
+              "key": "DisplayMode@0",
+              "value": "Fullscreen",
+              "label": "Display mode",
+              "values": {
+                "Fullscreen": "Fullscreen exclusive",
+                "Fullscreen borderless window": "Borderless",
+                "Fullscreen borderless extended window": "Borderless extended",
+                "Windowed": "Windowed"
+              },
+              "why": "Exclusive fullscreen gives the game the screen to itself, for the lowest input lag."
+            },
+            {
+              "key": "PreferredDisplayMode@0",
+              "value": "Fullscreen",
+              "label": "Preferred display mode",
+              "values": {
+                "Fullscreen": "Fullscreen exclusive",
+                "Fullscreen borderless window": "Borderless",
+                "Fullscreen borderless extended window": "Borderless extended"
+              },
+              "why": "Keeps the game in exclusive fullscreen when it restarts."
+            },
+            {
+              "key": "Resolution@0",
+              "value": "{width}x{height}",
+              "label": "Resolution",
+              "why": "Your monitor's native resolution, so players stay sharp."
+            },
+            {
+              "key": "RefreshRate@0",
+              "value": "{refresh}.000",
+              "label": "Refresh rate",
+              "why": "Your monitor's full refresh rate, so you see every frame it can show."
+            },
+            {
+              "key": "RendererWorkerCount@0",
+              "value": "{pcores-1,max=7}",
+              "label": "Renderer worker threads",
+              "why": "One less than your performance cores, so the game's main thread keeps a core to itself. Capped at 7, which tested best on CPUs with more than 8 cores. Not in the game's menu."
+            },
+            {
+              "key": "RecommendedSet@0",
+              "value": "true",
+              "label": "Keep these settings",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Stops the game resetting your graphics to its recommended preset on the next launch. Not in the game's menu."
+            },
+            {
+              "key": "GraphicsQuality@0",
+              "value": "Balanced",
+              "label": "Quality preset",
+              "why": "Matches the preset these settings were tested under, so the game keeps the custom values below."
+            },
+            {
+              "key": "VSync@0",
+              "value": "disabled",
+              "label": "V-Sync (gameplay)",
+              "values": {
+                "disabled": "Off"
+              },
+              "why": "V-Sync holds frames back to match the screen, which adds input lag."
+            },
+            {
+              "key": "VSyncInMenu@0",
+              "value": "disabled",
+              "label": "V-Sync (menus)",
+              "values": {
+                "disabled": "Off"
+              },
+              "why": "Keeps menus as responsive as the game."
+            },
+            {
+              "key": "ResolutionMultiplier@0",
+              "value": "100",
+              "label": "Render resolution",
+              "values": {
+                "100": "100%"
+              },
+              "why": "Renders at your full resolution, so enemies stay sharp."
+            },
+            {
+              "key": "DynamicSceneResolution@0",
+              "value": "false",
+              "label": "Dynamic resolution",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Stops the game blurring the picture when frames dip."
+            },
+            {
+              "key": "AATechniquePreferredMP@0",
+              "value": "SMAA",
+              "label": "Anti-aliasing",
+              "why": "SMAA smooths edges with almost no cost and no upscaling blur."
+            },
+            {
+              "key": "TextureQuality@0",
+              "value": "3",
+              "label": "Texture resolution",
+              "values": {
+                "0": "Very high",
+                "1": "High",
+                "2": "Normal",
+                "3": "Very low"
+              },
+              "why": "Low textures free up video memory and cut stutter. Players read the same either way."
+            },
+            {
+              "key": "TextureFilter@0",
+              "value": "aniso 2x",
+              "label": "Texture filter anisotropic",
+              "values": {
+                "aniso 2x": "Low"
+              },
+              "why": "Lowest filtering for the most frames."
+            },
+            {
+              "key": "ModelQuality@0",
+              "value": "Low Quality",
+              "label": "Detail quality level",
+              "values": {
+                "Low Quality": "Low"
+              },
+              "why": "Lower model detail for more frames."
+            },
+            {
+              "key": "ParticleQuality@0",
+              "value": "very low",
+              "label": "Particle resolution",
+              "values": {
+                "very low": "Very low"
+              },
+              "why": "Smoke and explosions cost less and block less of your view."
+            },
+            {
+              "key": "ShaderQuality@0",
+              "value": "Low",
+              "label": "Shader quality",
+              "why": "Lower shader cost for more frames."
+            },
+            {
+              "key": "ShadingQuality@0",
+              "value": "Low",
+              "label": "Shading quality",
+              "why": "Lower shading cost for more frames."
+            },
+            {
+              "key": "ShadowQuality@0",
+              "value": "Very_Low",
+              "label": "Shadow quality",
+              "values": {
+                "Very_Low": "Very low"
+              },
+              "why": "Shadows are one of the most expensive settings."
+            },
+            {
+              "key": "ShadowFilteringQuality@0",
+              "value": "Low",
+              "label": "Shadow filtering",
+              "why": "Cheaper shadow edges for more frames."
+            },
+            {
+              "key": "ScreenSpaceShadowQuality@0",
+              "value": "Off",
+              "label": "Screen space shadows",
+              "why": "Turns off extra contact shadows for more frames."
+            },
+            {
+              "key": "SSRQuality@0",
+              "value": "Off",
+              "label": "Screen space reflections",
+              "why": "Reflections cost frames and add visual noise."
+            },
+            {
+              "key": "SSRQuality@1",
+              "value": "Off",
+              "label": "Screen space reflections (variant)",
+              "why": "The same reflections setting, kept in step."
+            },
+            {
+              "key": "AmbientLightingQuality@0",
+              "value": "Off",
+              "label": "Ambient lighting",
+              "why": "Turns off costly indirect lighting for more frames."
+            },
+            {
+              "key": "TerrainQuality@0",
+              "value": "Very Low",
+              "label": "Terrain quality",
+              "why": "Lower ground detail for more frames."
+            },
+            {
+              "key": "Tessellation@0",
+              "value": "0_Off",
+              "label": "Tessellation",
+              "values": {
+                "0_Off": "Off"
+              },
+              "why": "Tessellation adds geometry you won't notice in a fight."
+            },
+            {
+              "key": "VolumetricQuality@0",
+              "value": "QUALITY_LOW",
+              "label": "Volumetric quality",
+              "values": {
+                "QUALITY_LOW": "Low"
+              },
+              "why": "Lower fog and light shafts for more frames and clearer sight lines."
+            },
+            {
+              "key": "VolumetricQuality@1",
+              "value": "QUALITY_LOW",
+              "label": "Volumetric quality (variant)",
+              "values": {
+                "QUALITY_LOW": "Low"
+              },
+              "why": "The same volumetric setting, kept in step."
+            },
+            {
+              "key": "WaterCausticsMode@0",
+              "value": "Off",
+              "label": "Water caustics",
+              "why": "Turns off light patterns under water."
+            },
+            {
+              "key": "WaterWaveWetness@0",
+              "value": "false",
+              "label": "Water wave wetness",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Turns off wet surfaces from waves."
+            },
+            {
+              "key": "WeatherGridVolumesQuality@0",
+              "value": "Off",
+              "label": "Weather grid volumes",
+              "why": "Turns off weather volumes for more frames."
+            },
+            {
+              "key": "WorldStreamingQuality@0",
+              "value": "Low",
+              "label": "On-demand texture streaming",
+              "why": "Streams less data while you play, for fewer hitches."
+            },
+            {
+              "key": "DeferredPhysics@0",
+              "value": "Low Quality",
+              "label": "Deferred physics quality",
+              "values": {
+                "Low Quality": "Low"
+              },
+              "why": "Cheaper physics effects for more frames."
+            },
+            {
+              "key": "PersistentDamageLayer@0",
+              "value": "false",
+              "label": "Persistent damage",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Turns off lasting damage decals."
+            },
+            {
+              "key": "BulletImpacts@0",
+              "value": "false",
+              "label": "Bullet impacts",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Fewer impact effects for more frames and less clutter."
+            },
+            {
+              "key": "DxrMode@0",
+              "value": "Off",
+              "label": "Ray tracing",
+              "why": "Ray tracing costs a lot of frames."
+            },
+            {
+              "key": "DxrMode@1",
+              "value": "Off",
+              "label": "Ray tracing quality",
+              "why": "Keeps ray tracing fully off."
+            },
+            {
+              "key": "VRS@0",
+              "value": "true",
+              "label": "Variable rate shading",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Shades less detail where you won't notice it, for more frames."
+            },
+            {
+              "key": "ReflectionProbeHalfResolution@0",
+              "value": "true",
+              "label": "Half-resolution reflections",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Cheaper reflections for more frames. Not in the game's menu."
+            },
+            {
+              "key": "DofEnable@0",
+              "value": "Off",
+              "label": "Depth of field",
+              "why": "Keeps the whole screen in focus."
+            },
+            {
+              "key": "DofWeaponDisable@0",
+              "value": "true",
+              "label": "Weapon depth of field off",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Stops your weapon going blurry."
+            },
+            {
+              "key": "DofWorldDisable@0",
+              "value": "true",
+              "label": "World depth of field off",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Stops the background going blurry when you aim."
+            },
+            {
+              "key": "MotionBlur@0",
+              "value": "Off",
+              "label": "World motion blur",
+              "why": "Motion blur smears the screen when you turn."
+            },
+            {
+              "key": "WeaponMotionBlur@0",
+              "value": "false",
+              "label": "Weapon motion blur",
+              "values": {
+                "true": "On",
+                "false": "Off"
+              },
+              "why": "Stops your weapon smearing when you move."
+            }
+          ]
+        }
+      ],
+      "rev": "adcb2271"
+    },
+    {
+      "slug": "cs2",
+      "name": "Counter-Strike 2",
+      "tile": "CS",
+      "launcher": "steam",
+      "find": {
+        "steam": 730,
+        "exe": "game/bin/win64/cs2.exe"
+      },
+      "process": [
+        "cs2.exe"
+      ],
+      "files": [
+        {
+          "path": "{steamuserdata}/730/local/cfg/cs2_video.txt",
+          "format": "kv",
+          "settings": [
+            {
+              "key": "setting.r_player_visibility_mode",
+              "value": "1",
+              "label": "Boost player contrast",
+              "values": {
+                "0": "Disabled",
+                "1": "Enabled"
+              },
+              "why": "Makes player models stand out against the map."
+            },
+            {
+              "key": "setting.videocfg_shadow_quality",
+              "value": "2",
+              "label": "Global shadow quality",
+              "values": {
+                "0": "Low",
+                "1": "Medium",
+                "2": "High",
+                "3": "Very high"
+              },
+              "why": "Kept high on purpose: an enemy's shadow can show before the enemy does."
+            },
+            {
+              "key": "setting.shaderquality",
+              "value": "0",
+              "label": "Shader detail",
+              "values": {
+                "0": "Low",
+                "1": "High"
+              },
+              "why": "Lighting polish you don't need to spot anyone."
+            },
+            {
+              "key": "setting.videocfg_particle_detail",
+              "value": "0",
+              "label": "Particle detail",
+              "values": {
+                "0": "Low",
+                "1": "Medium",
+                "2": "High",
+                "3": "Very high"
+              },
+              "why": "Less smoke, fire, and spark clutter in fights."
+            },
+            {
+              "key": "setting.videocfg_ao_detail",
+              "value": "0",
+              "label": "Ambient occlusion",
+              "values": {
+                "0": "Disabled",
+                "1": "Medium",
+                "2": "High"
+              },
+              "why": "Soft contact shadows that cost frames and show you nothing."
+            },
+            {
+              "key": "setting.videocfg_fsr_detail",
+              "value": "0",
+              "label": "FidelityFX Super Resolution",
+              "values": {
+                "0": "Disabled"
+              },
+              "why": "Upscaling softens distant players."
+            },
+            {
+              "key": "setting.mat_vsync",
+              "value": "0",
+              "label": "V-Sync",
+              "values": {
+                "0": "Disabled",
+                "1": "Enabled"
+              },
+              "why": "V-Sync holds frames back, which adds input lag."
+            },
+            {
+              "key": "setting.r_low_latency",
+              "value": "2",
+              "label": "NVIDIA Reflex",
+              "values": {
+                "0": "Disabled",
+                "1": "Enabled",
+                "2": "Enabled + boost"
+              },
+              "why": "Cuts the delay between your click and the shot on NVIDIA cards. Other cards ignore it."
+            }
+          ]
+        }
+      ],
+      "rev": "05f67bf6"
+    },
+    {
+      "slug": "fortnite",
+      "name": "Fortnite",
+      "tile": "FN",
+      "launcher": "epic",
+      "find": {
+        "epic": "Fortnite",
+        "paths": [
+          "{localappdata}/FortniteGame"
+        ],
+        "exe": "FortniteGame/Binaries/Win64/FortniteClient-Win64-Shipping.exe"
+      },
+      "process": [
+        "FortniteClient-Win64-Shipping.exe"
+      ],
+      "files": [
+        {
+          "path": "{localappdata}/FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini",
+          "format": "ini",
+          "settings": [
+            {
+              "section": "D3DRHIPreference",
+              "key": "PreferredFeatureLevel",
+              "value": "es31",
+              "label": "Rendering mode",
+              "values": {
+                "es31": "Performance",
+                "sm5": "DirectX 11",
+                "sm6": "DirectX 12"
+              },
+              "why": "Epic's lightweight renderer: far less to draw, the same information on screen."
+            },
+            {
+              "section": "D3DRHIPreference",
+              "key": "PreferredRHI",
+              "value": "dx12",
+              "label": "Graphics API",
+              "values": {
+                "dx11": "DirectX 11",
+                "dx12": "DirectX 12"
+              },
+              "why": "Performance mode runs on DirectX 12."
+            },
+            {
+              "section": "/Script/FortniteGame.FortGameUserSettings",
+              "key": "FrameRateLimit",
+              "value": "{refresh}.000000",
+              "label": "Frame rate limit",
+              "why": "Capped at your monitor's refresh rate for steady frame times."
+            },
+            {
+              "section": "/Script/FortniteGame.FortGameUserSettings",
+              "key": "bUseVSync",
+              "value": "False",
+              "label": "V-Sync",
+              "values": {
+                "False": "Off",
+                "True": "On"
+              },
+              "why": "V-Sync holds frames back, which adds input lag."
+            },
+            {
+              "section": "/Script/FortniteGame.FortGameUserSettings",
+              "key": "LatencyTweak2",
+              "value": "2",
+              "label": "NVIDIA Reflex",
+              "values": {
+                "0": "Off",
+                "1": "On",
+                "2": "On + boost"
+              },
+              "why": "Cuts the delay between your click and the shot on NVIDIA cards. Other cards ignore it."
+            },
+            {
+              "section": "/Script/FortniteGame.FortGameUserSettings",
+              "key": "bMotionBlur",
+              "value": "False",
+              "label": "Motion blur",
+              "values": {
+                "False": "Off",
+                "True": "On"
+              },
+              "why": "Blur hides the movement you need to track."
+            },
+            {
+              "section": "/Script/FortniteGame.FortGameUserSettings",
+              "key": "bRayTracing",
+              "value": "False",
+              "label": "Ray tracing",
+              "values": {
+                "False": "Off",
+                "True": "On"
+              },
+              "why": "A large frame cost with no competitive value."
+            },
+            {
+              "section": "ScalabilityGroups",
+              "key": "sg.ResolutionQuality",
+              "value": "100",
+              "label": "3D resolution",
+              "values": {
+                "100": "100%"
+              },
+              "why": "Anything below your native resolution makes players blurrier."
+            },
+            {
+              "section": "ScalabilityGroups",
+              "key": "sg.ViewDistanceQuality",
+              "value": "3",
+              "label": "View distance",
+              "values": {
+                "0": "Near",
+                "1": "Medium",
+                "2": "Far",
+                "3": "Epic"
+              },
+              "why": "Kept at Epic on purpose: players and builds stay drawn at the longest range."
+            },
+            {
+              "section": "ScalabilityGroups",
+              "key": "sg.ShadowQuality",
+              "value": "0",
+              "label": "Shadows",
+              "values": {
+                "0": "Off",
+                "1": "Medium",
+                "2": "High",
+                "3": "Epic"
+              },
+              "why": "Shadows redraw the scene from each light. Off skips that work."
+            },
+            {
+              "section": "ScalabilityGroups",
+              "key": "sg.AntiAliasingQuality",
+              "value": "0",
+              "label": "Anti-aliasing",
+              "values": {
+                "0": "Off",
+                "1": "Medium",
+                "2": "High",
+                "3": "Epic"
+              },
+              "why": "Edge smoothing blurs distant players."
+            },
+            {
+              "section": "ScalabilityGroups",
+              "key": "sg.PostProcessQuality",
+              "value": "0",
+              "label": "Post processing",
+              "values": {
+                "0": "Low",
+                "1": "Medium",
+                "2": "High",
+                "3": "Epic"
+              },
+              "why": "Removes bloom and haze layered over the scene."
+            },
+            {
+              "section": "ScalabilityGroups",
+              "key": "sg.EffectsQuality",
+              "value": "0",
+              "label": "Effects",
+              "values": {
+                "0": "Low",
+                "1": "Medium",
+                "2": "High",
+                "3": "Epic"
+              },
+              "why": "Less particle clutter when fights get busy."
+            },
+            {
+              "section": "ScalabilityGroups",
+              "key": "sg.TextureQuality",
+              "value": "0",
+              "label": "Textures",
+              "values": {
+                "0": "Low",
+                "1": "Medium",
+                "2": "High",
+                "3": "Epic"
+              },
+              "why": "Frees video memory. Sharper textures don't show you anything new."
+            }
+          ]
+        }
+      ],
+      "rev": "1fc65c2f"
+    },
+    {
+      "slug": "rocket-league",
+      "name": "Rocket League",
+      "tile": "RL",
+      "launcher": "epic",
+      "find": {
+        "steam": 252950,
+        "epic": "Rocket League",
+        "paths": [
+          "{documents}/My Games/Rocket League"
+        ],
+        "exe": "Binaries/Win64/RocketLeague.exe"
+      },
+      "process": [
+        "RocketLeague.exe"
+      ],
+      "files": [
+        {
+          "path": "{documents}/My Games/Rocket League/TAGame/Config/TASystemSettings.ini",
+          "format": "ini",
+          "settings": [
+            {
+              "section": "SystemSettings",
+              "key": "DynamicShadows",
+              "value": "False",
+              "label": "Dynamic shadows",
+              "values": {
+                "False": "Off",
+                "True": "On"
+              },
+              "why": "Moving shadows that tell you nothing about the ball."
+            },
+            {
+              "section": "SystemSettings",
+              "key": "MotionBlur",
+              "value": "False",
+              "label": "Motion blur",
+              "values": {
+                "False": "Off",
+                "True": "On"
+              },
+              "why": "Blur smears the ball during fast plays."
+            },
+            {
+              "section": "SystemSettings",
+              "key": "DepthOfField",
+              "value": "False",
+              "label": "Depth of field",
+              "values": {
+                "False": "Off",
+                "True": "On"
+              },
+              "why": "Blurs the far end of the field."
+            },
+            {
+              "section": "SystemSettings",
+              "key": "AmbientOcclusion",
+              "value": "False",
+              "label": "Ambient occlusion",
+              "values": {
+                "False": "Off",
+                "True": "On"
+              },
+              "why": "Soft contact shadows that cost frames."
+            },
+            {
+              "section": "SystemSettings",
+              "key": "Bloom",
+              "value": "False",
+              "label": "Bloom",
+              "values": {
+                "False": "Off",
+                "True": "On"
+              },
+              "why": "Glow from boosts and goal explosions can hide the ball."
+            },
+            {
+              "section": "SystemSettings",
+              "key": "LensFlares",
+              "value": "False",
+              "label": "Lens flares",
+              "values": {
+                "False": "Off",
+                "True": "On"
+              },
+              "why": "Pure decoration over the pitch."
+            }
+          ]
+        }
+      ],
+      "rev": "1003ebc8"
+    },
+    {
+      "slug": "valorant",
+      "name": "Valorant",
+      "tile": "VA",
+      "launcher": "riot",
+      "find": {
+        "uninstall": "VALORANT",
+        "paths": [
+          "{localappdata}/VALORANT"
+        ],
+        "exe": "live/VALORANT.exe"
+      },
+      "process": [
+        "VALORANT-Win64-Shipping.exe"
+      ],
+      "manual": [
+        {
+          "label": "Display mode",
+          "value": "Fullscreen",
+          "why": "Exclusive fullscreen has the lowest input latency."
+        },
+        {
+          "label": "Multithreaded rendering",
+          "value": "On",
+          "why": "Lets Valorant spread its work across your CPU cores."
+        },
+        {
+          "label": "Material quality",
+          "value": "Low",
+          "why": "Surface detail you don't need to spot anyone."
+        },
+        {
+          "label": "Texture quality",
+          "value": "Low",
+          "why": "Frees video memory. Sharper walls show you nothing new."
+        },
+        {
+          "label": "Detail quality",
+          "value": "Low",
+          "why": "Removes small map clutter."
+        },
+        {
+          "label": "UI quality",
+          "value": "Low",
+          "why": "Same information, less to draw."
+        },
+        {
+          "label": "Vignette",
+          "value": "Off",
+          "why": "Darkens the edges of your screen."
+        },
+        {
+          "label": "V-Sync",
+          "value": "Off",
+          "why": "V-Sync holds frames back, which adds input lag."
+        },
+        {
+          "label": "Anti-aliasing",
+          "value": "MSAA 2x",
+          "why": "Smooths edges without blurring heads."
+        },
+        {
+          "label": "Improve clarity",
+          "value": "Off",
+          "why": "Adds processing you don't need."
+        },
+        {
+          "label": "Bloom",
+          "value": "Off",
+          "why": "Glow can hide enemies near bright lights."
+        },
+        {
+          "label": "Distortion",
+          "value": "Off",
+          "why": "Warps the image around abilities."
+        },
+        {
+          "label": "Cast shadows",
+          "value": "Off",
+          "why": "Only affects first-person shadows."
+        },
+        {
+          "label": "NVIDIA Reflex Low Latency",
+          "value": "On + Boost",
+          "why": "Cuts the delay between your click and the shot on NVIDIA cards."
+        }
+      ],
+      "rev": "b9471131"
+    }
+  ]
+}

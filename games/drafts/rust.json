@@ -1,0 +1,20 @@
+{
+  "slug": "rust",
+  "name": "Rust",
+  "tile": "RU",
+  "launcher": "steam",
+  "find": {
+    "exe": "RustClient.exe",
+    "steam": 252490
+  },
+  "process": [
+    "RustClient.exe"
+  ],
+  "files": [
+    {
+      "path": "{install}/cfg/client.cfg",
+      "format": "convar",
+      "settings": []
+    }
+  ]
+}

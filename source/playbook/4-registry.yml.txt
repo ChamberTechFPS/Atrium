@@ -1,0 +1,285 @@
+title: Registry Tweaks
+actions:
+  - !status: {status: 'Step 3 of 8: Giving games scheduling priority'}
+
+  # MMCSS reserves this % of CPU for low-priority background work. Microsoft's
+  # docs clamp any value below 10 back up to 20, so the common '0' tweak actually
+  # yields 20% reserved - the opposite of the goal. 10 is the true minimum and the
+  # best setting for foreground gaming.
+  - !registryValue:
+      path: 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
+      value: 'SystemResponsiveness'
+      type: REG_DWORD
+      data: '10'
+
+  # 'GPU Priority' (8) is not written here: it is already the Windows default for
+  # the MMCSS Games task. 'Priority' is NOT a default - stock Windows ships 2 (an
+  # earlier comment here claimed 6, and a Chamber-applied 25H2 machine still read
+  # 2 because nothing wrote it). 6 raises the thread priority MMCSS grants threads
+  # that register as "Games".
+  - !registryValue:
+      path: 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games'
+      value: 'Priority'
+      type: REG_DWORD
+      data: '6'
+
+  - !registryValue:
+      path: 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games'
+      value: 'Scheduling Category'
+      type: REG_SZ
+      data: 'High'
+
+  - !registryValue:
+      path: 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games'
+      value: 'SFIO Priority'
+      type: REG_SZ
+      data: 'High'
+
+  - !status: {status: 'Step 3 of 8: Tuning the CPU scheduler'}
+
+  - !registryValue:
+      path: 'HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl'
+      value: 'Win32PrioritySeparation'
+      type: REG_DWORD
+      data: '38'
+
+  - !status: {status: 'Step 3 of 8: Tuning memory management'}
+
+  # Only disable paging of kernel executive code on systems with 8 GB+ RAM.
+  # On low-RAM systems this can exhaust non-paged pool and cause BSODs.
+  # tools/generate_verification_manifest.py records this Set-ItemProperty,
+  # including the `$ram -ge 8GB` guard, so Verify, the pre-install snapshot
+  # and Restore see it. Keep -Path, -Name, -Value and -Type; the validator
+  # rejects a registry write it cannot parse or that Restore cannot undo.
+  - !cmd:
+      command: 'powershell -NoProfile -Command "$ram=(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory;if($ram -ge 8GB){Set-ItemProperty -Path ''HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'' -Name DisablePagingExecutive -Value 1 -Type DWord;Write-Host ''DisablePagingExecutive enabled (sufficient RAM detected)''}else{Write-Host ''Skipping DisablePagingExecutive: less than 8 GB RAM - not safe to enable''}"'
+      wait: true
+      errorAction: Log
+
+  # LargeSystemCache=0 used to be written here. It is the Windows default, so it
+  # changed nothing; removed rather than counted as a tweak.
+
+  # GlobalTimerResolutionRequests=1 (system-wide timer resolution) was staged for
+  # 1.3.0 behind a benchmark gate. No CS2 / Fortnite run per docs/BENCHMARKING.md
+  # showed a win, so it was removed before tagging. Re-add only with results.
+
+  - !status: {status: 'Step 3 of 8: Turning on hardware-accelerated GPU scheduling'}
+
+  - !registryValue:
+      path: 'HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'
+      value: 'HwSchMode'
+      type: REG_DWORD
+      data: '2'
+
+  - !status: {status: 'Step 3 of 8: Turning off mouse acceleration'}
+
+  - !registryValue:
+      path: 'HKCU\Control Panel\Mouse'
+      value: 'MouseSpeed'
+      type: REG_SZ
+      data: '0'
+
+  - !registryValue:
+      path: 'HKCU\Control Panel\Mouse'
+      value: 'MouseThreshold1'
+      type: REG_SZ
+      data: '0'
+
+  - !registryValue:
+      path: 'HKCU\Control Panel\Mouse'
+      value: 'MouseThreshold2'
+      type: REG_SZ
+      data: '0'
+
+  - !status: {status: 'Step 3 of 8: Tuning the file system and shutdown'}
+
+  # fsutil (not a raw registry write) so NTFS is told immediately. We ask for
+  # user-managed disabled (1), but Windows owns the system-managed bit
+  # (0x80000000) and stamps large-volume SSDs 0x80000001 (system-managed,
+  # last-access disabled) regardless. Either way last-access is off, which is
+  # the goal; the verifier compares only the low (disable) bit for this value.
+  - !cmd:
+      command: 'fsutil behavior set disablelastaccess 1'
+      wait: true
+      errorAction: Log
+
+  - !registryValue:
+      path: 'HKLM\SYSTEM\CurrentControlSet\Control'
+      value: 'WaitToKillServiceTimeout'
+      type: REG_SZ
+      data: '1500'
+
+  - !registryValue:
+      path: 'HKCU\Control Panel\Desktop'
+      value: 'HungAppTimeout'
+      type: REG_SZ
+      data: '2000'
+
+  - !registryValue:
+      path: 'HKCU\Control Panel\Desktop'
+      value: 'WaitToKillAppTimeout'
+      type: REG_SZ
+      data: '2000'
+
+  - !registryValue:
+      path: 'HKCU\Control Panel\Desktop'
+      value: 'AutoEndTasks'
+      type: REG_SZ
+      data: '1'
+
+  - !status: {status: 'Step 3 of 8: Tuning network latency'}
+
+  # NetworkThrottlingIndex is an MMCSS value: it lives under Multimedia\SystemProfile
+  # (next to SystemResponsiveness), NOT under Tcpip\Parameters where MMCSS never
+  # reads it. 0xFFFFFFFF disables the default ~10 packets/ms multimedia throttle.
+  - !registryValue:
+      path: 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
+      value: 'NetworkThrottlingIndex'
+      type: REG_DWORD
+      data: '4294967295'
+
+  # Retired in 1.3.0, deleted so an upgrade from an earlier Chamber cleans up:
+  #   Tcpip\Parameters\TcpNoDelay - Windows does not read Nagle settings at this
+  #     level (only per interface), so it never did anything.
+  #   MSMQ\Parameters\TCPNoDelay - affects Message Queuing only.
+  #   AFD DefaultSendWindow / DefaultReceiveWindow - pins socket buffers to 64 KB,
+  #     which can cap throughput under receive-window autotuning.
+  # Game netcode is UDP, so none of these touched in-game latency.
+  - !registryValue:
+      path: 'HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters'
+      value: 'TcpNoDelay'
+      operation: delete
+
+  - !registryValue:
+      path: 'HKLM\SOFTWARE\Microsoft\MSMQ\Parameters'
+      value: 'TCPNoDelay'
+      operation: delete
+
+  - !registryValue:
+      path: 'HKLM\SYSTEM\CurrentControlSet\Services\AFD\Parameters'
+      value: 'DefaultSendWindow'
+      operation: delete
+
+  - !registryValue:
+      path: 'HKLM\SYSTEM\CurrentControlSet\Services\AFD\Parameters'
+      value: 'DefaultReceiveWindow'
+      operation: delete
+
+  - !status: {status: 'Step 3 of 8: Turning off animations'}
+
+  - !registryValue:
+      path: 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects'
+      value: 'VisualFXSetting'
+      type: REG_DWORD
+      data: '2'
+
+  # VisualFXSetting only moves the radio button in System Properties; the effects
+  # themselves live in this bitmask, and on its own the value above left them all
+  # on (verified on a Chamber-applied 25H2 machine: mask still the stock
+  # 9E1E078012000000). 9012038010000000 is what "Adjust for best performance"
+  # writes: no menu/tooltip fades, list smooth-scrolling or cursor shadow. Font
+  # smoothing (FontSmoothing) and thumbnails (IconsOnly) are separate values and
+  # are not affected.
+  - !registryValue:
+      path: 'HKCU\Control Panel\Desktop'
+      value: 'UserPreferencesMask'
+      type: REG_BINARY
+      data: '9012038010000000'
+
+  - !registryValue:
+      path: 'HKCU\Control Panel\Desktop'
+      value: 'MenuShowDelay'
+      type: REG_SZ
+      data: '0'
+
+  - !registryValue:
+      path: 'HKCU\Control Panel\Desktop\WindowMetrics'
+      value: 'MinAnimate'
+      type: REG_SZ
+      data: '0'
+
+  - !registryValue:
+      path: 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching'
+      value: 'SearchOrderConfig'
+      type: REG_DWORD
+      data: '0'
+
+  # Retired in 1.3.0. MaintenanceDisabled also stopped scheduled SSD retrim and
+  # component-store cleanup, while Automatic Maintenance already waits for the
+  # user to be idle - so it cost real upkeep for no in-game gain. Deleted so an
+  # upgrade from an earlier Chamber hands maintenance back to Windows. The
+  # telemetry tasks that do spike mid-session are disabled in phase 3.
+  - !registryValue:
+      path: 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance'
+      value: 'MaintenanceDisabled'
+      operation: delete
+
+  - !status: {status: 'Step 3 of 8: Turning off Game Bar overlay and recording', option: 'disable-gamebar'}
+
+  - !registryValue:
+      path: 'HKCU\System\GameConfigStore'
+      value: 'GameDVR_Enabled'
+      type: REG_DWORD
+      data: '0'
+      option: 'disable-gamebar'
+
+  - !registryValue:
+      path: 'HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR'
+      value: 'AllowGameDVR'
+      type: REG_DWORD
+      data: '0'
+      option: 'disable-gamebar'
+
+  - !registryValue:
+      path: 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR'
+      value: 'AppCaptureEnabled'
+      type: REG_DWORD
+      data: '0'
+      option: 'disable-gamebar'
+
+  - !registryValue:
+      path: 'HKCU\SOFTWARE\Microsoft\GameBar'
+      value: 'UseNexusForGameBarEnabled'
+      type: REG_DWORD
+      data: '0'
+      option: 'disable-gamebar'
+
+  - !status: {status: 'Step 3 of 8: Making sure Game Mode is on'}
+
+  # Game Mode is non-negotiable: these two values are deliberately NOT gated by
+  # an option, and they are written after the Game Bar block so that selecting
+  # 'disable-gamebar' can turn off the overlay and DVR recording without ever
+  # taking Game Mode with it. Auto Game Mode drives windowed-game latency
+  # optimizations and Auto HDR, and on AMD multi-CCD parts it helps Windows keep
+  # game threads on the preferred CCD. Do not add an `option:` to these.
+  - !registryValue:
+      path: 'HKCU\SOFTWARE\Microsoft\GameBar'
+      value: 'AllowAutoGameMode'
+      type: REG_DWORD
+      data: '1'
+
+  - !registryValue:
+      path: 'HKCU\SOFTWARE\Microsoft\GameBar'
+      value: 'AutoGameModeEnabled'
+      type: REG_DWORD
+      data: '1'
+
+  - !status: {status: 'Step 3 of 8: Turning on optimizations for windowed games'}
+
+  # Flip-model presentation for DX10/11 games in windowed/borderless mode: lower
+  # present latency, and VRR and Auto HDR work in borderless. A script rather
+  # than a !registryValue because every DirectX per-user toggle shares one
+  # string value; the script merges this one key and keeps the user's others.
+  # HKCU, so it runs as the signed-in user like the classic context menu in 8.
+  #
+  # oobe: false - during an injected OOBE `currentUserElevated` is SYSTEM, so
+  # this would configure SYSTEM rather than the user (seen on the 26300 ISO
+  # test). There, Complete-ChamberSetup.ps1 -Mode User runs it at each user's
+  # first sign-in instead.
+  - !cmd:
+      exeDir: true
+      runas: currentUserElevated
+      command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Enable-WindowedGameOptimizations.ps1"'
+      wait: true
+      errorAction: Log
+      oobe: false

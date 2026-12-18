@@ -1,0 +1,434 @@
+const { chromium } = require("playwright");
+const fs = require("node:fs"),
+  assert = require("node:assert/strict");
+const path = require("node:path");
+const catalog = JSON.parse(fs.readFileSync("catalog.json"));
+const data = {
+  version: catalog.version,
+  history: [],
+  original: [],
+  hw: {
+    device: "desktop",
+    cpu: "AMD Ryzen 7 7800X3D",
+    cores: 8,
+    threads: 16,
+    gpus: [{ name: "NVIDIA GeForce RTX 4070", driver: "560.09" }],
+    width: 2560,
+    height: 1440,
+    refresh: 240,
+    ramGb: 32,
+    os: "Windows 11",
+  },
+  windows: require("../src/windows.json").map((d) => ({
+    id: d.id,
+    want: d.fields[0]?.set ?? "",
+    now: d.id === "game-mode-on" ? "0" : null,
+    current: d.id === "game-mode-on" ? "Off" : "Windows default",
+    supported: !!d.fields.length && d.id !== "service-fax",
+    issue: "Service unavailable",
+  })),
+  games: catalog.games.map((g) => ({
+    ...g,
+    found: g.slug === "fortnite",
+    running: false,
+    manual: g.manual || [],
+    rows:
+      g.files?.flatMap((f) =>
+        f.settings.map((s) => ({
+          id: s.key,
+          name: s.label,
+          values: s.values || {},
+          now:
+            s.key === "FrameRateLimit"
+              ? "120.000000"
+              : (Object.keys(s.values ?? {}).find((v) => v !== s.value) ?? "3"),
+          want: s.value.replace("{refresh}", "240"),
+          supported: g.slug === "fortnite",
+          why: s.why,
+        })),
+      ) || [],
+  })),
+};
+(async () => {
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 820 },
+    });
+    page.setDefaultTimeout(4000);
+    const errors = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.hostname !== "atrium.test") return route.abort();
+      return route.fulfill({
+        path: path.join(
+          "dist",
+          url.pathname === "/" ? "index.html" : url.pathname,
+        ),
+      });
+    });
+    await page.addInitScript((fixture) => {
+      window.isTauri = true;
+      window.example = fixture;
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (cmd, args) => {
+          if (cmd === "scan" && window.failScan) {
+            window.failScan = false;
+            throw Error("Test scan failed");
+          }
+          if (cmd === "scan") return fixture;
+          if (cmd === "running") return [];
+          if (cmd === "apply") {
+            window.applied = args;
+            if (args.windows.length) {
+              const [change] = args.windows;
+              fixture.history.unshift({
+                at: Date.now() / 1000,
+                changes: [{ id: change.id }],
+                report: [
+                  {
+                    id: change.id,
+                    before: change.now,
+                    after: change.value,
+                    status: "Verified",
+                  },
+                ],
+              });
+              fixture.windows[0].now = change.value;
+            }
+            return [];
+          }
+          throw Error(cmd);
+        },
+      };
+    }, data);
+    await page.goto("https://atrium.test/");
+    const click = (name) =>
+      page.getByRole("button", { name, exact: true }).click();
+    const answer = (question, option) =>
+      page
+        .getByRole("group", { name: question, exact: true })
+        .getByRole("button", { name: option, exact: true })
+        .click();
+    const shot = async (name) => {
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(175);
+      await page.screenshot({ path: ".tools/" + name + ".png" });
+    };
+    await click("Scan my PC");
+    await page.getByText("Your desktop").waitFor();
+    await shot("wiz1");
+    await answer("Do you use an OLED screen?", "No");
+    await click("Continue");
+    await answer("Xbox or PC Game Pass", "Yes");
+    await answer("Recording or streaming", "Yes");
+    await answer("Work or school", "No");
+    await answer("A controller", "Yes");
+    await answer("Mouse acceleration", "No");
+    await shot("wiz2");
+    await click("See my profile");
+    await shot("wiz3");
+    await page.getByRole("button", { name: /Esports/ }).click();
+    await shot("wiz4");
+    await page.getByRole("button", { name: /Personalized/ }).click();
+    await click("Save & review");
+    await page.getByRole("dialog").waitFor();
+    await shot("wizReview");
+    assert.equal(
+      await page
+        .locator("dialog .reviewPC strong")
+        .getByText("Disable Game Bar recording")
+        .count(),
+      0,
+    );
+    assert.ok((await page.locator("dialog .reviewGroup").count()) > 0);
+    assert.equal(await page.evaluate(() => window.applied), undefined);
+    await click("Close");
+    await click("Atrium home");
+    const home = async () =>
+      page.getByRole("heading", { name: "Home", exact: true }).waitFor();
+    await home();
+    await page.evaluate(() => document.fonts.ready);
+    await shot("home5");
+    assert.equal(await page.locator("aside").count(),0);
+    assert.equal(await page.getByText("Offline by design").count(),0);
+    assert.equal(await page.locator(".primaryNav button").count(),2);
+    assert.equal(await page.locator(".hardwareStrip").getByText("240 Hz").count(),1);
+    await page.getByRole("button",{name:/Review \d+ PC changes/}).click();
+    assert.equal(await page.locator("dialog .reviewGroup").count()>0,true);
+    assert.equal(await page.locator("dialog").getByText("Shadows").count(),0);
+    await page.keyboard.press("Escape");await home();
+    await click("View system details");
+    await shot("hardware5");
+    await click("Close");
+    await home();
+    const chooseProfile = (label) =>
+      page.getByLabel("Active profile").selectOption({ label });
+    assert.equal(
+      await page.locator(".profileSelect option:checked").textContent(),
+      "Personalized",
+    );
+    await chooseProfile("Esports");
+    await click("PC settings");
+    await page.getByRole("button", { name: /Review \d+ changes/ }).click();
+    assert.ok(
+      await page.getByRole("button", { name: "Apply and verify" }).isDisabled(),
+    );
+    assert.equal(await page.locator("dialog .reviewGroup").count(), 8);
+    await shot("wizEsportsReview");
+    await click("Close");
+    await page.locator(".pcGroup>summary").filter({hasText:"Gaming & input"}).click();
+    await click("Windows Game Mode");
+    assert.equal(
+      await page.locator(".profileSelect option:checked").textContent(),
+      "Esports copy",
+    );
+    await chooseProfile("Esports");
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Windows Game Mode" })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    await click("Atrium home");
+    await chooseProfile("Personalized");
+    assert.equal(await page.evaluate(() => window.applied), undefined);
+    await click("Manage profiles");
+    await shot("profiles5");
+    await click("New profile");
+    await page.getByPlaceholder("Profile name").fill("Tournament");
+    await click("Create profile");
+    await page.getByLabel("Active profile").selectOption("0");
+    await click("PC settings");
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: ".tools/pc2.png" });
+    const find = page.getByLabel("Search all PC settings");
+    const filter = page.getByLabel("Filter PC settings");
+    const choose = (name) => page.getByRole("button", { name, exact: true });
+    await find.fill("Xbox game saves");
+    assert.equal(await page.locator(".pcCard").count(), 1);
+    await click("Disable Xbox game saves");
+    await click("Review 2 changes");
+    await page.getByText("Windows will ask", { exact: false }).waitFor();
+    assert.ok(await choose("Apply and verify").isDisabled());
+    await page.locator(".pcConsent input").check();
+    assert.ok(await choose("Apply and verify").isEnabled());
+    await page.screenshot({ path: ".tools/review3.png" });
+    await click("Close");
+    await click("Review 2 changes");
+    assert.ok(await choose("Apply and verify").isDisabled());
+    await click("Close");
+    await click("Disable Xbox game saves");
+    await find.fill("");
+    await filter.selectOption("guide");
+    assert.equal(await page.locator(".pcCard").count(), 13);
+    assert.equal(await page.locator(".pcCard button").count(), 0);
+    await filter.selectOption("blocked");
+    assert.equal(await page.locator(".pcCard").count(), 1);
+    assert.equal(await page.locator(".pcCard button").count(), 0);
+    await click("Clear filters");
+    await page.locator(".pcGroup>summary").filter({hasText:"Power & performance"}).click();
+    await click("Keep the screen awake");
+    await click("Five-minute OLED timeout");
+    assert.equal(
+      await choose("Keep the screen awake").getAttribute("aria-pressed"),
+      "false",
+    );
+    await click("Five-minute OLED timeout");
+    await filter.selectOption("pending");
+    assert.equal(await page.locator(".pcCard").count(), 1);
+    await click("Review 1 change");
+    assert.equal(await page.locator("dialog").getByText("Shadows").count(), 0);
+    await click("Apply and verify");
+    await home();
+    const first = await page.evaluate(() => window.applied);
+    assert.deepEqual(first.game, []);
+    assert.equal(first.slug, "");
+    assert.equal(first.windows.length, 1);
+    await click("Undo last session");
+    await page.getByRole("heading",{name:"Restore last session?"}).waitFor();
+    await click("Close");
+    await page.locator(".record summary").click();
+    await page.locator(".record").getByText("Off → On").waitFor();
+    await page.locator(".record").getByText("Verified").waitFor();
+    await chooseProfile("Tournament");
+    await click("Games");
+    await shot("games5");
+    await page.locator(".game").first().click();
+    assert.equal(await page.locator(".primaryNav [aria-current]").innerText(),"Games");
+    await page.getByLabel("Shadows", { exact: true }).selectOption("protect");
+    await page.screenshot({ path: ".tools/game2.png" });
+    await page.getByRole("button", { name: /Review \d+ changes/ }).click();
+    assert.equal(
+      await page.locator("dialog").getByText("Windows Game Mode").count(),
+      0,
+    );
+    await click("Apply and verify");
+    await home();
+    const result = await page.evaluate(() => window.applied);
+    assert.equal(result.slug, "fortnite");
+    assert.equal(result.game.length > 0, true);
+    assert.deepEqual(result.windows, []);
+    assert.equal(
+      result.game.some((x) => x.id === "sg.ShadowQuality"),
+      false,
+    );
+    await page.setViewportSize({ width: 960, height: 680 });
+    await chooseProfile("Tournament");
+    await page.reload();
+    await home();
+    assert.equal(
+      await page.locator(".profileSelect option:checked").textContent(),
+      "Tournament",
+    );
+    await click("Personalize");
+    await click("Scan my PC");
+    await shot("narrowWiz1");
+    await click("Continue");
+    await shot("narrowWiz2");
+    await click("See my profile");
+    await shot("narrowWiz3");
+    await click("Cancel setup");
+    await home();
+    assert.equal(
+      await page.locator(".profileSelect option:checked").textContent(),
+      "Tournament",
+    );
+    assert.equal(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+      true,
+    );
+    await page.screenshot({ path: ".tools/narrow.png" });
+    await click("Manage profiles");await click("Close");
+    await click("PC settings");await click("Games");await click("Recovery");
+    await shot("recovery5");await page.keyboard.press("Escape");
+    await page.getByRole("heading",{name:"Games",exact:true}).waitFor();
+    await click("Settings");await shot("settings5");await click("Close");
+    await click("Atrium home");await home();
+    await click("PC settings");await shot("narrowpc");
+    const summaries=await page.locator(".pcGroup>summary").all();
+    assert.equal(summaries.length,9);
+    for (const button of summaries) {
+      await button.click();
+      const note=page.locator(".pcGroup[open] .pcCard details").first().locator("summary");
+      if(button===summaries[0]){await shot("pcOpen5");await click("Settings");await click("Close");await note.waitFor()}
+      await note.click();
+      await button.click();
+      assert.equal(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+        true,
+      );
+    }
+    // Simulate an existing 0.3 install. Use only this isolated page's storage.
+    const old = {
+      name: "Existing",
+      rules: {
+        "windows/game-mode-on": "protect",
+        "fortnite/sg.ShadowQuality": "protect",
+      },
+    };
+    await page.evaluate((p) => {
+      localStorage.setItem("profiles", JSON.stringify([p]));
+      localStorage.setItem("profileIndex", "0");
+      localStorage.removeItem("oled");
+    }, old);
+    await page.reload();
+    await home();
+    assert.equal(
+      await page.locator(".profileSelect option:checked").textContent(),
+      "Existing",
+    );
+    assert.equal(await page.locator(".profileSelect option").count(), 2);
+    await click("Settings");
+    await page.getByRole("button", { name: /Run setup again/ }).click();
+    await page.evaluate(() => {
+      window.failScan = true;
+    });
+    await click("Scan my PC");
+    await page.getByText(/Test scan failed/).waitFor();
+    await click("Retry scan");
+    await answer("Device type", "Laptop");
+    await answer("Do you use an OLED screen?", "Yes");
+    await page
+      .getByRole("switch", { name: /Automatic game detection/ })
+      .click();
+    await click("Continue");
+    await click("See my profile");
+    await page.getByRole("button", { name: /Esports/ }).click();
+    await click("Save for later");
+    await home();
+    assert.equal(
+      await page.locator(".profileSelect option:checked").textContent(),
+      "Esports",
+    );
+    await page.reload();
+    await home();
+    const state = await page.evaluate(() => ({
+      profiles: JSON.parse(localStorage.profiles),
+      detect: localStorage.detect,
+      oled: JSON.parse(localStorage.oled),
+      applied: window.applied,
+    }));
+    assert.equal(state.detect, "false");
+    assert.equal(state.oled, "yes");
+    assert.equal(state.applied, undefined);
+    assert.deepEqual(state.profiles[0], old);
+    assert.equal(
+      state.profiles.filter((p) => p.preset === "esports").length,
+      1,
+    );
+    const personal = state.profiles.find((p) => p.preset === "personal");
+    assert.equal(personal.rules["fortnite/sg.ShadowQuality"], "protect");
+    assert.equal(personal.rules["windows/power-processor"], "protect");
+    assert.equal(personal.rules["windows/power-oled"], "auto");
+    await click("PC settings");
+    await page.locator(".pcGroup>summary").filter({hasText:"Power & performance"}).click();
+    assert.equal(
+      await choose("Five-minute OLED timeout").getAttribute("aria-pressed"),
+      "true",
+    );
+    assert.equal(
+      await choose("Keep the screen awake").getAttribute("aria-pressed"),
+      "false",
+    );
+    await click("Atrium home");
+    await page.evaluate(()=>{
+      const fixture=window.example;
+      fixture.games.forEach(g=>g.found=false);
+      fixture.windows.forEach(r=>{r.now=r.want;r.supported=!!r.want});
+      fixture.hw.cpu="A very long processor name with many additional words";
+      fixture.hw.gpus[0].name="A long graphics card name with a lot of characters";
+      fixture.hw.refresh=540;
+      fixture.hw.width=3840;fixture.hw.height=2160;
+    });
+    await click("Rescan");await page.getByText("Scan complete.").click();
+    await page.locator(".homeEmpty").getByText("Find your game").waitFor();
+    await page.getByRole("button",{name:"View PC settings",exact:true}).waitFor();
+    await click("Manage profiles");await click("New profile");
+    await page.getByPlaceholder("Profile name").fill("W".repeat(50));await click("Create profile");await home();
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await shot("wideNames5");
+    await page.locator(".homeEmpty").click();
+    await page.getByRole("heading",{name:"Games",exact:true}).waitFor();
+    await click("Atrium home");await home();
+    await page.evaluate(()=>{
+       window.example.games.forEach(g=>g.found=true);
+       window.example.games[1].running=true;
+    });
+    await click("Rescan");await page.getByText("Scan complete.").click();
+    await page.locator(".featuredGame").getByText("Running").waitFor();
+    await page.locator(".featuredGame").click();
+    await page.getByText(/Close .* and rescan to edit settings/).waitFor();
+    await click("Atrium home");await home();
+    await click("Personalize");await click("Atrium home");await home();
+    assert.equal(await page.evaluate(()=>window.applied),undefined);
+    assert.deepEqual(errors, []);
+    console.log("Passed offline fixture UI flow");
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

@@ -1,0 +1,1237 @@
+import { useEffect, useState, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import {
+  ChevronDown,
+  Monitor,
+  Gamepad2,
+  Layers,
+  History,
+  Settings,
+  Cpu,
+  MemoryStick,
+  Gpu,
+  ArrowRight,
+  ArrowUpRight,
+  RefreshCw,
+  ShieldCheck,
+  ChevronRight,
+  Check,
+  X,
+  Upload,
+  Download,
+  Sparkles,
+  Trophy,
+  FolderClock,
+  Plus,
+  ArrowLeft,
+} from "lucide-react";
+import { plan, definitions, picks, parseProfile, setRule } from "./model.mjs";
+import "./style.css";
+import "./dashboard.css";
+import { PCSettings, PCDetails, PCReview, type PCInfo } from "./PCSettings";
+import { HardwareArt } from "./HardwareArt";
+import { Setup, type SetupResult } from "./Setup";
+import { esportsRules, withEsports, uniqueName } from "./recommend.mjs";
+type Profile = { name: string; rules: Record<string, string>; preset?: string };
+type Row = Partial<PCInfo> & {
+  id: string;
+  name: string;
+  now: string | null;
+  want: string;
+  values: Record<string, string>;
+  supported: boolean;
+  why: string;
+  source?: string;
+};
+type Item = Row & {
+  key: string;
+  mode: string;
+  value: string;
+  ready: boolean;
+  reason: string;
+};
+type Game = {
+  slug: string;
+  name: string;
+  running: boolean;
+  found: boolean;
+  manual: { label: string; why: string; value: string }[];
+  issue?: string;
+  rows: Row[];
+};
+type Hardware = {
+  device?: string;
+  cpu: string;
+  gpus: { name: string; vramGb: number; driver: string }[];
+  cores: number;
+  threads: number;
+  width: number;
+  height: number;
+  refresh: number;
+  board: string;
+  os: string;
+  ramGb: number;
+  osVersion: string;
+};
+export type Data = {
+  hw: Hardware;
+  windows: Row[];
+  version: number;
+  games: Game[];
+  history: {
+    at: number;
+    report?: {
+      id: string;
+      label?: string;
+      before: string | null;
+      after: string;
+      status?: string;
+    }[];
+    changes: { id: string; before?: string | null; after?: string }[];
+  }[];
+  original: string[];
+};
+const pages=["Home","PC settings","Games","Game settings"];
+const tiles: Record<string, string> = {
+  "call-of-duty": "CoD",
+  cs2: "CS2",
+  fortnite: "FN",
+  "rocket-league": "RL",
+  valorant: "V",
+};
+const winDefs = definitions as Record<string, Partial<Row>>;
+const native = isTauri();
+function saved<T>(key: string, def: T): T {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null") ?? def;
+  } catch {
+    return def;
+  }
+}
+const base: Profile = {
+  name: "Competitive",
+  rules: {
+    "windows/menu-delay-off": "protect",
+    "windows/min-animate": "protect",
+  },
+};
+function pretty(r: Row, v: string | null) {
+  if (v && r.id === "FrameRateLimit" && Number.isFinite(Number(v)))
+    return Number(v) === 0 ? "Unlimited" : Number(v) + " FPS";
+  if (r.id === "menu-delay-off" && v && v !== "0") return v + " ms";
+  return v == null ? "Not set" : (r.values[v] ?? v);
+}
+function explanation(r: Item) {
+  if (!r.supported)
+    return "Atrium couldn’t verify this setting on your PC. It will stay untouched.";
+  if (r.mode !== "auto" && r.mode !== "protect" && r.value !== r.want)
+    return (
+      "You chose a custom value. The automatic recommendation is " +
+      pretty(r, r.want) +
+      "."
+    );
+  if (r.reason === "Incompatible choice")
+    return "Your saved choice is unavailable on this PC. Choose Automatic or keep the current value.";
+  return (
+    (
+      {
+        PreferredFeatureLevel:
+          "Performance mode simplifies graphics to reduce the work your GPU does each frame.",
+        PreferredRHI:
+          "Fortnite’s recommended Performance mode uses DirectX 12. Changing this may require restarting the game.",
+        FrameRateLimit:
+          "Match the frame limit to your display’s refresh rate. This can smooth frame delivery but limits peak FPS.",
+        bUseVSync:
+          "Turning off V-Sync can shorten input delay. You may see horizontal tearing during fast turns.",
+        LatencyTweak2:
+          "NVIDIA Reflex can reduce input delay. Boost may increase power use.",
+      } as Record<string, string>
+    )[r.id] ?? r.why
+  );
+}
+function buttonClass(on: boolean) {
+  return on ? "on" : "";
+}
+function Privacy() {
+  return (
+    <>
+      <h2>Privacy policy</h2>
+      <p>
+        Atrium runs offline without accounts, analytics or telemetry. It reads
+        hardware and driver information, game locations, supported settings and
+        running game names on this PC. It uses them to prepare your plan and
+        avoid changing open games.
+      </p>
+      <p>
+        The setup scan includes your device type. Hardware details and usage
+        answers stay in memory. Atrium saves your profile choices, display
+        preference and game detection setting locally. Recovery records in{" "}
+        <code>{String.raw`%LOCALAPPDATA%\app.atrium.desktop`}</code> can include
+        local paths and complete copies of modified game files. Atrium retains
+        original backups and the last ten optimization records. Removing these
+        files can prevent recovery. Machine-wide changes also save earlier
+        Windows values in{" "}
+        <code>{String.raw`HKLM\SOFTWARE\Atrium\Recovery`}</code>. These local
+        copies remain after undo so earlier backups can still be verified.
+      </p>
+      <p>
+        Only exported profile files leave the app at your request. They contain
+        your profile name and choices. Check these before sharing. Signed game
+        updates are imported from disk.
+      </p>
+    </>
+  );
+}
+function App() {
+  const [data, setData] = useState<Data>(),
+    [page, go] = useState(0),
+    [busy, setBusy] = useState(false),
+    [msg, notify] = useState(""),
+    [error, fail] = useState(""),
+    [modal, show] = useState(""),
+    [setup, step] = useState<"first" | "again" | null>(
+      saved("complete", false) ? null : "first",
+    );
+  const [oled, screenType] = useState<string>(saved("oled", "unknown"));
+  const [profiles, save] = useState<Profile[]>(() =>
+      withEsports(saved<Profile[]>("profiles", [base])),
+    ),
+    [index, choose] = useState<number>(saved("profileIndex", 0));
+  const [slug, select] = useState(saved("slug", "")),
+    [detect, watch] = useState(saved("detect", true));
+  const [active, track] = useState<string[]>([]);
+  const [scanned, markScan]=useState("");
+  const [label, name] = useState(""),
+    [preview, stage] = useState<Profile>();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const stored = profiles[index] ?? base;
+  const esports = stored.preset === "esports";
+  const profile: Profile = esports
+    ? { ...stored, rules: esportsRules(oled) }
+    : stored;
+  const games = data?.games ?? [],
+    game =
+      games.find((g) => g.slug === slug) ??
+      games.find((g) => g.found) ??
+      games[0];
+  const pc = data?.hw;
+  const windows: Item[] = plan(
+    data?.windows.map((r) => ({ ...r, ...winDefs[r.id] })) ?? [],
+    profile.rules,
+    "windows",
+  );
+  const settings: Item[] = plan(
+    game?.rows ?? [],
+    profile.rules,
+    game?.slug ?? "",
+  );
+  const playing = (g: Game) => active.includes(g.slug);
+  const gamePicks =
+    game && !playing(game) && !game.issue ? picks(settings) : [];
+  const pcScope = page === 0 || page === 1;
+  const pcPending = picks(windows).length;
+  const pcMatched = windows.filter(r=>r.reason==="Already set").length;
+  const pcUnavailable = windows.filter(r=>r.reason==="Unavailable"||r.reason==="Incompatible choice").length;
+  const scopeName = pcScope ? "Windows" : game?.name;
+  const count = pcScope ? picks(windows).length : gamePicks.length;
+  const [filter, setFilter] = useState(false);
+  const labelCount = (n: number) => (n === 1 ? "1 change" : n + " changes");
+  const available = (g: Game) =>
+    picks(plan(g.rows, profile.rules, g.slug)).length;
+  const gameStatus = (g: Game) =>
+    !g.found || playing(g) || g.manual.length || g.issue
+      ? title(g)
+      : available(g)
+        ? labelCount(available(g)) + " to review"
+        : "No pending changes";
+  const applied = data?.history.length ?? 0;
+  const found = games.filter((g) => g.found);
+  const title = (g: Game) =>
+    playing(g)
+      ? "Running"
+      : !g.found
+        ? "Not detected"
+        : g.manual.length
+          ? "Manual guide"
+          : g.issue
+            ? "Review needed"
+            : "Detected";
+  function navigate(i: number) {
+    notify("");
+    setFilter(false);
+    go(i);
+    window.scrollTo(0, 0);
+  }
+  function selectGame(g: Game) {
+    select(g.slug);
+    localStorage.setItem("slug", JSON.stringify(g.slug));
+  }
+  async function refresh() {
+    if (!native)
+      throw Error(
+        "Open Atrium.exe to scan your PC. This browser has no access to Windows settings.",
+      );
+    const result = await invoke<Data>("scan");
+    setData(result);
+    markScan(new Date().toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}));
+    track(result.games.filter((g) => g.running).map((g) => g.slug));
+    fail("");
+  }
+  async function run(fn: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    notify("");
+    try {
+      await fn();
+    } catch (e) {
+      if (data) notify(String(e));
+      else fail(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (!setup && !data) void run(refresh);
+  }, [setup]);
+  useEffect(() => {
+    if (setup || !data || !detect || !native) return;
+    let live = true;
+    const timer = setInterval(
+      () =>
+        invoke<string[]>("running")
+          .then((ids) => {
+            if (live) track(ids);
+          })
+          .catch(() => {}),
+      7000,
+    );
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [detect, data, setup]);
+  useEffect(() => {
+    localStorage.setItem("profiles", JSON.stringify(profiles));
+    localStorage.setItem("profileIndex", String(index));
+  }, [profiles, index]);
+  useEffect(() => {
+    if (modal) {
+      dialog.current?.showModal();
+      dialog.current?.scrollTo(0, 0);
+    } else dialog.current?.close();
+  }, [modal]);
+  function update(rules: Profile["rules"]) {
+    if (esports) {
+      const name = uniqueName(profiles, "Esports copy");
+      save([...profiles, { name, rules }]);
+      choose(profiles.length);
+      notify(
+        "Saved your changes to " +
+          name +
+          ". The Esports preset stays available.",
+      );
+      return;
+    }
+    save(profiles.map((p, i) => (i === index ? { name: p.name, rules } : p)));
+  }
+  function setMode(k: string, m: string) {
+    update(setRule(profile.rules, k, m));
+  }
+  function add(p: Profile) {
+    save([...profiles, { ...p, name: uniqueName(profiles, p.name) }]);
+    choose(profiles.length);
+    name("");
+    show("");
+    navigate(0);
+  }
+  function toggleDetection() {
+    localStorage.setItem("detect", String(!detect));
+    watch(!detect);
+  }
+  function startSetup() {
+    if (busy) return;
+    window.scrollTo(0, 0);
+    show("");step("again");
+  }
+  function finish(result: SetupResult) {
+    const gameRules = Object.fromEntries(
+      Object.entries(profile.rules).filter(
+        ([id]) => !id.startsWith("windows/"),
+      ),
+    );
+    const rules = { ...gameRules, ...result.rules };
+    const same = profiles.findIndex(
+      (p) =>
+        p.preset === "personal" &&
+        JSON.stringify(p.rules) === JSON.stringify(rules),
+    );
+    if (same === -1)
+      save([
+        ...profiles,
+        {
+          name: uniqueName(profiles, "Personalized"),
+          rules,
+          preset: "personal",
+        },
+      ]);
+    choose(
+      result.esports
+        ? profiles.findIndex((p) => p.preset === "esports")
+        : same < 0
+          ? profiles.length
+          : same,
+    );
+    localStorage.setItem("oled", JSON.stringify(result.oled));
+    screenType(result.oled);
+    localStorage.setItem("detect", String(result.detect));
+    watch(result.detect);
+    localStorage.setItem("complete", "true");
+    step(null);
+    navigate(result.review ? 1 : 0);
+    if (result.review) {
+      acknowledge(false);
+      show("review");
+    }
+  }
+  function apply() {
+    show("");
+    void run(async () => {
+      const warnings = await invoke<string[]>("apply", {
+        slug: pcScope ? "" : game.slug,
+        windows: pcScope ? picks(windows) : [],
+        game: pcScope ? [] : gamePicks,
+        version: data?.version,
+      });
+      await refresh();
+      navigate(0);
+      notify(
+        warnings.length
+          ? warnings.join(" · ")
+          : labelCount(count) +
+              " verified for " +
+              scopeName +
+              ". See recent changes below.",
+      );
+    });
+  }
+  function undo(original: boolean) {
+    show("");
+    void run(async () => {
+      await invoke("undo", { original });
+      await refresh();
+      notify("Previous settings restored.");
+    });
+  }
+  function download() {
+    const a = document.createElement("a");
+    const url = URL.createObjectURL(
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              format: 1,
+              name: profile.name,
+              rules: Object.entries(profile.rules),
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: "application/json" },
+      ),
+    );
+    a.href = url;
+    a.download = profile.name + ".atrium.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  }
+  async function importFile(file: File) {
+    if (file.size > 100000) throw Error("Profile too large.");
+    const p = parseProfile(JSON.parse(await file.text())) as Profile;
+    stage(p);
+    show("import");
+  }
+  async function catalog(files: File[]) {
+    const content = files.find((f) => f.name.endsWith(".json")),
+      signature = files.find((f) => f.name.endsWith(".sig"));
+    if (
+      !content ||
+      !signature ||
+      content.size > 1900000 ||
+      signature.size !== 512
+    )
+      throw Error(
+        "Select catalog.json and its matching 512-byte .sig file together.",
+      );
+    const bytes = async (f: File) =>
+      Array.from(new Uint8Array(await f.arrayBuffer()));
+    const result = await invoke<string>("install", {
+      content: await bytes(content),
+      signature: await bytes(signature),
+    });
+    await refresh();
+    notify(result);
+  }
+  const hardware = [
+    {
+      icon: Cpu,
+      label: "Processor",
+      value: pc?.cpu,
+      detail: pc?.cores ? pc.cores + " cores · " + pc.threads + " threads" : "",
+    },
+    {
+      icon: Gpu,
+      label: "Graphics",
+      value: pc?.gpus[0]?.name,
+      detail: pc?.gpus[0]?.driver?"Driver "+pc.gpus[0].driver:"Driver unavailable",
+    },
+    {
+      icon: MemoryStick,
+      label: "Memory",
+      value: pc?.ramGb ? pc.ramGb + " GB" : null,
+      detail: "Installed memory",
+    },
+    {
+      icon: Monitor,
+      label: "Display",
+      value: pc?.width ? pc.width + " × " + pc.height : null,
+      detail: pc?.refresh ? pc.refresh + " Hz" : "",
+    },
+  ];
+  const stats = (
+    <div className="stats">
+      {hardware.map(({ icon: I, label, value, detail }) => (
+        <article key={label}>
+          <small>
+            <I />
+            {label}
+          </small>
+          <strong title={value ?? ""}>{value || "Unavailable"}</strong>
+          {detail&&<p>{detail}</p>}
+        </article>
+      ))}
+    </div>
+  );
+  function openGame(g:Game){selectGame(g);navigate(3)}
+  function list(g: Game) {
+    return (
+      <button
+        className={"line game " + buttonClass(g === game)}
+        key={g.slug}
+        onClick={()=>openGame(g)}
+      >
+        <i className={g.slug}>{tiles[g.slug] ?? g.name.slice(0, 2)}</i>
+        <strong>{g.name}</strong>
+        <small className={g.found ? "good" : ""}>{gameStatus(g)}</small>
+        <ChevronRight />
+      </button>
+    );
+  }
+  const detection = (
+    <button className="line" onClick={toggleDetection}>
+      <div>
+        <strong>Automatic game detection</strong>
+        <p>
+          Check for supported games every seven seconds while Atrium is open.
+        </p>
+      </div>
+      <span className={"switch " + buttonClass(detect)}>
+        {detect ? "On" : "Off"}
+      </span>
+    </button>
+  );
+  const picker = (
+    <select
+      aria-label="Game"
+      value={game?.slug ?? ""}
+      onChange={(e) =>
+        selectGame(games.find((g) => g.slug === e.target.value)!)
+      }
+    >
+      {games.map((g) => (
+        <option key={g.slug} value={g.slug}>
+          {g.name}
+        </option>
+      ))}
+    </select>
+  );
+  function option(r: Item) {
+    const values = Object.entries(r.values).filter(
+      ([v]) => !r.source || v === r.want,
+    );
+    return (
+      <div className="line setting" key={r.key}>
+        <div>
+          <strong>{r.name}</strong>
+          <p>{explanation(r)}</p>
+          <small>
+            Current · {pretty(r, r.now)}
+            {r.ready && <span className="accent">→ {pretty(r, r.value)}</span>}
+          </small>
+        </div>
+        <span className={r.ready ? "accent" : ""}>
+          {r.ready ? "Will change" : r.reason}
+        </span>
+        <select
+          aria-label={r.name}
+          value={r.mode}
+          onChange={(e) => setMode(r.key, e.target.value)}
+        >
+          <option value="auto">Automatic</option>
+          <option value="protect">Keep current</option>
+          {values.map(([k, v]) => (
+            <option key={k} value={k}>
+              Custom · {v}
+            </option>
+          ))}
+          {r.mode !== "auto" &&
+            r.mode !== "protect" &&
+            !values.some(([k]) => k === r.mode) && (
+              <option value={r.mode}>Unavailable</option>
+            )}
+        </select>
+      </div>
+    );
+  }
+  const review = (pcScope ? windows : settings).filter(
+    (r) => r.ready && count > 0,
+  );
+  const [acknowledged, acknowledge] = useState(false);
+  const needsConsent = pcScope && review.some((r) => r.impact === "Caution");
+  const needsAdmin = pcScope && review.some((r) => r.admin);
+  const profileSelect = (
+    <select
+      className="profileSelect"
+      title={profile.name}
+      aria-label="Active profile"
+      value={index}
+      onChange={(e) => choose(Number(e.target.value))}
+    >
+      {profiles.map((p, i) => (
+        <option value={i} key={i}>
+          {p.name}
+        </option>
+      ))}
+    </select>
+  );
+  const tuning = (items: Item[]) => {
+    const untouched = items.filter((r) => !r.ready).length;
+    return (
+      <>
+        <div className="toolbar">
+          <div>
+            <strong>
+              {count ? labelCount(count) + " to review" : "No pending changes"}
+            </strong>
+            <p>
+              {pcScope
+                ? "Only Windows settings will change. Your game files stay untouched."
+                : "Only " +
+                  game.name +
+                  " settings will change. Windows and other games stay untouched."}
+            </p>
+          </div>
+          <button
+            className="primary"
+            disabled={!count || busy}
+            onClick={() => show("review")}
+          >
+            Review {labelCount(count)}
+            <ArrowRight />
+          </button>
+        </div>
+        <div className="heading">
+          <div className="scope">
+            <Layers /> {profileSelect}
+          </div>
+          {(untouched > 0 || filter) && (
+            <button
+              className="text"
+              aria-pressed={filter}
+              onClick={() => setFilter(!filter)}
+            >
+              {filter ? "Show all settings" : "Show pending only"}
+            </button>
+          )}
+        </div>
+        <details className="explain">
+          <summary>How do these choices work?</summary>
+          <p>
+            Automatic follows your profile’s recommendation. Choose a custom
+            value to keep it across compatible updates, or Keep current to leave
+            a setting alone. Your choices save to this profile. Nothing changes
+            on your PC until you confirm.
+          </p>
+        </details>
+        <div className="panel">
+          {items.filter((r) => !filter || r.ready).map(option)}
+          {filter && !items.some((r) => r.ready) && (
+            <p className="empty">
+              Nothing pending. Show all settings to see protected and skipped
+              items.
+            </p>
+          )}
+        </div>
+      </>
+    );
+  };
+  const historyList = (limit: number) => (
+    <div className="panel">
+      {!applied && (
+        <div className="line noHistory">
+          {limit===2?<HardwareArt pc/>:<FolderClock/>}
+          <div className="grow">
+            <strong>No changes yet</strong>
+            <p>
+              {limit===2?"After you apply settings, compare changes here or undo them in Recovery.":"Backups will appear here after your first change."}
+            </p>
+          </div>
+        </div>
+      )}
+      {data?.history.slice(0, limit).map((entry, i) => {
+        const rows = entry.report ?? [];
+        const names = [
+          ...new Set(
+            entry.changes.map((c) =>
+              winDefs[c.id]
+                ? "Windows"
+                : (games.find((g) => g.slug === c.id)?.name ?? c.id),
+            ),
+          ),
+        ];
+        return (
+          <details
+            className="record"
+            key={entry.at + "-" + i}
+            open={limit===10 && i===0}
+          >
+            <summary>
+              {names.join(" + ")} ·{" "}
+              {rows.length ? labelCount(rows.length) : "Earlier session"}{" "}
+              <small>{new Date(entry.at * 1000).toLocaleString()}</small>
+            </summary>
+            {rows.length ? (
+              rows.map((r, j) => {
+                const def = winDefs[r.id];
+                const savedState = entry.changes.find((c) => c.id === r.id);
+                const showValue = (v: string | null) =>
+                  def && !r.label
+                    ? pretty({ ...def, id: r.id } as Row, v)
+                    : (v ?? "Not set");
+                return (
+                  <div key={j} className="line">
+                    <strong>{r.label ?? def?.name ?? r.id}</strong>
+                    <span>
+                      {showValue(r.before)} → {showValue(r.after)}
+                    </span>
+                    <small className={r.status === "Verified" ? "good" : ""}>
+                      {r.status ?? "Unverified"}
+                    </small>
+                    {def && savedState?.after !== undefined && (
+                      <PCDetails
+                        r={{
+                          ...(def as PCInfo),
+                          now: savedState.before ?? null,
+                          want: savedState.after,
+                          supported: true,
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })
+            ) : (
+              <p>This older backup has no per-setting report.</p>
+            )}
+          </details>
+        );
+      })}
+    </div>
+  );
+  const utilities: Record<string,string>={profiles:"Profiles",settings:"Settings",recovery:"Recovery",hardware:"Your PC"};
+  const utility=utilities[modal];
+  const dialogBox = (
+    <dialog ref={dialog} className={utility?"utility "+modal:""} aria-label={utility} onCancel={() => show("")}>
+      <button aria-label="Close" className="close" onClick={() => show("")}>
+        <X />
+      </button>
+      {utility ? <>
+        <h2 className="utilityHeading">{utility}</h2>
+        {msg&&<button className="notice" onClick={()=>notify("")}>{msg}<X/></button>}
+        {modal==="profiles"&&<>
+            <p>
+              Profiles combine approved Windows and game options. Importing a
+              profile never applies changes automatically.
+            </p>
+            <div className="bar">
+              <button className="primary" onClick={startSetup} disabled={busy}>
+                <Sparkles />
+                Personalize
+              </button>
+              <button onClick={() => show("new")}>
+                <Plus />
+                New profile
+              </button>
+              <button onClick={download}>
+                <Download />
+                Export
+              </button>
+              <label>
+                <Upload />
+                Import
+                <input
+                  type="file"
+                  accept=".json"
+                  className="visuallyHidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void run(() => importFile(f));
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            <div className="panel">
+              {profiles.map((p, i) => (
+                <button
+                  className="line"
+                  key={i}
+                  onClick={() => {
+                    choose(i);
+                    show("");
+                  }}
+                >
+                  <div className="grow">
+                    <strong>{p.name}</strong>
+                    {p.preset === "esports" ? (
+                      <p>
+                        All compatible Playbook controls. Can disable Game Pass
+                        and recording.
+                      </p>
+                    ) : p.preset === "personal" ? (
+                      <p>Built from your hardware and setup answers.</p>
+                    ) : null}
+                  </div>
+                  <small>{i === index ? "Active" : "Select"}</small>
+                  <ChevronRight />
+                </button>
+              ))}
+            </div></>}
+        {modal==="settings"&&<>
+            <div className="panel">
+              <button className="line" disabled={busy} onClick={startSetup}>
+                <div>
+                  <strong>Run setup again</strong>
+                  <p>
+                    Rescan your hardware and build a personalized profile. Your
+                    existing profiles are kept.
+                  </p>
+                </div>
+                <ChevronRight />
+              </button>
+              {detection}
+              <div className="line">
+                <div>
+                  <strong>Signed game catalog · {data?.version}</strong>
+                  <p>Select the JSON catalog and its signature together.</p>
+                </div>
+                <label>
+                  Import update
+                  <input
+                    className="visuallyHidden"
+                    type="file"
+                    accept=".json,.sig"
+                    multiple
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files ?? []);
+                      if (files.length) void run(() => catalog(files));
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+            <details className="privacyText"><summary>Privacy policy</summary><Privacy /></details>
+            <h2>About</h2>
+            <p>
+              Atrium 0.5.0 · Preview
+              <br />
+              Created by ChamberTech
+            </p></>}
+        {modal==="recovery"&&<>
+            <p>
+              Keep your original settings and your last 10 optimization
+              sessions. Close any affected games before restoring.
+            </p>
+            <div className="bar">
+              <button disabled={!applied||busy} onClick={() => show("undo")}>
+                <History />
+                Undo last session
+              </button>
+              <button
+                disabled={busy || !data?.original.length}
+                onClick={() => show("undo-all")}
+              >
+                Restore originals
+              </button>
+            </div>
+            {historyList(10)}</>}
+        {modal==="hardware"&&<> <p>Last checked {scanned}. Rescan to check for changes.</p>
+            {stats}
+            <h2>System details</h2>
+            <div className="panel">
+              {[
+                ["Windows", pc?.os],
+                [
+                  "Device type",
+                  pc?.device === "laptop"
+                    ? "Laptop"
+                    : pc?.device === "desktop"
+                      ? "Desktop"
+                      : "Unknown",
+                ],
+                ["Build", pc?.osVersion],
+                ["Motherboard", pc?.board],
+                ...(pc?.gpus ?? []).slice(1).map((g) => [
+                  g.name,
+                  g.driver ? "Driver " + g.driver : "Unknown driver",
+                ]),
+
+              ].map(([k, v], i) => (
+                <div className="line" key={i}>
+                  <strong>{k}</strong>
+                  {v || "Unknown"}
+                </div>
+              ))}
+            </div>
+            <p>
+              Detected values reflect your current configuration. Display
+              resolution and refresh rate are the active Windows settings.
+            </p>
+</>}
+      </>:modal === "privacy" ? (
+        <Privacy />
+      ) : modal === "review" ? (
+        <>
+          <small>
+            {scopeName} · {profile.name}
+          </small>
+          <h2>
+            Apply {labelCount(count)} to {scopeName}?
+          </h2>
+          <p>
+            {pcScope
+              ? "Game files stay untouched."
+              : "Windows stays untouched. Game visuals may change."}{" "}
+            Atrium backs up your settings first. You can undo changes in
+            Recovery. Performance gains vary.{" "}
+            {pcScope &&
+              "Verification checks the saved values. A Windows policy or a driver can still override them."}
+          </p>
+          {needsAdmin && (
+            <p className="adminNote">
+              <ShieldCheck />
+              Windows will ask for administrator access. Machine-wide choices
+              affect all users.
+            </p>
+          )}
+          {pcScope ? (
+            <PCReview rows={review as (Item & PCInfo)[]} />
+          ) : (
+            review.map((r) => (
+              <div className="line" key={r.key}>
+                <div>
+                  <strong>{r.name}</strong>
+                  <p>{explanation(r)}</p>
+                </div>
+                <small>
+                  {pretty(r, r.now)} → {pretty(r, r.value)}
+                </small>
+              </div>
+            ))
+          )}
+          {needsConsent && (
+            <label className="pcConsent">
+              <input
+                type="checkbox"
+                checked={acknowledged}
+                onChange={(e) => acknowledge(e.target.checked)}
+              />
+              I’ve reviewed the cautions and understand what might stop working.
+            </label>
+          )}
+          <button
+            className="primary"
+            disabled={!count || busy || (needsConsent && !acknowledged)}
+            onClick={apply}
+          >
+            Apply and verify <Check />
+          </button>
+        </>
+      ) : modal === "import" && preview ? (
+        <>
+          <h2>Import {preview.name}?</h2>
+          <p>
+            Automatic settings adapt to this PC. Protected settings stay
+            untouched. Unknown settings are ignored. Review changes before
+            applying them.
+          </p>
+          <button className="primary" onClick={() => add(preview)}>
+            Import profile
+          </button>
+        </>
+      ) : modal === "new" ? (
+        <>
+          <h2>New profile</h2>
+          <p>
+            Start with a copy of {profile.name}. Customize Windows and each game
+            separately.
+          </p>
+          <input
+            autoFocus
+            maxLength={50}
+            placeholder="Profile name"
+            aria-label="Profile name"
+            value={label}
+            onChange={(e) => name(e.target.value)}
+          />
+          <button
+            className="primary"
+            disabled={!label.trim()}
+            onClick={() =>
+              add({ name: label.trim(), rules: { ...profile.rules } })
+            }
+          >
+            Create profile
+          </button>
+        </>
+      ) : modal.startsWith("undo") ? (
+        <>
+          <h2>
+            Restore{" "}
+            {modal === "undo-all" ? "original settings" : "last session"}?
+          </h2>
+          <p>
+            Close your games first. Atrium checks for newer edits and stops if
+            it finds a conflict. Earlier items may already have been restored.
+          </p>
+          <button
+            className="primary"
+            onClick={() => undo(modal === "undo-all")}
+          >
+            Restore
+          </button>
+        </>
+      ) : null}
+    </dialog>
+  );
+  function home(){
+    if(setup)step(null);
+    navigate(0);
+  }
+  const brand = <button type="button" className="brand" aria-current={page===0&&!setup?"page":undefined} aria-label="Atrium home" title={setup?"Go to Home without saving setup":"Home"} onClick={home}>Atrium<span>.</span></button>;
+  const openReview=()=>{acknowledge(false);show("review")};
+  const displayMode=pc?.width&&pc.height?pc.width+" × "+pc.height:"Resolution unavailable";
+  const status=[pcMatched&&(pcMatched===1?"1 PC setting matches":pcMatched+" PC settings match"),pcUnavailable&&pcUnavailable+" unavailable"].filter(Boolean).join(" · ");
+  const spotlight=found.slice().sort((a,b)=>Number(playing(b))-Number(playing(a))||Number(b===game)-Number(a===game));
+  if (setup)
+    return (
+      <>
+        <Setup
+          data={data}
+          brand={brand}
+          scan={refresh}
+          finish={finish}
+          privacy={() => show("privacy")}
+          cancel={setup === "again" ? () => step(null) : undefined}
+          detect={detect}
+          oled={oled}
+        />
+        {dialogBox}
+      </>
+    );
+  if (!data)
+    return (
+      <div className="welcome">
+        {brand}
+        <div className="intro">
+          <h1>{error ? "Scan paused" : "Reading your PC…"}</h1>
+          <p>
+            {error ||
+              "Checking your hardware, games and Windows settings locally."}
+          </p>
+          {error && (
+            <button className="primary" onClick={() => run(refresh)}>
+              Retry scan
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  return (
+    <>
+      <div className="topbar">
+       <nav aria-label="Main navigation">
+         {brand}
+         <div className="primaryNav">
+          <button aria-current={page===1?"page":undefined} onClick={()=>navigate(1)}><Monitor/> PC settings</button>
+          <button aria-current={page===2||page===3?"page":undefined} onClick={()=>navigate(2)}><Gamepad2/> Games</button>
+         </div>
+         <div className="toolsNav">
+          <button className="rescan" aria-label="Rescan" title={scanned?"Rescan this PC · Last checked "+scanned:"Rescan this PC"} disabled={busy} onClick={()=>run(async()=>{await refresh();notify("Scan complete.")})}><RefreshCw className={busy?"spin":""}/>{busy?"Working…":"Rescan"}</button>
+          <button aria-haspopup="dialog" onClick={()=>show("recovery")}><History/> Recovery</button>
+          <button className="navIcon" aria-label="Settings" title="Settings" aria-haspopup="dialog" onClick={()=>show("settings")}><Settings/></button>
+         </div>
+       </nav>
+      </div>
+      <main>
+        {page===0?<h1 className="visuallyHidden">Home</h1>:<header className="pageTitle">
+         <h1>{page===3?game?.name:pages[page]}</h1>
+         {page===1&&<button className="text" onClick={()=>show("hardware")}><Cpu/>System details<ArrowUpRight/></button>}
+        </header>}
+        {msg && (
+          <button className="notice" onClick={() => notify("")}>
+            {msg}
+            <X />
+          </button>
+        )}
+        {page===0&&<>
+         <section className="launch" aria-label="Your setup">
+          <div className="hero profileHero">
+           <div className="scope"><Layers/> Active profile</div>
+           <div className="profileName">{profileSelect}<ChevronDown/></div>
+           <p>{esports?"This preset can disable Xbox, recording and accessibility shortcuts.":profile.preset==="personal"?"Tailored to your hardware and the way you play.":"Choose a profile to preview its settings. You decide what to apply."}</p>
+           <div className="actions">
+             {pcPending?<button className="primary" disabled={busy} onClick={openReview}>Review {pcPending} PC {pcPending===1?"change":"changes"}<ArrowRight/></button>:
+             <button className="primary" onClick={()=>navigate(1)}>View PC settings<ArrowRight/></button>}
+             <button className="quiet" disabled={busy} onClick={startSetup}><Sparkles/>Personalize</button>
+             <button className="text" onClick={()=>show("profiles")}>Manage profiles</button>
+           </div>
+           {status&&<small className="matchStatus">{status}</small>}
+          </div>
+          <button className="hardwareStrip" aria-label="View system details" onClick={()=>show("hardware")}>
+           {hardware.map(({icon:Icon,label,value},i)=><span key={label}><small><Icon/>{i===3?"Windows display":label}</small><strong title={value||"Unavailable"}>{i===3?<>{displayMode}{pc?.refresh?<b>{pc.refresh} Hz</b>:null}</>:value||"Unavailable"}</strong></span>)}
+           <ChevronRight/>
+          </button>
+         </section>
+         <div className="twocol homeSections">
+           <section>
+             <div className="heading"><h2>Your games</h2><button className="text" onClick={()=>navigate(2)}>All games<ArrowUpRight/></button></div>
+             <div className="panel">
+               {spotlight.length?<><button className="homeEmpty featuredGame" onClick={()=>openGame(spotlight[0])}>
+                <HardwareArt/><strong>{spotlight[0].name}</strong>
+                <p>{gameStatus(spotlight[0])}</p>
+                <span>{spotlight[0].manual.length?"View guide":"Game settings"} <ArrowRight/></span>
+               </button>{spotlight.slice(1,3).map(list)}</>:
+                <button className="homeEmpty" onClick={()=>navigate(2)}>
+                 <HardwareArt/><strong>Find your game</strong><p>See supported games and how to get started.</p>
+                 <span>Browse games <ArrowRight/></span>
+                </button>}
+             </div>
+           </section>
+           <section>
+             <div className="heading"><h2>Recent changes</h2>
+              {applied>0&&<button disabled={busy} className="text" onClick={()=>show("undo")}><History/>Undo last session</button>}
+             </div>
+             {historyList(2)}
+           </section>
+         </div>
+        </>}
+        {page === 1 && (
+          <>
+            {esports && (
+              <div className="presetNote">
+                <Trophy />
+                <div>
+                  <strong>Esports · Playbook</strong>
+                  <p>
+                    Includes all compatible Playbook controls, even those that
+                    disable Xbox, recording or accessibility shortcuts.{" "}
+                    {oled === "yes"
+                      ? "OLED protection replaces keep-awake."
+                      : oled === "no"
+                        ? "The display stays awake on AC."
+                        : "Confirm OLED use in setup to include a screen timeout."}{" "}
+                    Editing creates a copy.
+                  </p>
+                </div>
+                <button className="text" onClick={startSetup} disabled={busy}>
+                  Personalize
+                </button>
+              </div>
+            )}
+            <PCSettings
+              items={windows as (Item & PCInfo)[]}
+              profile={profileSelect}
+              busy={busy}
+              toggle={setMode}
+              review={openReview}
+            />
+          </>
+        )}
+        {page === 2 && (
+          <>
+            <p>Choose a game to review its settings. Your Windows preferences stay the same.</p>
+            {found.length > 0 && (
+              <>
+                <h2>On this PC</h2>
+                <div className="panel">{found.map(list)}</div>
+              </>
+            )}
+            {found.length !== games.length && (
+              <>
+                <h2>Other supported games</h2>
+                <div className="panel">
+                  {games.filter((g) => !g.found).map(list)}
+                </div>
+                <p>Missing a game? Launch it once, close it, then rescan.</p>
+              </>
+            )}
+          </>
+        )}
+        {page === 3 && game && (
+          <>
+            <div className="bar">
+              <button className="text" onClick={() => navigate(2)}>
+                <ArrowLeft />
+                All games
+              </button>
+              {picker}
+            </div>
+            {game.manual.length > 0 ? (
+              <>
+                <h2>In-game checklist</h2>
+                <p>
+                  Set these options inside {game.name}. Atrium leaves the game
+                  files untouched.
+                </p>
+                <div className="panel">
+                  {game.manual.map((m) => (
+                    <div className="line" key={m.label}>
+                      <div>
+                        <strong>{m.label}</strong>
+                        <p>{m.why}</p>
+                      </div>
+                      <strong className="accent">{m.value}</strong>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : playing(game) || game.issue || !game.found ? (
+              <div className="notice">
+                {playing(game)
+                  ? "Close " + game.name + " and rescan to edit settings."
+                  : game.issue || "Launch this game once, close it and rescan."}
+              </div>
+            ) : (
+              tuning(settings)
+            )}
+          </>
+        )}
+      </main>
+      {dialogBox}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
