@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases">Download</a> ·
+  <a href="https://github.com/ChamberTechFPS/Atrium/releases">Download</a> ·
   <a href="GUIDE.md">User guide</a> ·
   <a href="WINDOWS.md">Every Windows setting</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -26,7 +26,7 @@ Atrium reads your hardware, suggests the Windows and in-game settings that fit i
 
 ## Download
 
-Grab the latest zip from the [Releases page](../../releases). There's nothing to install.
+Grab the latest zip from the [Releases page](https://github.com/ChamberTechFPS/Atrium/releases). There's nothing to install.
 
 1. Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if you don't have it. Windows 11 already includes it.
 2. Extract the zip and keep `Atrium.exe` next to `WebView2Loader.dll` and `PresentMon.exe`.
