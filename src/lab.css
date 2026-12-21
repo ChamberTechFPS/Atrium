@@ -1,0 +1,61 @@
+.lab7 {
+  container-type: inline-size;
+}
+.lab7 .conditions {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 11px;
+}
+.lab7 .labHistory {
+  margin: 20px 0;
+  padding: 22px;
+}
+.labHistory h2 {
+  margin: 0 auto 0 0;
+}
+.labHistory .benchRow {
+  margin: 0;
+}
+.lab7 .trace {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  border-top: 1px solid var(--border);
+  padding: 15px 0;
+  align-items: center;
+}
+.trace svg {
+  height: 76px;
+  width: 100%;
+  display: block;
+  background: #14141b;
+  border-radius: 8px;
+}
+.trace label {
+  gap: 8px;
+  padding: 6px 10px;
+  margin-right: 12px;
+}
+.trace label input {
+  appearance: auto;
+  accent-color: #bc9afc;
+}
+.trace small {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+}
+.lab7 .bench > * {
+  min-width: 0;
+}
+@container (max-width:800px) {
+  .lab7 .bench,
+  .lab7 .trace {
+    grid-template-columns: 1fr;
+  }
+}
+.lab7 .labRange {
+  display: block;
+}

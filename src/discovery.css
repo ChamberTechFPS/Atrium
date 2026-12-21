@@ -1,0 +1,59 @@
+.discovery {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.discovery summary,
+.discovery form,
+.discovery .folderItem {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.discovery summary {
+  font-size: 16px;
+  cursor: pointer;
+}
+.discovery summary svg {
+  color: var(--accent);
+}
+.discovery summary svg:last-child {
+  margin-left: auto;
+}
+.discovery[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.discovery input {
+  min-width: 0;
+  flex: 1;
+  padding: 12px;
+}
+.discovery button {
+  flex-shrink: 0;
+}
+.discovery .folderItem {
+  justify-content: space-between;
+  padding: 6px 0;
+}
+.discovery section {
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+.discovery small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+  font-size: 13px;
+}
+.discovery select {
+  width: 100%;
+  max-width: 100%;
+  padding: 10px;
+  margin-top: 10px;
+}
+.discovery [role="status"] {
+  color: var(--accent);
+}

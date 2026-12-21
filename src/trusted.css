@@ -1,0 +1,51 @@
+.trusted .panel {
+  padding: 24px;
+  margin-bottom: 20px;
+}
+.trusted .panel h2 {
+  margin: 0 0 15px;
+}
+.trusted p,
+.trusted small {
+  color: var(--muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.trustedActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.trustedActions input,
+.trustedActions select {
+  min-width: 175px;
+  flex: 1;
+  max-width: 100%;
+  padding: 10px 12px;
+}
+.trusted [role="status"]:not(:empty) {
+  margin-top: 15px;
+  color: var(--accent);
+}
+.trusted [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: #eadfff;
+  background: #34294c;
+}
+.trusted table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  table-layout: fixed;
+}
+.trusted td,
+.trusted th {
+  padding: 12px 8px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.trusted small {
+  display: block;
+  margin-top: 6px;
+}

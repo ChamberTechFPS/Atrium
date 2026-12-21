@@ -244,7 +244,7 @@ pub fn parse_verified(json: &[u8], sig: &[u8]) -> Result<Catalog, String> {
     Ok(catalog)
 }
 
-fn verify_trusted(data: &[u8], sig: &[u8]) -> bool {
+pub(crate) fn verify_trusted(data: &[u8], sig: &[u8]) -> bool {
     verify_any(data, sig, TRUSTED_MODULI)
 }
 

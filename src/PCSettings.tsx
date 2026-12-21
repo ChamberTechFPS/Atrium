@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
+import { protectedBy, readProtections } from "./model.mjs";
 import {
   Gamepad2,
   PanelsTopLeft,
@@ -180,6 +181,7 @@ function Card({
   busy: boolean;
 }) {
   const manual = r.impact === "Guide",
+    guards = protectedBy(r.id),
     chosen = r.mode === "auto" || (r.mode === r.want && r.mode !== "protect"),
     same = r.supported && r.want === r.now;
   return (
@@ -215,17 +217,18 @@ function Card({
         {!manual && (r.supported || chosen) && (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !!guards.length && !chosen}
             className="choosePC"
             aria-pressed={chosen}
             aria-label={r.name}
             onClick={() => toggle(r.key, chosen ? "protect" : "auto")}
           >
-            {chosen ? <Check /> : <Plus />}
-            {chosen ? "In profile" : "Add"}
+            {chosen ? <Check /> : guards.length ? <ShieldCheck/> : <Plus />}
+            {chosen ? "In profile" : guards.length ? "Protected" : "Add"}
           </button>
         )}
       </div>
+      {!!guards.length&&<p className="guardHint"><ShieldCheck/>Skipped to protect {guards.join(", ")}.</p>}
       <p>{r.why}</p>
       <p className="pcRisk">
         <span className={r.impact === "Caution" ? "warn" : ""}>
@@ -259,6 +262,9 @@ function Card({
   );
 }
 type PanelProps = {
+  view?:(row:Choice)=>boolean;
+  category?: string;
+  searchTerm?: string;
   items: Choice[];
   toggle: (key: string, mode: string) => void;
   profile: ReactNode;
@@ -266,17 +272,27 @@ type PanelProps = {
   review: () => void;
 };
 export function PCSettings({
+  view,
+  category,
+  searchTerm="",
   items,
   toggle,
   profile,
   busy,
   review,
 }: PanelProps) {
-  const [term, search] = useState(""),
+  const [term, search] = useState(searchTerm),
     [filter, limit] = useState("all");
+  useEffect(()=>{search(searchTerm);limit("all")},[category,searchTerm]);
+  const protections=readProtections();
   const query = term.trim().toLowerCase();
   const count = items.filter((x) => x.ready).length;
+  const excluded = items.filter(x =>
+    x.mode !== "protect" && protectedBy(x.id,protections).length
+  ).length;
   const results = items.filter((x) => {
+    if(view&&!view(x))return false;
+    if(category && x.category!==category)return false;
     const matches = query
       ? [
           x.name,
@@ -285,15 +301,23 @@ export function PCSettings({
           x.category,
           x.source,
           x.id,
-          ...x.fields.map((f) => f.name),
+          x.when, x.target, x.impact,
+          ...protectedBy(x.id,protections),
+          ...x.fields.flatMap((f) => [f.name,f.key]),
           ...(x.details ?? []),
         ]
           .join(" ")
           .toLowerCase()
           .includes(query)
       : true;
+    if(!matches)return false;
+    if(filter==="guard")return !!protectedBy(x.id,protections).length;
+    if(filter==="reset")return !!x.reset;
+    if(filter==="caution")return x.impact==="Caution";
+    if(filter==="restart")return x.when==="Restart"||x.when==="Sign out";
+    if(filter==="admin")return x.admin;
+    if(filter==="playbook")return x.source.includes("Playbook");
     return (
-      matches &&
       (filter === "all" ||
         (filter === "pending"
           ? x.ready
@@ -311,6 +335,12 @@ export function PCSettings({
   const filters: Record<string, string> = {
     all: "All settings",
     pending: "Pending changes",
+    guard:"Feature protected",
+    reset:"Changed back",
+    caution:"Caution",
+    restart:"Restart or sign out",
+    admin:"Requires admin",
+    playbook:"Playbook source",
     profile: "In profile",
     available: "Available",
     guide: "Guides only",
@@ -324,7 +354,9 @@ export function PCSettings({
           {profile}
         </div>
         <p>
-          Add settings to your profile, then review. Game files stay untouched.
+          {excluded
+            ? `Feature protection excludes ${excluded} profile ${excluded===1?"choice":"choices"}. Review includes all categories.`
+            : "Review covers the entire Windows profile, including hidden categories."}
         </p>
         <button className="primary" disabled={!count || busy} onClick={review}>
           {count
@@ -339,7 +371,7 @@ export function PCSettings({
               <input
                 type="search"
                 aria-label="Search all PC settings"
-                placeholder="Search all PC settings"
+                placeholder={category||view?"Search this category":"Search all PC settings"}
                 value={term}
                 onChange={(e) => search(e.target.value)}
               />
@@ -356,8 +388,8 @@ export function PCSettings({
               ))}
             </select>
           </div>
-      {filtered?<><div className="pcHeading"><h2 aria-live="polite">{results.length} {results.length===1?"result":"results"}</h2>
-        <button className="text" onClick={()=>{search("");limit("all")}}>Clear filters</button></div>
+      {filtered||category||view?<><div className="pcHeading"><h2 aria-live="polite">{results.length} {results.length===1?"result":"results"}</h2>
+        {filtered&&<button className="text" onClick={()=>{search("");limit("all")}}>Clear filters</button>}</div>
         {!results.length?<div className="panel empty">Nothing here. Try a different search or clear the filters.</div>:<div className="pcCards">{results.map(r=><Card key={r.id} r={r} toggle={toggle} busy={busy}/>)}</div>}
       </>:<div className="pcGroups">
        {Object.entries(groups).map(([category,[Icon,description]])=>{

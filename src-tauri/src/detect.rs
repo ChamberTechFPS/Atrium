@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 /// One snapshot of the PC, taken per scan or action.
 #[derive(Default)]
 pub struct Pc {
+    pub library: crate::discovery::Library,
+    pub custom: HashMap<String, PathBuf>,
     /// Path tokens that exist on this PC, e.g. "documents" -> C:\Users\me\Documents.
     pub roots: HashMap<&'static str, PathBuf>,
     pub vars: Vars,
@@ -55,7 +57,7 @@ impl Pc {
                 return Some((location.clone().unwrap_or_default(), None));
             }
         }
-        None
+        self.custom.get(&game.slug).cloned().map(|p| (p, None))
     }
 
     pub fn is_running(&self, game: &Game) -> bool {

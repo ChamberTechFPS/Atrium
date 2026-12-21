@@ -1,0 +1,552 @@
+.desktop {
+  --rail: 222px;
+  --gutter: clamp(20px, 2.6vw, 48px);
+  --nav-height: 65px;
+  margin-left: var(--rail);
+  --mint: #94e3ce;
+}
+.desktop.compact {
+  --rail: 72px;
+}
+.rail {
+  background: linear-gradient(165deg, #1b1824, #15151b 30%, #14141a);
+  width: var(--rail);
+  border-right: 1px solid var(--border);
+  position: fixed;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 7;
+}
+.railBrand,
+.railFooter,
+.deskbar,
+.finder,
+.shortcuts button,
+.workNote {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.railBrand {
+  padding: 0 16px 0 21px;
+  min-height: var(--nav-height);
+  justify-content: space-between;
+}
+.railBrand .brand {
+  font-size: 25px;
+}
+.railBrand .brand img {
+  width: 29px;
+  height: 29px;
+}
+.rail button:not(.brand),
+.finder button {
+  color: #c5c2d1;
+  border: 0;
+  background: transparent;
+  font-weight: 490;
+  justify-content: flex-start;
+}
+.rail button:not(.brand):hover,
+.finder button:hover {
+  background: #282632;
+  color: #fff;
+}
+.railBrand button:last-child,
+.finder > button {
+  padding: 7px;
+}
+.rail nav {
+  scrollbar-width: thin;
+  scrollbar-color: #373440 transparent;
+  overflow-y: auto;
+  padding: 0 11px 12px;
+  flex: 1;
+}
+.railGroup + .railGroup {
+  margin-top: 9px;
+}
+.rail button.railHead {
+  justify-content: space-between;
+  width: 100%;
+  padding: 13px 12px 8px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  font-weight: 640;
+  letter-spacing: 0.11em;
+  color: #a39eb3;
+}
+.railHead svg {
+  width: 14px;
+  height: 14px;
+}
+.railHead[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.railItem {
+  padding: 9px 12px;
+  gap: 12px;
+  width: 100%;
+  font-size: 14px;
+  letter-spacing: -0.015em;
+  margin: 1px 0;
+  white-space: nowrap;
+}
+.rail button.railItem[aria-current] {
+  background: linear-gradient(100deg, #3b3052, #2d273d);
+  color: #deccff;
+  font-weight: 580;
+  box-shadow: inset 0 0 0 1px #493962;
+}
+.railItem svg {
+  color: #aaa4bc;
+  width: 17px;
+  height: 17px;
+}
+.railItem[aria-current] svg {
+  color: #cbb1ff;
+}
+.railFooter {
+  padding: 16px 21px;
+  gap: 9px;
+  font-size: 12px;
+  color: #c1bbd0;
+  border-top: 1px solid var(--border);
+}
+.railFooter i {
+  background: var(--mint);
+  height: 6px;
+  width: 6px;
+  border-radius: 100%;
+}
+.railFooter b {
+  margin-left: auto;
+  font-weight: 520;
+  color: #b8afd0;
+}
+.compact .railItem span,
+.compact .railFooter span,
+.compact .railBrand .brand {
+  display: none;
+}
+.compact .railItem,
+.compact .railBrand {
+  justify-content: center;
+  padding: 11px;
+}
+.compact .railGroup {
+  border-bottom: 1px solid var(--border);
+  padding: 6px 0;
+  margin: 0;
+}
+.compact .railFooter {
+  padding-inline: 15px;
+}
+.deskbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: #101014f5;
+  backdrop-filter: blur(15px);
+  border-bottom: 1px solid var(--border);
+  min-height: var(--nav-height);
+  padding-inline: var(--gutter);
+}
+.deskbar > small {
+  font-size: 12px;
+  color: #b2afc2;
+  margin-left: auto;
+}
+.deskbar .rescan,
+.deskbar .liveChip {
+  padding: 9px 13px;
+  font-size: 13px;
+}
+.deskbar .liveChip {
+  color: var(--mint);
+}
+.deskbar .rescan svg {
+  width: 15px;
+  height: 15px;
+}
+.finder {
+  position: relative;
+  background: #1a191f;
+  color: var(--muted);
+  border: 1px solid #302f38;
+  border-radius: 9px;
+  width: min(45%, 455px);
+  height: 37px;
+  padding: 0 10px 0 13px;
+}
+.finder:focus-within {
+  border-color: var(--accent);
+}
+.finder input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font-size: 13px;
+  font-weight: 450;
+  padding: 0;
+  cursor: text;
+}
+.finder input::placeholder {
+  color: #aaa6b8;
+}
+.finder kbd {
+  border: 1px solid #393842;
+  padding: 3px 6px;
+  font: 11px Inter;
+  border-radius: 5px;
+}
+.hits {
+  position: absolute;
+  top: 43px;
+  left: 0;
+  min-width: 390px;
+  width: 100%;
+  border-radius: 12px;
+  background: #23222c;
+  box-shadow: 0 16px 40px #0008;
+  padding: 7px;
+  border: 1px solid #413b50;
+}
+.finder .hits button {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: left;
+  width: 100%;
+  color: white;
+}
+.hits small {
+  color: #b8b5cb;
+  white-space: nowrap;
+}
+.desktop main {
+  padding-top: 24px;
+}
+.desktop .profileHero {
+  padding: clamp(26px, 2.5vw, 40px);
+}
+.desktop .profileHero p {
+  max-width: 64%;
+  margin-bottom: 20px;
+}
+.desktop .profileHero .matchStatus {
+  max-width: 85%;
+  margin-top: 17px;
+}
+.desktop .hardwareStrip {
+  padding: 20px clamp(23px, 2.5vw, 40px);
+}
+.desktop .hardwareStrip strong {
+  font-size: 14px;
+}
+.desktop .hardwareStrip > span + span {
+  padding-left: 14px;
+}
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+  margin-top: 17px;
+}
+.shortcuts button {
+  padding: 18px 17px;
+  text-align: left;
+  justify-content: start;
+  background: #19191f;
+  border-radius: 13px;
+}
+.shortcuts button:hover {
+  background: #23212c;
+  border-color: #474154;
+}
+.shortcuts strong,
+.shortcuts small {
+  display: block;
+  font-size: 14px;
+  font-weight: 570;
+}
+.shortcuts small {
+  color: var(--muted);
+  font-weight: 410;
+  font-size: 12.5px;
+  margin-top: 5px;
+}
+.shortcuts svg:first-child {
+  color: #c6acfb;
+  width: 21px;
+  height: 21px;
+}
+.shortcuts button:first-child svg:first-child {
+  color: var(--mint);
+}
+.shortcuts svg:last-child {
+  margin-left: auto;
+  color: #958eaa;
+  width: 15px;
+}
+.workNote {
+  justify-content: space-between;
+  background: linear-gradient(105deg, #24202f, #1b1922);
+  padding: 18px 22px;
+  margin: 0 0 18px;
+  border-radius: 13px;
+  border: 1px solid #383246;
+  color: #e7defa;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.workNote button {
+  flex: none;
+}
+.workNote p,
+.station .line p,
+.station .chart p {
+  margin: 3px 0 0;
+}
+.station p,
+.workNote p {
+  line-height: 1.55;
+  color: var(--muted);
+  font-size: 14px;
+}
+.station h2 {
+  font-size: 18px;
+  margin: 10px 0 16px;
+}
+.station .line {
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+  min-height: 56px;
+}
+.station .line small {
+  max-width: 45%;
+}
+.station button[aria-pressed="true"] {
+  background: #332a44;
+  border-color: #70578e;
+  color: #ddcbff;
+}
+.station input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.stationCols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  margin: 0 0 26px;
+}
+.sessionCard,
+.chart {
+  margin-top: 15px;
+  padding: 22px;
+}
+.chart > strong {
+  font-size: 39px;
+  font-weight: 560;
+  display: block;
+  letter-spacing: -0.05em;
+  margin-top: 10px;
+}
+.chart > svg {
+  height: 130px;
+  width: 100%;
+  color: #bfa2f5;
+  margin-bottom: 14px;
+}
+.chart.memory > svg {
+  color: var(--mint);
+}
+.historyOnly .lab7 > .bench {
+  display: none;
+}
+.desktop .pc .toolbar p {
+  max-width: 42ch;
+}
+.desktop .toolbar {
+  gap: 14px;
+}
+.desktop .toolbar select {
+  max-width: min(22vw, 280px);
+}
+.desktop .pc .toolbar p {
+  font-size: 13px;
+}
+.desktop .toolbar .scope {
+  min-width: 0;
+}
+.desktop :is(.station, .homeSections, .workNote, .hardwareStrip) .grow {
+  min-width: 0;
+}
+@media (max-width: 1140px) {
+  .desktop:not(.compact) {
+    --rail: 196px;
+  }
+  .railItem {
+    font-size: 13px;
+    padding: 9px;
+    gap: 9px;
+  }
+  .railBrand {
+    padding-inline: 14px;
+  }
+  .desktop .hardwareStrip {
+    grid-template-columns: 1fr 1fr 0.61fr 1.1fr 12px;
+    padding: 17px;
+  }
+  .desktop .hardwareStrip strong {
+    font-size: 13px;
+  }
+  .desktop .hardwareStrip > span {
+    padding-right: 7px;
+  }
+  .desktop .hardwareStrip > span + span {
+    padding-left: 10px;
+  }
+  .desktop .profileHero p {
+    font-size: 14px;
+    max-width: 70%;
+  }
+  .desktop .profileHero .matchStatus {
+    font-size: 13px;
+  }
+  .desktop .profileHero .actions {
+    flex-wrap: wrap;
+  }
+  .shortcuts button {
+    padding: 15px 11px;
+    gap: 9px;
+  }
+  .shortcuts small {
+    font-size: 12px;
+  }
+  .shortcuts svg:last-child,
+  .finder kbd {
+    display: none;
+  }
+  .desktop .pcCards {
+    grid-template-columns: 1fr;
+  }
+  .desktop .toolbar {
+    padding: 14px;
+    gap: 10px;
+  }
+  .desktop .toolbar p {
+    font-size: 12px !important;
+  }
+  .desktop .toolbar .profileSelect {
+    max-width: 160px;
+  }
+  .desktop .toolbar button {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .desktop .twocol {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .desktop .homeSections .heading h2 {
+    font-size: 18px;
+  }
+  .desktop .setting {
+    flex-wrap: wrap;
+  }
+  .desktop .setting > div:first-child {
+    min-width: 230px;
+  }
+}
+@media (max-width: 1000px) {
+  .desktop .hardwareStrip {
+    grid-template-columns: 1fr 1fr;
+    gap: 13px;
+  }
+  .desktop .hardwareStrip > span:nth-child(3) {
+    border: 0;
+    padding-left: 0;
+  }
+  .desktop .hardwareStrip > svg {
+    display: none;
+  }
+  .stationCols {
+    grid-template-columns: 1fr;
+  }
+  .desktop .homeSections .line {
+    flex-wrap: wrap;
+  }
+  .desktop .deskbar > small {
+    display: none;
+  }
+  .deskbar .rescan {
+    margin-left: auto;
+  }
+}
+
+.railFooter {
+  padding: 7px 14px 7px 24px;
+  gap: 7px;
+}
+.railFooter button {
+  padding: 8px;
+}
+.railFooter button:first-of-type {
+  margin-left: auto;
+}
+.compact .railFooter {
+  padding: 6px 0;
+  gap: 0;
+}
+.compact .railFooter i {
+  display: none;
+}
+.railGroup + .railGroup {
+  margin-top: 5px;
+}
+.railItem {
+  padding-block: 8px;
+}
+.stationCols:has(.chart) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.chart.gpu > svg {
+  color: #9bbfff;
+}
+.chart {
+  padding: 17px;
+}
+.chart .scope {
+  font-size: 13px;
+}
+.station .line .attention {
+  color: #ffd399;
+}
+.station .line .good {
+  color: #94dfc9;
+}
+@media (max-height: 900px) {
+  .railGroup + .railGroup {
+    margin-top: 3px;
+  }
+  .rail button.railHead {
+    padding-block: 9px 6px;
+  }
+  .railItem {
+    padding-block: 7.5px;
+  }
+}
+@media (max-width: 1060px) {
+  .stationCols:has(.chart) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .chart.gpu {
+    grid-column: 1 / -1;
+  }
+}

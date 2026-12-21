@@ -1,9 +1,13 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
+mod benchmark;
 mod catalog;
 mod detect;
+mod discovery;
 mod engine;
 mod patch;
 mod specs;
+mod station;
+mod gpu;
 mod system;
 use catalog::{Catalog, FileTarget, Game};
 use detect::Pc;
@@ -73,9 +77,9 @@ fn target<'a>(g: &'a Game, pc: &Pc) -> R<(&'a FileTarget, PathBuf)> {
         return Err("Needs manual configuration".into());
     }
     let f = &g.files[0];
-    let paths = f.copies(&pc.roots)?;
+    let paths = discovery::selected(g, pc)?;
     if paths.len() > 1 {
-        return Err("Multiple configuration files found. Automatic edits paused.".into());
+        return Err("Select a settings file in Games → Library folders.".into());
     }
     let p = paths
         .first()
@@ -126,7 +130,16 @@ fn applied(h: &History, slug: &str) -> BTreeMap<String, String> {
 }
 fn rows(g: &Game, pc: &Pc, nvidia: bool, h: &History) -> Value {
     let applied = applied(h, &g.slug);
-    let data = target(g, pc)
+    let file = target(g, pc);
+    let mismatch = file.as_ref().is_ok_and(|(_, path)| {
+        h.original
+            .get(&g.slug)
+            .is_some_and(|old| Path::new(&old.location) != path)
+    });
+    let data = file
+        .and_then(|pair| if mismatch {
+            Err("Recovery is linked to another settings file. Select the original in Games → Library folders.".into())
+        } else { Ok(pair) })
         .and_then(|(_, p)| fs::read(p).map_err(err))
         .and_then(|b| patch::decode(&b).map(|x| x.1).map_err(err));
     let found = pc.install_location(g).is_some()
@@ -134,6 +147,7 @@ fn rows(g: &Game, pc: &Pc, nvidia: bool, h: &History) -> Value {
             .paths
             .iter()
             .any(|p| catalog::expand(p, &pc.roots).is_ok_and(|p| p.exists()))
+        || mismatch
         || data.is_ok();
     let mut rows = vec![];
     for f in &g.files {
@@ -293,7 +307,8 @@ fn restore(dir: &Path, cat: &Catalog, pc: &Pc, c: &Change) -> R<()> {
 async fn scan(app: State<'_, App>) -> R<Value> {
     let _guard = app.lock.lock().map_err(err)?;
     let cat = load(&app.dir)?;
-    let pc = Pc::probe();
+    let mut pc = discovery::probe(&app.dir)?;
+    discovery::scan_folders(&mut pc, &cat);
     let hw = specs::read();
     let nv = hw
         .gpus
@@ -376,7 +391,7 @@ async fn apply(
     if !windows.is_empty() {
         return system::apply(dir, &windows);
     }
-    let pc = Pc::probe();
+    let pc = discovery::probe(dir)?;
     let mut h = History::read(dir)?;
     let mut changes = vec![];
     let mut messages = vec![];
@@ -429,12 +444,21 @@ async fn apply(
     h.save(dir)?;
     for c in changes {
         let result = if let Some((p, b, o)) = &file {
-            check_game(&cat, &Pc::probe(), &slug).and_then(|_| safe_replace(p, b, o))
+            discovery::probe(dir)
+                .and_then(|fresh| check_game(&cat, &fresh, &slug))
+                .and_then(|(_, current)| {
+                    if &current != p {
+                        return Err("Game path changed. Rescan before applying.".into());
+                    }
+                    safe_replace(p, b, o)
+                })
         } else {
             Err("Missing target".into())
         };
         let outcome = if let Err(e) = result {
-            let recovery = restore(dir, &cat, &Pc::probe(), &c).err();
+            let recovery = discovery::probe(dir)
+                .and_then(|fresh| restore(dir, &cat, &fresh, &c))
+                .err();
             messages.push(format!(
                 "{}: {}. {}",
                 c.id,
@@ -459,13 +483,12 @@ async fn apply(
     Ok(messages)
 }
 #[tauri::command]
-async fn undo(app: State<'_, App>, original: bool) -> R<()> {
+async fn undo(app: State<'_, App>, original: bool, only: Option<String>) -> R<()> {
     let _guard = app.lock.lock().map_err(err)?;
     let dir = &app.dir;
     let mut h = History::read(dir)?;
-    let pc = Pc::probe();
     let cat = load(dir)?;
-    let changes = if original {
+    let mut changes: Vec<Change> = if original {
         h.original.values().cloned().collect()
     } else {
         h.sessions
@@ -474,12 +497,36 @@ async fn undo(app: State<'_, App>, original: bool) -> R<()> {
             .changes
             .clone()
     };
+    if let Some(id) = &only {
+        if original || changes.iter().any(|c| !c.location.is_empty()) {
+            return Err("Individual undo requires a Windows-only latest session.".into());
+        }
+        changes.retain(|c| &c.id == id);
+        if changes.len() != 1 {
+            return Err("Change not found in the latest session.".into());
+        }
+    }
+    let pc = changes
+        .iter()
+        .any(|c| !c.location.is_empty())
+        .then(|| discovery::probe(dir))
+        .transpose()?;
     system::restore(&changes)?;
-    for c in changes.iter().filter(|c| !c.location.is_empty()) {
-        restore(dir, &cat, &pc, c)?
+    if let Some(pc) = pc {
+        for c in changes.iter().filter(|c| !c.location.is_empty()) {
+            restore(dir, &cat, &pc, c)?
+        }
     }
     if original {
         h.sessions.clear();
+    } else if let Some(id) = &only {
+        let last = &mut h.sessions[0];
+        last.changes.retain(|c| &c.id != id);
+        last.report
+            .retain(|row| row["id"].as_str() != Some(id.as_str()));
+        if last.changes.is_empty() {
+            h.sessions.remove(0);
+        }
     } else {
         h.sessions.remove(0);
     }
@@ -515,7 +562,20 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            scan, apply, undo, running, install
+            scan,
+            apply,
+            undo,
+            running,
+            install,
+            benchmark::capture,
+            discovery::library,
+            station::telemetry,
+            station::inventory,
+            station::playbook,
+            station::session,
+            station::session_status,
+            station::gateway,
+            station::verify_recipe
         ])
         .run(tauri::generate_context!())
         .expect("Atrium startup failed");

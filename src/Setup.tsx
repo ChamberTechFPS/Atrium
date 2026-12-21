@@ -52,6 +52,7 @@ type Props = {
   detect: boolean;
   oled: string;
   cancel?: () => void;
+  explore: () => void;
   finish: (result: SetupResult) => void;
   privacy: () => void;
   brand: ReactNode;
@@ -90,6 +91,7 @@ function Options({
   );
 }
 export function Setup({
+  explore,
   data,
   scan,
   detect,
@@ -161,6 +163,7 @@ export function Setup({
               </>
             )}
           </button>
+          {!cancel && <button className="quiet" disabled={reading} onClick={explore}>Explore dashboard</button>}
           <button className="text" onClick={privacy}>
             Privacy policy
           </button>
@@ -303,7 +306,7 @@ export function Setup({
                     [
                       "competitive",
                       Zap,
-                      "Competitive",
+                      "Responsive",
                       "Favor responsiveness. Desktop power use and fan noise can rise.",
                     ],
                     [
@@ -390,14 +393,16 @@ export function Setup({
                 <button aria-pressed={!esports} onClick={() => preset(false)}>
                   <SlidersHorizontal />
                   <strong>Personalized</strong>
-                  <p>Recommended for this PC</p>
+                  <p>Uses your hardware and usage answers</p>
                 </button>
                 <button aria-pressed={esports} onClick={() => preset(true)}>
                   <Trophy />
                   <strong>Esports</strong>
-                  <p>All compatible Playbook tweaks</p>
+                  <p>May disable Xbox, recording and accessibility shortcuts</p>
                 </button>
               </div>
+              {!target && summary.selected.length===summary.matched.length && summary.matched.length>0 && <p className="readyPC"><Check/>Your PC is already configured for this profile.</p>}
+              {selected.some(r=>r.reason==="Feature protected")&&<p>{selected.filter(r=>r.reason==="Feature protected").length} choices excluded by feature protection.</p>}
               <div className="totals" aria-live="polite">
                 <div>
                   <strong>{target}</strong>to review

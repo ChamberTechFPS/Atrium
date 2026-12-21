@@ -1,0 +1,63 @@
+# Changelog
+
+Every Atrium build so far is a Windows x64 preview. Each release zip contains `Atrium.exe`, `WebView2Loader.dll`, the user guide and the bundled license files. Builds are unsigned.
+
+## 0.7.0 · Explore, protect and prepare
+
+- **Explore dashboard** lets you scan without saving a setup profile. **Ctrl+K** searches tools, games and settings. The sidebar scrolls, its groups collapse, and Recovery and Settings are pinned at its foot.
+- **Protected features** keeps Xbox, capture and voice chat, controllers, accessibility and work dependencies safe across every profile, including Esports and imported profiles. It can't restore features that were already disabled.
+- Dedicated Windows pages group related PC settings. Review still covers every pending Windows choice.
+- **Games → Library folders** accepts up to eight custom folders. If several accounts are found, you pick the right settings file.
+- **Match Ready** checks display mode, the selected game, pending Windows restarts and companion tools. An optional awake session keeps the PC and display on while the game runs, without switching power plans. The gateway test sends ten pings to your first hop only.
+- **Monitoring** shows live CPU, memory and GPU usage. **Applications** and **Drivers** list what's installed, read-only.
+- **Trusted sessions** saves a scan for later comparison. Single items from the latest Windows-only session can now be undone individually.
+- **ChamberTech** page reads the deployment receipt and latest Verify report, previews the support JSON before saving, and imports signed recommendations without applying them.
+- Benchmark now stores up to 40 runs per game with notes, recommends three runs per side, compares medians, flags overlapping ranges and adds a 0.1% low (needs 1,000 frames).
+
+## 0.6.0 · Benchmark and Changed back
+
+- New **Benchmark** page. Record Before and After with the bundled Intel PresentMon 2.6.1, or import a PresentMon CSV. Reports average FPS and 1% lows from frame presentation intervals.
+- **Changed back** on Home spots settings that a Windows update, another app or a game menu reversed, and offers to re-apply only those.
+- Home now shows how many selected Windows settings match, how many were verified by Atrium, and how many need review.
+- **Pin to Home** for any supported game.
+- New opening animation. Click or press a key to skip it. Windows reduced motion skips it automatically.
+- The Hardware step's default is now called **Responsive**.
+- Much smaller executable: about 8 MB, down from about 35 MB.
+
+## 0.5.0 · Home redesign
+
+Not released as a download. Its changes shipped in 0.6.0.
+
+- Home brings the selected profile, pending Windows choices, display mode, detected games and recent changes together, based on the research in [DESIGN.md](DESIGN.md).
+- First version tracked in this repository.
+
+## 0.4.0 · Setup wizard and presets
+
+- Three-step setup: **Hardware**, **Usage** and **Profile**. The scan reads CPU, GPU and driver, RAM, display mode, Windows version and device type. You can correct the device type and say whether you use an OLED display.
+- **Personalized** profile built from local rules for your hardware and answers. Services, scheduled tasks, security changes and Caution entries are left out.
+- **Esports** preset with every applicable Playbook control. Editing it creates a copy.
+- Neither option applies anything until **Apply and verify**.
+
+## 0.3.0 · Full Windows catalog
+
+- Grew from a small subset to **111 Windows controls** across nine categories, including all ten GameOptimizer definitions, 20 Playbook service changes and nine scheduled tasks.
+- 13 guide-only entries explain setup actions Atrium won't do for you.
+- Search and filters for Pending, In profile, Available, Guides only and Unavailable.
+- **Source & details** shows exactly which values each choice touches. **Caution** entries need extra confirmation.
+- Machine-wide changes ask for administrator access only at apply or restore time.
+- Recovery keeps ten sessions, rolls back a failed group, and refuses to overwrite newer edits.
+- Offline Windows guide (`WINDOWS.md`) and the Playbook license now ship in the zip.
+
+## 0.2.0 · PC and game scopes
+
+- Home splits tuning into **PC settings** and **Game settings**, each with its own review and confirmation.
+- **Keep current** protects a setting. **Show pending only** hides unchanged ones.
+- **Recent changes** on Home and Recovery show previous and new values with verification results.
+
+## 0.1.0 · First preview
+
+- Setup and a local dashboard for CPU, graphics, memory, display mode, motherboard and Windows version.
+- A small current-user Windows set: Game Mode, menu delay and minimize animations. No administrator access needed.
+- Editable profiles for four games plus a Valorant checklist, with import and export.
+- Signed GameOptimizer catalog import.
+- Recovery for the most recent batch, refusing to overwrite newer edits.

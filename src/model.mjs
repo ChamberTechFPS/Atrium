@@ -44,7 +44,114 @@ export function parseProfile(obj) {
     throw Error("This profile contains conflicting display timeouts.");
   return { name: obj.name.slice(0, 50), rules };
 }
-export function plan(rows, rules, group) {
+// Local preferences always take precedence over portable profile choices.
+export const featureRules = [
+  {
+    id: "xbox",
+    name: "Xbox & Game Pass",
+    detail: "Keep sign-in, cloud saves, multiplayer, Game Bar and Store games.",
+    settings: [
+      "service-xblauthmanager",
+      "service-xblgamesave",
+      "service-xboxnetapisvc",
+      "service-xboxgipsvc",
+      "service-gamingservices",
+      "controller-bar",
+      "game-capture-off",
+      "capture-policy",
+      "background",
+    ],
+  },
+  {
+    id: "stream",
+    name: "Recording & voice chat",
+    detail:
+      "Keep Game Bar recording and avoid shifting CPU priority away from OBS, Discord and other background tools.",
+    settings: [
+      "game-capture-off",
+      "capture-policy",
+      "foreground-boost",
+      "game-priority",
+      "background",
+      "service-xboxnetapisvc",
+    ],
+  },
+  {
+    id: "access",
+    name: "Accessibility & touch",
+    detail:
+      "Keep keyboard shortcuts, on-screen input and current pointer acceleration.",
+    settings: [
+      "access-sticky",
+      "access-toggle",
+      "access-filter",
+      "service-tabletinputservice",
+      "mouse-accel-off",
+    ],
+  },
+  {
+    id: "controllers",
+    name: "Controllers",
+    detail:
+      "Preserve controller configuration, the Game Bar shortcut and USB power preferences.",
+    settings: [
+      "controller-bar",
+      "service-xboxgipsvc",
+      "usb-global",
+      "power-usb",
+    ],
+  },
+  {
+    id: "work",
+    name: "Work & school",
+    detail:
+      "Protect search, managed devices, multitasking and normal app shutdown times.",
+    settings: [
+      "service-wsearch",
+      "cloud-search",
+      "search-priority",
+      "background",
+      "service-dmwappushservice",
+      "service-remoteregistry",
+      "service-tapisrv",
+      "foreground-boost",
+      "game-priority",
+      "hung-app",
+      "app-timeout",
+      "service-timeout",
+      "end-tasks",
+      "task-dmclient",
+      "task-dmclientonscenariodownload",
+    ],
+  },
+];
+export function readProtections() {
+  if (typeof window === "undefined") return [];
+  try {
+    const ids = JSON.parse(
+      window.localStorage.getItem("protectedFeatures") ?? "[]",
+    );
+    if (
+      Array.isArray(ids) &&
+      ids.every((id) => featureRules.some((f) => f.id === id))
+    )
+      return ids;
+  } catch {}
+  return featureRules.map((f) => f.id);
+}
+export function protectedBy(id, protections = readProtections()) {
+  return featureRules
+    .filter((f) => protections.includes(f.id) && f.settings.includes(id))
+    .map((f) => f.name);
+}
+export function filteredRules(rules, protections = readProtections()) {
+  const copy = { ...rules };
+  for (const feature of featureRules)
+    if (protections.includes(feature.id))
+      for (const id of feature.settings) copy["windows/" + id] = "protect";
+  return copy;
+}
+export function plan(rows, rules, group, protections = readProtections()) {
   return rows.map((r) => {
     const key = group + "/" + r.id,
       mode =
@@ -70,13 +177,15 @@ export function plan(rows, rules, group) {
     const reason =
       mode === "protect"
         ? "Protected"
-        : !valid
-          ? "Incompatible choice"
-          : !r.supported
-            ? "Unavailable"
-            : same
-              ? "Already set"
-              : "Ready";
+        : group === "windows" && protectedBy(r.id, protections).length
+          ? "Feature protected"
+          : !valid
+            ? "Incompatible choice"
+            : !r.supported
+              ? "Unavailable"
+              : same
+                ? "Already set"
+                : "Ready";
     return { ...r, key, mode, value, reason, ready: reason === "Ready" };
   });
 }

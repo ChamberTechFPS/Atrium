@@ -79,6 +79,10 @@ const data = {
           }
           if (cmd === "scan") return fixture;
           if (cmd === "running") return [];
+          if (cmd === "inventory") return {apps:[["Sample app","1.0","Vendor"]],startup:[["Example","PC"]],drivers:[["Sample GPU","123","Graphics","Vendor"]],helpers:["obs64.exe"],maxHz:240,scheme:"381b4222",disk:[100e9,200e9],restart:false};
+          if (cmd === "session_status") return "";
+          if (cmd === "telemetry") return {cpu:25,memory:42,gpu:35,total:32e9,free:18e9,source:"AC power"};
+          if (cmd === "playbook") return {present:true,hasReport:true,receipt:{version:"1.4.0",mode:"Traditional",schema:1,options:[]},report:{version:"1.4.0",summary:{total:10,failed:0,warnings:1}}};
           if (cmd === "apply") {
             window.applied = args;
             if (args.windows.length) {
@@ -116,6 +120,9 @@ const data = {
       await page.waitForTimeout(175);
       await page.screenshot({ path: ".tools/" + name + ".png" });
     };
+    await click("Explore dashboard");
+    await page.getByRole("heading",{name:"Home",exact:true}).waitFor();
+    await page.reload();
     await click("Scan my PC");
     await page.getByText("Your desktop").waitFor();
     await shot("wiz1");
@@ -151,9 +158,61 @@ const data = {
     await home();
     await page.evaluate(() => document.fonts.ready);
     await shot("home5");
-    assert.equal(await page.locator("aside").count(),0);
+    assert.equal(await page.locator("aside.rail").count(),1);
     assert.equal(await page.getByText("Offline by design").count(),0);
-    assert.equal(await page.locator(".primaryNav button").count(),2);
+    assert.equal(await page.locator(".railItem").count(),23);
+    const rail = label => page.locator(".rail").getByRole("button",{name:label,exact:true}).click();
+    await rail("Protected features");
+    const protect = page.getByRole("switch").first();
+    await protect.click();
+    assert.equal(await protect.getAttribute("aria-checked"),"true");
+    await shot("protect7");
+    await protect.click();
+    await rail("Match Ready");
+    await page.getByLabel("Match game").waitFor();
+    await shot("match7");
+    await rail("Applications");
+    await page.getByText("Sample app",{exact:true}).waitFor();
+    await rail("Drivers");
+    await page.getByText("Sample GPU",{exact:true}).waitFor();
+    await rail("Monitoring");
+    await page.getByText("35%",{exact:true}).waitFor();
+    await rail("ChamberTech");
+    await page.getByText("Review the verification report").waitFor();
+    await shot("chamber7");
+    await rail("Trusted sessions");
+    await click("Save trusted session");
+    await page.getByText("Trusted session saved locally.").waitFor();
+    await page.evaluate(()=>window.example.hw.refresh=120);
+    await click("Rescan now");
+    await page.getByText("120 Hz",{exact:true}).waitFor();
+    await shot("trusted7");
+    await page.evaluate(()=>window.example.hw.refresh=240);
+    await click("Rescan now");
+    await page.getByLabel("Search Atrium").fill("Windows Game Mode");
+    await page.getByLabel("Search Atrium").press("Enter");
+    await page.locator(".pcCard").first().waitFor();
+    for(const topic of ["CPU & power","Graphics","Memory & storage","Network & updates","Input & latency","Services & startup","Privacy","Personalization"]){
+      await rail(topic);
+      await page.locator(".pcCard").first().waitFor();
+      assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    }
+    await click("Benchmark");
+    for (const ms of [10,8]) {
+      await page.locator('input[accept=".csv"]').setInputFiles({
+        name: "sample.csv", mimeType: "text/csv",
+        buffer: Buffer.from("Application,ProcessID,SwapChainAddress,MsBetweenPresents\n" +
+          ("cs2.exe,12,A,"+ms+"\n").repeat(1000))
+      });
+      await page.getByText(ms===10?/Before saved/:/After saved/).waitFor();
+    }
+    assert.equal(await page.getByText("+25.0%").count(),2);
+    await shot("benchmark6");
+    await click("Games");
+    await page.locator(".game").last().click();
+    await click("Pin to Home");
+    await click("Unpin from Home");
+    await click("Atrium home");
     assert.equal(await page.locator(".hardwareStrip").getByText("240 Hz").count(),1);
     await page.getByRole("button",{name:/Review \d+ PC changes/}).click();
     assert.equal(await page.locator("dialog .reviewGroup").count()>0,true);
@@ -256,7 +315,7 @@ const data = {
     await click("Games");
     await shot("games5");
     await page.locator(".game").first().click();
-    assert.equal(await page.locator(".primaryNav [aria-current]").innerText(),"Games");
+    assert.equal(await page.locator(".railItem[aria-current]").innerText(),"Games");
     await page.getByLabel("Shadows", { exact: true }).selectOption("protect");
     await page.screenshot({ path: ".tools/game2.png" });
     await page.getByRole("button", { name: /Review \d+ changes/ }).click();
@@ -467,6 +526,10 @@ const data = {
     await click("Rescan");await page.getByText("Scan complete.").click();
     await page.locator(".homeEmpty").getByText("Find your game").waitFor();
     await page.getByRole("button",{name:"View PC settings",exact:true}).waitFor();
+    await rail("Match Ready");
+    await page.getByRole("button",{name:"Find games",exact:true}).waitFor();
+    assert.ok(await page.getByRole("button",{name:"Start awake session"}).isDisabled());
+    await rail("Dashboard");
     await click("Manage profiles");await click("New profile");
     await page.getByPlaceholder("Profile name").fill("W".repeat(50));await click("Create profile");await home();
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
