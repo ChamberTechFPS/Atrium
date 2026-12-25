@@ -1,16 +1,25 @@
 name: CI
 
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
 
-# Read-only token: this job only builds and tests.
+# A new push to a PR replaces its running check. Main and tag runs get a group
+# of their own (run_id), so they are never cancelled or queued behind each other.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Read-only token: these jobs only build and test.
 permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: windows-latest
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -31,6 +40,16 @@ jobs:
 
       - name: UI and profile tests
         run: pnpm test
+
+  # The engine is Windows code behind cfg(windows), so it has to be tested here.
+  engine:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      # Tests do not need debug info; leaving it out keeps the cache small.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
