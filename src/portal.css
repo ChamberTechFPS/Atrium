@@ -32,7 +32,6 @@
 /* Home is ready early. A new name, because changing the timing of leave would jump to its end. */
 .arrival.leaving {
   animation: leave-early 0.17s ease-in both;
-  pointer-events: none;
 }
 .arrival:before {
   content: "";

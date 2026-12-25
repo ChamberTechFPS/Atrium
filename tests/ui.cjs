@@ -87,6 +87,8 @@ const security = require("../src/windows.json").find(
     });
     await page.addInitScript((fixture) => {
       window.isTauri = true;
+      const start = JSON.parse(sessionStorage.start ?? "{}");
+      window.failScan = start.fail;
       window.example = fixture;
       // A new PC with two mistakes people really make: 60 Hz on a 240 Hz monitor, and XMP off.
       const stick = (slot) => ({
@@ -123,6 +125,8 @@ const security = require("../src/windows.json").find(
       window.__TAURI_INTERNALS__ = {
         transformCallback: () => 0,
         invoke: async (cmd, args) => {
+          if (cmd === "scan" && start.scan)
+            await new Promise((done) => setTimeout(done, start.scan));
           if (cmd === "scan" && window.failScan) {
             window.failScan = false;
             throw Error("Test scan failed");
@@ -1038,14 +1042,6 @@ const security = require("../src/windows.json").find(
     assert.equal(await page.evaluate(() => window.applied), undefined);
     // How the startup animation ends, watched from before the first render.
     await page.addInitScript(() => {
-      const start = JSON.parse(sessionStorage.start ?? "{}");
-      window.failScan = start.fail;
-      const { invoke } = window.__TAURI_INTERNALS__;
-      window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
-        if (cmd === "scan" && start.scan)
-          await new Promise((done) => setTimeout(done, start.scan));
-        return invoke(cmd, args);
-      };
       const seen = (window.arrival = {});
       new MutationObserver(() => {
         const cover = document.querySelector(".arrival");
@@ -1079,7 +1075,10 @@ const security = require("../src/windows.json").find(
     const normal = await start({}, home);
     assert.ok(normal.early, "Home was ready but the animation played in full");
     assert.ok(normal.early.opacity > 0.5, "The animation went without a fade");
-    assert.ok(normal.early.clickable, "The fade blocks clicks on Home");
+    assert.ok(
+      !normal.early.clickable,
+      "A skip click reached Home during the fade",
+    );
     assert.ok(normal.early.home && normal.early.at >= 280);
     // Home arrives while the full fade is running, which must not start over.
     const late = await start({ scan: 900 }, home);
@@ -1090,13 +1089,13 @@ const security = require("../src/windows.json").find(
     assert.ok(slow.off < 1700 && !slow.early);
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.deepEqual(await start({}, home), {});
-    await page.emulateMedia({ reducedMotion: null });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     // The first run plays in full in front of setup.
     await page.evaluate(() => localStorage.removeItem("complete"));
-    const first = await start({}, () =>
+    const firstLaunch = await start({}, () =>
       page.getByRole("button", { name: "Scan my PC", exact: true }).waitFor(),
     );
-    assert.ok(first.off > 1000 && !first.early);
+    assert.ok(firstLaunch.off > 1000 && !firstLaunch.early);
     assert.deepEqual(errors, []);
     console.log("Passed offline fixture UI flow");
   } finally {
