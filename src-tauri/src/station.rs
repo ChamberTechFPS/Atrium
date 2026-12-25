@@ -1,10 +1,11 @@
 //! Local observations for the dashboard. No arbitrary registry or executable paths from IPC.
-use super::{catalog, detect, err, load, App, R};
+//! Every command works in the background: Tauri runs plain ones on the thread that draws the window,
+//! where a slow answer from Windows would freeze it.
+use crate::{catalog, checkup, detect, err, gpu, load, specs, App, R};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, fs, path::Path, sync::Mutex, time::Duration};
 use windows_sys::Win32::{
     Foundation::FILETIME,
-    Graphics::Gdi::*,
     System::{
         Power::*,
         SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
@@ -15,6 +16,12 @@ use winreg::{
     enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
     RegKey,
 };
+
+async fn in_background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> R<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(err)
+}
 
 static LAST: Mutex<Option<(u64, u64)>> = Mutex::new(None);
 fn ticks(f: FILETIME) -> u64 {
@@ -27,7 +34,11 @@ fn utilization(prev: (u64, u64), now: (u64, u64)) -> Option<f64> {
 }
 
 #[tauri::command]
-pub fn telemetry() -> R<Value> {
+pub async fn telemetry() -> R<Value> {
+    in_background(read_telemetry).await?
+}
+
+fn read_telemetry() -> R<Value> {
     // SAFETY: API outputs are stack-allocated PODs. The memory structure requires its size.
     unsafe {
         let mut idle: FILETIME = std::mem::zeroed();
@@ -55,61 +66,71 @@ pub fn telemetry() -> R<Value> {
                 _ => "Unknown",
             }
         };
-        Ok(
-            json!({"cpu":cpu,"gpu":super::gpu::sample(),"memory":memory,"free":m.ullAvailPhys,"total":m.ullTotalPhys,"source":source}),
-        )
+        Ok(json!({
+            "cpu": cpu,
+            "gpu": gpu::sample(),
+            "memory": memory,
+            "free": m.ullAvailPhys,
+            "total": m.ullTotalPhys,
+            "source": source,
+        }))
     }
 }
+
+/// Finds the router and, only when `ATRIUM_GATEWAY` names that same address, times ten pings to it.
+const GATEWAY_SCRIPT: &str = r#"
+$ErrorActionPreference='Stop'
+$r=Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' |
+  Where-Object {$_.NextHop -ne '0.0.0.0'} |
+  Sort-Object {$_.RouteMetric+$_.InterfaceMetric} | Select-Object -First 1
+$ip=[string]$r.NextHop
+if($ip -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'){exit 2}
+$times=@()
+if($env:ATRIUM_GATEWAY -eq $ip){
+  $ping=[System.Net.NetworkInformation.Ping]::new()
+  for($i=0;$i -lt 10;$i++){
+    try{
+      $reply=$ping.Send([System.Net.IPAddress]::Parse($ip),600)
+      if($reply.Status -eq 'Success'){$times+=$reply.RoundtripTime}
+    }catch{}
+    Start-Sleep -Milliseconds 180
+  }
+  $ping.Dispose()
+}
+@{address=$ip;times=$times}|ConvertTo-Json -Compress
+"#;
+
 // Never accept a remote destination. Only the active private IPv4 gateway is eligible.
 #[tauri::command]
 pub async fn gateway(confirm: Option<String>) -> R<Value> {
-    tauri::async_runtime::spawn_blocking(move|| {
-        use std::os::windows::process::CommandExt;
-        use std::process::Command;
-        let root=std::env::var("SystemRoot").map_err(err)?;
-        let cmd=Path::new(&root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-        let script=r#"$ErrorActionPreference='Stop'
-        $r=Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Where-Object {$_.NextHop -ne '0.0.0.0'} | Sort-Object {$_.RouteMetric+$_.InterfaceMetric} | Select-Object -First 1
-        $ip=[string]$r.NextHop
-        if($ip -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'){exit 2}
-        $times=@()
-        if($env:ATRIUM_GATEWAY -eq $ip){
-          $ping=[System.Net.NetworkInformation.Ping]::new()
-          for($i=0;$i -lt 10;$i++){
-            try{$reply=$ping.Send([System.Net.IPAddress]::Parse($ip),600);if($reply.Status -eq 'Success'){$times+=$reply.RoundtripTime}}catch{}
-            Start-Sleep -Milliseconds 180
-          }
-          $ping.Dispose()
-        }
-        @{address=$ip;times=$times}|ConvertTo-Json -Compress"#;
-        let output=Command::new(cmd).creation_flags(0x08000000).args(["-NoLogo","-NoProfile","-NonInteractive","-Command",script]).env("ATRIUM_GATEWAY",confirm.as_deref().unwrap_or("")).output().map_err(err)?;
-        if !output.status.success(){return Err("Could not identify an active private IPv4 gateway.".into())}
-        let result:Value=serde_json::from_slice(&output.stdout).map_err(err)?;
-        if confirm.is_some()&&result["address"].as_str()!=confirm.as_deref(){return Err("The gateway changed. Check the address again.".into())}
-        Ok(result)
-    }).await.map_err(err)?
+    in_background(move || read_gateway(confirm)).await?
 }
-fn highest_mode() -> Option<u32> {
-    // SAFETY: DEVMODEW has its required size set. A null display means the primary one.
-    unsafe {
-        let mut m: DEVMODEW = std::mem::zeroed();
-        m.dmSize = std::mem::size_of_val(&m) as u16;
-        if EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut m) == 0 {
-            return None;
-        }
-        let size = (m.dmPelsWidth, m.dmPelsHeight, m.dmBitsPerPel);
-        let mut hz = 0;
-        for i in 0..8192 {
-            if EnumDisplaySettingsW(std::ptr::null(), i, &mut m) == 0 {
-                break;
-            }
-            if (m.dmPelsWidth, m.dmPelsHeight, m.dmBitsPerPel) == size {
-                hz = hz.max(m.dmDisplayFrequency)
-            }
-        }
-        (hz > 1).then_some(hz)
+
+fn read_gateway(confirm: Option<String>) -> R<Value> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let root = std::env::var("SystemRoot").map_err(err)?;
+    let powershell = Path::new(&root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let output = std::process::Command::new(powershell)
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
+        .arg(GATEWAY_SCRIPT)
+        .env("ATRIUM_GATEWAY", confirm.as_deref().unwrap_or(""))
+        .output()
+        .map_err(err)?;
+    if !output.status.success() {
+        return Err("Could not identify an active private IPv4 gateway.".into());
     }
+    let result: Value = serde_json::from_slice(&output.stdout).map_err(err)?;
+    if confirm.is_some() && result["address"].as_str() != confirm.as_deref() {
+        return Err("The gateway changed. Check the address again.".into());
+    }
+    Ok(result)
 }
+
+const WINDOWS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion";
+
+/// Longer values are cut: registry text is untrusted and only shown, never used.
 fn text(key: &RegKey, name: &str) -> String {
     key.get_value::<String, _>(name)
         .unwrap_or_default()
@@ -117,47 +138,125 @@ fn text(key: &RegKey, name: &str) -> String {
         .take(160)
         .collect()
 }
+
 #[tauri::command]
 pub async fn inventory() -> R<Value> {
-    tauri::async_runtime::spawn_blocking(||{
- let machine=RegKey::predef(HKEY_LOCAL_MACHINE);
- let user=RegKey::predef(HKEY_CURRENT_USER);
- let mut apps=BTreeSet::new();let mut startup=BTreeSet::new();
- for (root,scope) in [(&machine,"PC"),(&user,"User")]{
- for prefix in [r"SOFTWARE\Microsoft\Windows\CurrentVersion",r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion"]{
- if let Ok(dir)=root.open_subkey(format!(r"{prefix}\Uninstall")){
- for sub in dir.enum_keys().flatten().take(6000){
- if let Ok(key)=dir.open_subkey(sub){
- let name=text(&key,"DisplayName");
- if !name.is_empty()&&key.get_value::<u32,_>("SystemComponent").unwrap_or(0)!=1{apps.insert((name,text(&key,"DisplayVersion"),text(&key,"Publisher")));}
- }
- }}
- if let Ok(key)=root.open_subkey(format!(r"{prefix}\Run")){
- for (name,_) in key.enum_values().flatten().take(500){startup.insert((name,scope));}
- }
- }}
- let mut drivers=BTreeSet::new();
- for (class,label) in [("4d36e968","Graphics"),("4d36e972","Network"),("4d36e96c","Audio"),("4d36e97d","System")]{
- if let Ok(dir)=machine.open_subkey(format!(r"SYSTEM\CurrentControlSet\Control\Class\{{{class}-e325-11ce-bfc1-08002be10318}}")){
- for sub in dir.enum_keys().flatten().take(1024){
- if let Ok(k)=dir.open_subkey(sub){
- let name=text(&k,"DriverDesc");let version=text(&k,"DriverVersion");
- if !name.is_empty()&&!version.is_empty(){drivers.insert((name,version,label,text(&k,"ProviderName")));}
- }
- }}
- }
- let restart=[r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired"].into_iter().any(|p|machine.open_subkey(p).is_ok());
- let scheme=machine.open_subkey(r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes").ok().map(|k|text(&k,"ActivePowerScheme")).unwrap_or_default();
- let running=detect::running_exes();
- let helpers:Vec<_>=["obs64.exe","obs32.exe","discord.exe","steam.exe","gamebar.exe","xboxpcapp.exe","streamlabs desktop.exe","rtss.exe"].into_iter().filter(|s|running.contains(*s)).collect();
- let free=unsafe{
- #[link(name="kernel32")] extern "system"{fn GetDiskFreeSpaceExW(dir:*const u16,available:*mut u64,total:*mut u64,free:*mut u64)->i32;}
- let root:Vec<u16>=std::env::var("SystemDrive").unwrap_or_else(|_|"C:".into()).chars().chain(['\\','\0']).collect::<String>().encode_utf16().collect();
- let mut available=0;let mut total=0;
- (GetDiskFreeSpaceExW(root.as_ptr(),&mut available,&mut total,std::ptr::null_mut())!=0).then_some([available,total])
- };
- json!({"apps":apps,"startup":startup,"drivers":drivers,"restart":restart,"scheme":scheme,"helpers":helpers,"maxHz":highest_mode(),"disk":free})
- }).await.map_err(err)
+    in_background(read_inventory).await
+}
+
+fn read_inventory() -> Value {
+    const HELPERS: [&str; 8] = [
+        "obs64.exe",
+        "obs32.exe",
+        "discord.exe",
+        "steam.exe",
+        "gamebar.exe",
+        "xboxpcapp.exe",
+        "streamlabs desktop.exe",
+        "rtss.exe",
+    ];
+    let running = detect::running_exes();
+    let helpers: Vec<_> = HELPERS
+        .into_iter()
+        .filter(|exe| running.contains(*exe))
+        .collect();
+    json!({
+        "apps": installed_apps(),
+        "startup": startup_entries(),
+        "drivers": drivers(),
+        "restart": restart_pending(),
+        "scheme": power_plan(),
+        "helpers": helpers,
+        "maxHz": detect::screen().and_then(|screen| screen.max_refresh),
+        "disk": checkup::system_drive(),
+    })
+}
+
+/// The `CurrentVersion` key for the whole PC and for this user, in both registry views.
+fn windows_keys() -> Vec<(RegKey, &'static str)> {
+    let mut keys = vec![];
+    for (hive, scope) in [(HKEY_LOCAL_MACHINE, "PC"), (HKEY_CURRENT_USER, "User")] {
+        for path in [
+            WINDOWS,
+            r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion",
+        ] {
+            if let Ok(key) = RegKey::predef(hive).open_subkey(path) {
+                keys.push((key, scope));
+            }
+        }
+    }
+    keys
+}
+
+/// Name, version and publisher of every desktop program with an uninstaller.
+fn installed_apps() -> BTreeSet<(String, String, String)> {
+    let mut apps = BTreeSet::new();
+    for (windows, _) in windows_keys() {
+        let Ok(uninstall) = windows.open_subkey("Uninstall") else {
+            continue;
+        };
+        for name in uninstall.enum_keys().flatten().take(6000) {
+            let Ok(app) = uninstall.open_subkey(name) else {
+                continue;
+            };
+            let name = text(&app, "DisplayName");
+            if !name.is_empty() && app.get_value::<u32, _>("SystemComponent").unwrap_or(0) != 1 {
+                apps.insert((name, text(&app, "DisplayVersion"), text(&app, "Publisher")));
+            }
+        }
+    }
+    apps
+}
+
+/// Name and scope of every program the registry starts at sign-in.
+fn startup_entries() -> BTreeSet<(String, &'static str)> {
+    windows_keys()
+        .into_iter()
+        .filter_map(|(windows, scope)| Some((windows.open_subkey("Run").ok()?, scope)))
+        .flat_map(|(run, scope)| {
+            let names = run.enum_values().flatten().take(500);
+            names.map(|(name, _)| (name, scope)).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Name, version, kind and maker of the driver behind every connected device a player might update.
+fn drivers() -> BTreeSet<(String, String, &'static str, String)> {
+    let mut drivers = BTreeSet::new();
+    for (class, kind) in [
+        (specs::GRAPHICS, "Graphics"),
+        ("{4d36e972-e325-11ce-bfc1-08002be10318}", "Network"),
+        ("{4d36e96c-e325-11ce-bfc1-08002be10318}", "Audio"),
+        ("{4d36e97d-e325-11ce-bfc1-08002be10318}", "System"),
+    ] {
+        for (_, driver) in specs::present_drivers(class) {
+            let (name, version) = (text(&driver, "DriverDesc"), text(&driver, "DriverVersion"));
+            if !name.is_empty() && !version.is_empty() {
+                drivers.insert((name, version, kind, text(&driver, "ProviderName")));
+            }
+        }
+    }
+    drivers
+}
+
+fn restart_pending() -> bool {
+    [
+        r"Component Based Servicing\RebootPending",
+        r"WindowsUpdate\Auto Update\RebootRequired",
+    ]
+    .iter()
+    .any(|marker| {
+        RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey(format!(r"{WINDOWS}\{marker}"))
+            .is_ok()
+    })
+}
+
+fn power_plan() -> String {
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes")
+        .map(|key| text(&key, "ActivePowerScheme"))
+        .unwrap_or_default()
 }
 
 fn read_json(path: &Path) -> Option<Value> {
@@ -174,7 +273,11 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(&bytes)).ok()
 }
 #[tauri::command]
-pub fn playbook() -> Value {
+pub async fn playbook() -> R<Value> {
+    in_background(read_playbook).await
+}
+
+fn read_playbook() -> Value {
     let path = Path::new(r"C:\ChamberTech\deployment-receipt.json");
     let logs = Path::new(r"C:\ProgramData\ChamberPostInstall\logs");
     let latest = fs::read_dir(logs)
@@ -193,17 +296,39 @@ pub fn playbook() -> Value {
     let different = r["startedUtc"].is_string()
         && v["deploymentReceipt"]["startedUtc"].is_string()
         && r["startedUtc"] != v["deploymentReceipt"]["startedUtc"];
-    json!({"present":path.exists(),"hasReport":latest.is_some(),"different":different,"receipt":{"schema":r["schema"],"version":r["chamberVersion"],"mode":r["installMode"],"date":r["completedUtc"],"options":r["selectedOptions"]},"report":{"timestamp":v["timestamp"],"summary":v["summary"],"version":v["deploymentReceipt"]["chamberVersion"],"manifest":v["manifestGeneratedUtc"]}})
+    let checked = &v["deploymentReceipt"];
+    json!({
+        "present": path.exists(),
+        "hasReport": latest.is_some(),
+        "different": different,
+        "receipt": {
+            "schema": r["schema"],
+            "version": r["chamberVersion"],
+            "mode": r["installMode"],
+            "date": r["completedUtc"],
+            "options": r["selectedOptions"],
+        },
+        "report": {
+            "timestamp": v["timestamp"],
+            "summary": v["summary"],
+            "version": checked["chamberVersion"],
+            "manifest": v["manifestGeneratedUtc"],
+        },
+    })
 }
 #[tauri::command]
-pub fn verify_recipe(content: Vec<u8>, signature: Vec<u8>) -> R<Value> {
-    if content.len() > 128_000
-        || signature.len() != 512
-        || !catalog::verify_trusted(&content, &signature)
-    {
+pub async fn verify_recipe(content: Vec<u8>, signature: Vec<u8>) -> R<Value> {
+    in_background(move || read_recipe(&content, &signature)).await?
+}
+
+fn read_recipe(content: &[u8], signature: &[u8]) -> R<Value> {
+    if content.len() > 128_000 {
+        return Err("This file is too large to be an Atrium recommendation.".into());
+    }
+    if signature.len() != 512 || !catalog::verify_trusted(content, signature) {
         return Err("ChamberTech signature did not verify.".into());
     }
-    let recipe: Value = serde_json::from_slice(&content).map_err(err)?;
+    let recipe: Value = serde_json::from_slice(content).map_err(err)?;
     if recipe["kind"] != "atrium-recommendation-v1" {
         return Err("Expected a signed Atrium recommendation.".into());
     }
@@ -218,16 +343,22 @@ struct Session {
 }
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 #[tauri::command]
-pub fn session_status() -> R<String> {
-    Ok(SESSION
-        .lock()
-        .map_err(err)?
-        .as_ref()
-        .map(|s| s.slug.clone())
-        .unwrap_or_default())
+pub async fn session_status() -> R<String> {
+    // Starting a session holds the lock while it looks for the game.
+    in_background(|| {
+        let state = SESSION.lock().map_err(err)?;
+        Ok(state.as_ref().map(|s| s.slug.clone()).unwrap_or_default())
+    })
+    .await?
 }
 #[tauri::command]
-pub fn session(app: tauri::State<'_, App>, slug: String) -> R<String> {
+pub async fn session(app: tauri::State<'_, App>, slug: String) -> R<String> {
+    let dir = app.dir.clone();
+    in_background(move || change_session(&dir, slug)).await?
+}
+
+/// Starts a session for a running game, or ends the current one when `slug` is empty.
+fn change_session(dir: &Path, slug: String) -> R<String> {
     let mut state = SESSION.lock().map_err(err)?;
     if slug.is_empty() {
         if let Some(s) = state.as_ref() {
@@ -238,7 +369,7 @@ pub fn session(app: tauri::State<'_, App>, slug: String) -> R<String> {
     if state.is_some() {
         return Err("A session is already active. Wait for it to finish.".into());
     }
-    let game = load(&app.dir)?
+    let game = load(dir)?
         .games
         .into_iter()
         .find(|g| g.slug == slug)
@@ -300,11 +431,38 @@ mod tests {
     }
     #[test]
     fn no_unsigned_recipe() {
-        assert!(verify_recipe(b"{}".to_vec(), vec![0; 512]).is_err());
+        let unsigned = read_recipe(b"{}", &[0; 512]).unwrap_err();
+        assert!(unsigned.contains("signature"), "{unsigned}");
+    }
+    #[test]
+    fn a_large_recipe_is_not_called_a_bad_signature() {
+        let large = read_recipe(&vec![b' '; 128_001], &[0; 512]).unwrap_err();
+        assert!(large.contains("too large"), "{large}");
     }
     #[test]
     fn read_workstation() {
-        assert!(telemetry().is_ok());
-        assert!(playbook().is_object());
+        assert!(read_telemetry().is_ok());
+        assert!(read_playbook().is_object());
+        let inventory = read_inventory();
+        for list in ["apps", "startup", "drivers", "helpers"] {
+            assert!(inventory[list].is_array(), "{list}");
+        }
+        assert!(inventory["disk"][1].as_u64() > inventory["disk"][0].as_u64());
+    }
+    #[test]
+    #[ignore = "reads this PC"]
+    fn probe() {
+        let start = std::time::Instant::now();
+        let inventory = read_inventory();
+        let took = start.elapsed();
+        for (name, value) in inventory.as_object().unwrap() {
+            match value.as_array() {
+                Some(list) if name != "drivers" && name != "disk" => {
+                    println!("{name}: {}", list.len())
+                }
+                _ => println!("{name}: {value}"),
+            }
+        }
+        println!("took {took:?}");
     }
 }

@@ -42,20 +42,15 @@ export function Protection({
   return (
     <section className="featureGuard" aria-label="Protected features">
       <div className="guardTitle">
-        <div>
-          <h2>
-            <ShieldCheck /> Protected features
-          </h2>
-          <p>
-            Skip these Windows changes across all profiles, including Esports
-            and imports. Protections stay on this PC. Use Recovery to undo
-            earlier changes.
-          </p>
-        </div>
+        <p>
+          Atrium skips these Windows changes in every profile, including Esports
+          and imports. Protections stay on this PC. Use History to undo earlier
+          changes.
+        </p>
         {onCopy && (
           <button
-            className="quiet"
             disabled={!conflicts.size}
+            title="A copy without the excluded settings, even if you turn protection off later. The original profile stays available."
             onClick={() => onCopy(filteredRules(rules, ids))}
           >
             <Copy />
@@ -63,7 +58,8 @@ export function Protection({
           </button>
         )}
       </div>
-      <p aria-live="polite">
+      <p className="guardStatus" aria-live="polite">
+        {ids.length > 0 && !error && <ShieldCheck aria-hidden="true" />}
         {error ||
           (ids.length
             ? ids.length +
@@ -74,46 +70,43 @@ export function Protection({
               " excluded"
             : "Choose what you want to keep. This won’t change Windows.")}
       </p>
-      <div className="guardGrid">
-        {featureRules.map((f) => {
-          const active = ids.includes(f.id);
-          return (
-            <article className="panel" key={f.id}>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={active}
-                onClick={() => toggle(f.id)}
-              >
-                <strong>{f.name}</strong>
-                <span>{active ? "Protected" : "Off"}</span>
-              </button>
-              <p>{f.detail}</p>
-              <details>
-                <summary>
-                  <ChevronDown /> {f.settings.length} related settings
-                </summary>
+      {featureRules.map((f) => {
+        const active = ids.includes(f.id);
+        return (
+          <div className="guardRow" key={f.id}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={active}
+              onClick={() => toggle(f.id)}
+            >
+              <strong>{f.name}</strong>
+              <span className={active ? "switch on" : "switch"}>
+                {active ? "Protected" : "Off"}
+              </span>
+            </button>
+            <p>{f.detail}</p>
+            <details>
+              <summary>
+                <ChevronDown aria-hidden="true" /> {f.settings.length} related
+                settings
+              </summary>
+              <ul>
                 {f.settings.map((id) => (
-                  <div key={id}>
+                  <li key={id}>
                     {definitions[id].name}
                     {selected(id) && (
                       <small>
                         {conflicts.has(id) ? "Excluded" : "In profile"}
                       </small>
                     )}
-                  </div>
+                  </li>
                 ))}
-              </details>
-            </article>
-          );
-        })}
-      </div>
-      {onCopy && (
-        <p>
-          A filtered copy leaves the excluded settings out even if you turn
-          protection off later. The original profile stays available.
-        </p>
-      )}
+              </ul>
+            </details>
+          </div>
+        );
+      })}
     </section>
   );
 }

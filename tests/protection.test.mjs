@@ -53,7 +53,7 @@ test("overlapping preferences and local storage failures", () => {
   );
   globalThis.window = { localStorage: { getItem: () => '["stream"]' } };
   try {
-    const choice = rows.find((r) => r.id === "capture-policy");
+    const choice = rows.find((r) => r.id === "game-capture-off");
     assert.equal(
       plan([choice], esportsRules("no"), "windows")[0].reason,
       "Feature protected",

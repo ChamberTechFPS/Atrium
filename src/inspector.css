@@ -1,0 +1,345 @@
+/* The settings pages: a calm list on the left, one setting under inspection on the right. */
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 12fr) minmax(0, 13fr);
+  gap: clamp(24px, 2.6vw, 48px);
+  align-items: start;
+}
+.workList {
+  container-type: inline-size;
+  min-width: 0;
+}
+.pcCards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pcCard {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.rowPick {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px 13px;
+  min-width: 0;
+  min-height: 42px;
+  margin: 3px 0;
+  padding: 9px 12px;
+  border: 0;
+  text-align: left;
+  scroll-margin: calc(var(--nav-height) + 90px) 0 24px;
+}
+.rowPick:not(:has(.rowLevel)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rowPick strong {
+  font-weight: 420;
+  line-height: 1.4;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.rowPick:hover {
+  background: color-mix(in srgb, var(--hover) 55%, transparent);
+}
+.rowPick[aria-current] {
+  background: var(--hover);
+}
+.rowPick:is(:hover, [aria-current]) strong {
+  color: var(--fg);
+}
+.rowLevel {
+  display: grid;
+}
+.rowPick .evidenceIcon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.rowPick .evidenceIcon.proven {
+  color: var(--good);
+}
+.rowState {
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 13px;
+}
+.rowState svg {
+  width: 13px;
+  height: 13px;
+  margin: 0 3px;
+  vertical-align: -2px;
+  opacity: 0.7;
+}
+.rowState.plan {
+  color: var(--ink);
+}
+.rowState.warn {
+  color: var(--warn);
+}
+.rowState.warn svg {
+  opacity: 1;
+}
+/* A narrow list keeps whole names and moves the state below them. */
+@container (max-width: 400px) {
+  .rowPick .rowState {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .rowPick:not(:has(.rowLevel)) .rowState {
+    grid-column: 1;
+  }
+}
+
+.inspector {
+  position: sticky;
+  top: calc(var(--nav-height) + 82px);
+  max-height: calc(100vh - var(--nav-height) - 142px);
+  padding: 4px 14px 24px clamp(24px, 2.7vw, 52px);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  mask-image: linear-gradient(black calc(100% - 24px), transparent);
+  animation: inspect 0.22s ease-out;
+}
+@keyframes inspect {
+  from {
+    opacity: 0;
+  }
+}
+.inspector h2 {
+  margin: 0;
+  font: 400 clamp(25px, 2.2vw, 33px) / 1.2 var(--display);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.inspector .context {
+  margin: 7px 0 0;
+  font-size: 13px;
+}
+.transition {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 14px clamp(18px, 2vw, 32px);
+  margin: 28px 0 24px;
+}
+.transition small {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+}
+.transition :is(span, b) {
+  display: block;
+  font-size: clamp(38px, 3.6vw, 54px);
+  font-weight: 300;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.transition b {
+  color: var(--ink);
+}
+.transition > div:first-child:not(:only-child) span {
+  color: var(--muted);
+}
+.transition.long :is(span, b) {
+  font-size: clamp(25px, 2.2vw, 33px);
+  letter-spacing: -0.025em;
+}
+.transition > svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 14px;
+  stroke-width: 1;
+  color: var(--muted);
+}
+.transition.long > svg {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 8px;
+}
+.standing {
+  display: flex;
+  gap: 9px;
+  margin: -8px 0 22px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.standing svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+}
+.standing.warn {
+  color: var(--warn);
+}
+.control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin-bottom: 26px;
+}
+.control p {
+  flex: 1 1 190px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.control :is(button, select) {
+  min-width: 178px;
+}
+.profileToggle svg {
+  width: 16px;
+  height: 16px;
+}
+.profileToggle:not(.chosen) {
+  border-color: var(--tint-line);
+  background: var(--tint);
+  color: var(--ink);
+}
+.answers {
+  margin: 0;
+}
+.answers > div {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 15px 0;
+  border-top: 1px solid var(--border);
+}
+.answers dt {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 22px;
+}
+.answers dd {
+  max-width: 58ch;
+  margin: 0;
+  color: var(--soft);
+  line-height: 22px;
+}
+.answerLevel,
+.cautionMark {
+  margin-right: 10px;
+}
+.answerLevel > button,
+.answerLevel > button:hover {
+  display: inline;
+  color: var(--fg);
+  font-weight: 500;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 4px;
+}
+.answerLevel svg,
+.cautionMark svg {
+  width: 15px;
+  height: 15px;
+  margin-right: 6px;
+  vertical-align: -2.5px;
+}
+.cautionMark {
+  color: var(--warn);
+  font-weight: 500;
+}
+.inspector > section {
+  padding: 20px 0 22px;
+  border-top: 1px solid var(--border);
+}
+.inspector h3 {
+  margin: 0 0 12px;
+}
+.inspector > section > p {
+  margin: 0;
+  font-size: 13px;
+}
+.inlineLink,
+.inlineLink:hover {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--tint-line);
+  text-underline-offset: 4px;
+}
+.inlineLink:hover {
+  text-decoration-color: currentColor;
+}
+.ownTests {
+  margin: -6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ownTests li + li {
+  border-top: 1px solid var(--border);
+}
+.ownTests button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  gap: 3px 14px;
+  width: 100%;
+  padding: 11px 0;
+  border: 0;
+  text-align: left;
+}
+.ownTests button:hover {
+  background: none;
+}
+.ownTests button:hover strong {
+  color: var(--ink);
+}
+.ownTests :is(small, strong, span) {
+  grid-column: 1;
+}
+.ownTests span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ownTests svg {
+  grid-area: 1 / 2 / span 3;
+  width: 16px;
+  color: var(--muted);
+}
+@media (max-width: 1140px) {
+  .workbench {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 24px;
+  }
+  .inspector {
+    padding-left: 24px;
+  }
+  .transition.stacks {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .transition.stacks > svg {
+    margin: 0;
+    rotate: 90deg;
+  }
+  .answers > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .answers dt {
+    line-height: 1.4;
+  }
+}
+@media (max-height: 740px) {
+  .transition {
+    margin: 22px 0 20px;
+  }
+  .control {
+    margin-bottom: 22px;
+  }
+}

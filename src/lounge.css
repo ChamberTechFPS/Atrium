@@ -1,0 +1,509 @@
+/* Home: the room, the game in front of it and what lies below. */
+
+/* The room runs from the sidebar to the window's edge, past the page's own margins. */
+body:has(.lounge) {
+  overflow-x: clip;
+}
+.loungeHero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(100svh - var(--nav-height) - 122px);
+  padding-block: 20px 34px;
+}
+.room {
+  position: absolute;
+  z-index: -1;
+  inset: -24px calc((100% - 100vw + var(--rail)) / 2) 0;
+  overflow: hidden;
+  pointer-events: none;
+  mask:
+    linear-gradient(90deg, transparent 22%, #0009 46%, #000 62%) intersect,
+    linear-gradient(transparent, #000 8% 78%, transparent);
+  /* A lamp and wood, whatever the theme. Vivid themes would turn the study into a neon sign. */
+  --lamp: oklch(from var(--accent) l min(c, 0.085) h);
+  --wood: oklch(from var(--secondary) min(l, 0.57) min(c, 0.078) h);
+  --glow: color-mix(in oklab, var(--lamp) 72%, white);
+  --cove: color-mix(in oklab, var(--lamp) 60%, var(--wood));
+  --skyTop: color-mix(in oklab, var(--info) 38%, var(--bg));
+  --dark: color-mix(in oklab, var(--bg) 58%, black);
+}
+.room svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.room svg svg {
+  position: static;
+}
+.room .roomWall {
+  fill: color-mix(in oklab, var(--bg) 94%, var(--wood));
+}
+.roomShade {
+  fill: var(--dark);
+}
+.roomShadow {
+  fill: color-mix(in srgb, var(--bg) 22%, black);
+}
+.roomPale,
+.roomSun {
+  fill: var(--glow);
+}
+path.roomSun {
+  stroke: var(--glow);
+  opacity: 0.55;
+}
+.roomEdge,
+.roomLine,
+.roomTwig {
+  fill: none;
+  stroke: var(--cove);
+  stroke-width: 1;
+}
+.roomLine {
+  stroke: var(--wood);
+  opacity: 0.25;
+}
+.roomTwig {
+  stroke: var(--dark);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.roomSeam {
+  fill: none;
+  stroke: var(--dark);
+  stroke-width: 1.6;
+  opacity: 0.7;
+}
+.hill1 {
+  fill: color-mix(in oklab, var(--cove) 42%, var(--skyTop));
+}
+.hill2 {
+  fill: color-mix(in oklab, var(--skyTop) 78%, var(--bg));
+}
+.hill3 {
+  fill: color-mix(in oklab, var(--skyTop) 30%, var(--bg));
+}
+.coveFar,
+.coveNear {
+  fill: none;
+  stroke: var(--cove);
+  stroke-width: 70;
+  opacity: 0.75;
+}
+.coveNear {
+  stroke: var(--glow);
+  stroke-width: 15;
+  opacity: 0.95;
+}
+.coveRim {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 1.5;
+  opacity: 0.7;
+}
+.stopSpill {
+  stop-color: color-mix(in oklab, var(--wood) 62%, transparent);
+}
+.stopSpill[stop-opacity="0"] {
+  stop-color: transparent;
+}
+.stopBackTop {
+  stop-color: color-mix(in oklab, var(--wood) 80%, var(--lamp));
+}
+.stopBackLow {
+  stop-color: color-mix(in oklab, var(--wood) 72%, var(--bg));
+}
+.stopDark {
+  stop-color: var(--dark);
+}
+.stopBg {
+  stop-color: var(--bg);
+}
+.stopFloor {
+  stop-color: color-mix(in oklab, var(--bg) 70%, var(--wood));
+}
+.stopGlow {
+  stop-color: var(--cove);
+}
+.stopSlat {
+  stop-color: color-mix(in oklab, var(--wood) 38%, var(--dark));
+}
+.stopSlatLit {
+  stop-color: color-mix(in oklab, var(--wood) 88%, var(--lamp));
+}
+.stopShell {
+  stop-color: color-mix(in oklab, var(--wood) 24%, var(--dark));
+}
+.stopShellLit {
+  stop-color: color-mix(in oklab, var(--wood) 66%, var(--dark));
+}
+.stopSkyTop {
+  stop-color: var(--skyTop);
+}
+.stopSkyLow {
+  stop-color: var(--glow);
+}
+/* The light in the niche comes up once when Home opens. It is a layer of its own, so nothing in
+   the drawing has to be painted again, and nothing keeps moving behind a game. */
+.room > i {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 40% 60% at 76% 45%,
+    color-mix(in oklab, var(--bg) 70%, transparent),
+    transparent
+  );
+  opacity: 0;
+  animation: lounge-light 2.6s ease-out;
+}
+@keyframes lounge-light {
+  from {
+    opacity: 1;
+  }
+}
+
+.loungeHero > :not(.room) {
+  max-width: min(480px, 46%);
+}
+.loungeHero > .figures,
+.loungeHero > .actions {
+  max-width: 100%;
+}
+.loungeHero .context {
+  margin: 0 0 14px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.loungeHero h2 {
+  margin: 0;
+  font: 400 clamp(40px, min(5.9vw, 9.2vw - 42px), 104px) / 0.99 var(--display);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+/* A short name stays on one line, so “Counter-Strike 2” never breaks at its hyphen. */
+.loungeHero h2:not([data-long]) {
+  max-width: none;
+  white-space: nowrap;
+}
+.loungeHero h2[data-long] {
+  font-size: clamp(36px, 3.9vw, 66px);
+  line-height: 1.06;
+}
+.loungeHero .mode {
+  margin: 20px 0 0;
+  color: var(--soft);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.lastTest {
+  margin: 30px 0 0;
+  color: var(--fg);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.lastTest svg {
+  width: 17px;
+  height: 17px;
+  margin: 0 10px -3px 0;
+}
+.lastTest[data-tone="good"] svg {
+  color: var(--good);
+}
+.lastTest[data-tone="bad"] svg {
+  color: var(--bad);
+}
+.lounge .explainer > button {
+  text-decoration: underline dotted var(--line);
+  text-underline-offset: 6px;
+  text-decoration-thickness: 1px;
+}
+.lounge .explainer > button:hover {
+  text-decoration-color: var(--ink);
+}
+.figures {
+  display: flex;
+  gap: clamp(26px, 3vw, 52px);
+  margin: 26px 0 0;
+}
+.figures dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.figures dd {
+  margin: 4px 0 0;
+  font-size: clamp(32px, 2.9vw, 46px);
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.lounge .figures .explainer > button {
+  text-decoration: none;
+}
+.lounge .figures .explainer > button:hover {
+  color: var(--ink);
+}
+.figures small {
+  margin-left: 7px;
+  font-size: 12px;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+.loungeHero .actions {
+  margin-top: 34px;
+}
+.lounge .actions button {
+  padding: 12px 18px;
+  font-size: 14px;
+}
+.lounge .actions .quiet {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+.lounge .actions .quiet:hover {
+  background: var(--hover);
+}
+
+.profileStrip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px clamp(20px, 2.4vw, 60px);
+  padding: 26px 0;
+  border-top: 1px solid var(--border);
+}
+.profileName > span:last-child {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.lounge .profileSelect {
+  appearance: none;
+  field-sizing: content;
+  max-width: 280px;
+  margin-left: -8px;
+  padding: 2px 34px 3px 8px;
+  border-color: transparent;
+  background: none;
+  font: 400 25px/1.25 var(--display);
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+}
+.lounge .profileSelect option {
+  font: 15px Inter;
+}
+.lounge .profileSelect:hover {
+  background: var(--hover);
+}
+.profileName svg {
+  width: 17px;
+  height: 17px;
+  margin-left: -27px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.profileState {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  list-style: none;
+}
+.profileState b {
+  color: var(--fg);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.lounge .profileStrip .actions {
+  gap: 6px;
+}
+.lounge .profileStrip .actions .text {
+  padding-inline: 8px;
+}
+
+/* One hairline, a heading on the left, its rows on the right. */
+.loungeSection {
+  display: grid;
+  grid-template-columns: clamp(150px, 19vw, 260px) minmax(0, 1fr);
+  gap: 0 clamp(24px, 3vw, 56px);
+  padding: 34px 0;
+  border-top: 1px solid var(--border);
+}
+.loungeSection h2 {
+  margin: 0;
+  font: 400 22px/1.25 var(--display);
+  letter-spacing: -0.01em;
+}
+.loungeSection > div:first-child > p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.loungeSection > div:first-child > .text {
+  margin: 6px 0 0 -9px;
+  padding: 5px 9px;
+  color: var(--muted);
+}
+.loungeSection > div:first-child > .text:hover {
+  color: var(--ink);
+}
+.loungeSection > div:last-child > p {
+  margin: 3px 0 0;
+  font-size: 14px;
+}
+.lounge .loungeSection .line {
+  min-height: 0;
+  padding: 15px 0;
+}
+.lounge .loungeSection > div > .line:first-child {
+  padding-top: 2px;
+}
+.lounge .loungeSection > div > .line:last-child {
+  padding-bottom: 0;
+}
+.lounge button.line:hover {
+  background: none;
+  color: var(--ink);
+}
+.lounge .line i {
+  display: none;
+}
+.lounge .line small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.desktop .lounge .panel {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.lounge .record {
+  padding: 15px 0;
+}
+.lounge .record:first-child {
+  padding-top: 2px;
+}
+.lounge .record summary {
+  font-size: 14px;
+}
+.lounge .record > summary {
+  list-style: none;
+}
+.lounge .record > summary::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 13px 2px 2px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  rotate: -45deg;
+}
+.lounge .record[open] > summary::before {
+  rotate: 45deg;
+}
+.lounge .record summary small {
+  float: right;
+}
+
+.desktop .lounge .hardwareStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 30px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  justify-content: flex-start;
+}
+.desktop .lounge .hardwareStrip:hover {
+  color: var(--ink);
+}
+.desktop .lounge .hardwareStrip > span {
+  padding: 0;
+  border: 0;
+}
+.desktop .lounge .hardwareStrip > svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* Something undid Atrium's work. A quiet row above everything else. */
+.changedBack {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+  padding: 4px 0 24px;
+  border-bottom: 1px solid var(--border);
+}
+.changedBack > svg {
+  color: var(--warn);
+}
+.changedBack .grow {
+  flex: 1 1 260px;
+}
+.changedBack h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.changedBack p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.changedBackList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.changedBackList button {
+  gap: 9px;
+  padding: 9px 13px;
+  font-size: 13px;
+}
+.changedBackList svg {
+  width: 15px;
+  color: var(--muted);
+}
+.changedBackList b {
+  color: var(--ink);
+  font-weight: 560;
+}
+.changedBackLater svg {
+  color: var(--warn);
+}
+.changedBack + .loungeHero .room {
+  top: 0;
+}
+
+@media (max-width: 1140px) {
+  .room > svg {
+    translate: 6% 0;
+  }
+  .profileStrip {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .profileStrip .actions {
+    grid-column: 1 / -1;
+  }
+}

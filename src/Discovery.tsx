@@ -1,125 +1,154 @@
-import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { FolderSearch, ChevronDown } from "lucide-react";
+import { ChevronDown, FolderSearch } from "lucide-react";
+import { useState } from "react";
+import { NoticeText } from "./app/Notices";
+import { describeProblem } from "./app/problems.mjs";
+import type { Notice } from "./app/types";
+import type { Atrium } from "./app/useAtrium";
 import "./discovery.css";
 
-type Library = {
-  folders: string[];
-  games: {
-    name: string;
-    slug: string;
-    install?: string;
-    paths: { path: string; id: string }[];
-    choice?: string;
-  }[];
+type InstalledGame = {
+  name: string;
+  slug: string;
+  install?: string;
+  paths: { path: string; id: string }[];
+  choice?: string;
 };
-export function Discovery({ refresh }: { refresh: () => Promise<void> }) {
-  const [data, set] = useState<Library>(),
-    [path, type] = useState(""),
-    [busy, wait] = useState(false),
-    [message, say] = useState("");
-  async function update(args?: Record<string, unknown>) {
-    if (busy) return;
-    wait(true);
-    say("");
+type Library = { folders: string[]; games: InstalledGame[] };
+type LibraryChange =
+  { add: string } | { remove: number } | { slug: string; choice: string };
+
+export function Discovery({ app }: { app: Atrium }) {
+  const [library, setLibrary] = useState<Library>();
+  const [folder, setFolder] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<Notice>();
+  const busy = loading || app.busy;
+
+  async function load(change?: LibraryChange) {
+    setLoading(true);
+    setNotice(undefined);
     try {
-      const value = await invoke<Library>("library", args ?? {});
-      set(value);
-      if (args) {
-        type("");
-        await refresh();
-        say("Library updated. Game files were left untouched.");
-      }
-    } catch (e) {
-      say(String(e));
+      setLibrary(await invoke<Library>("library", { ...change }));
+      if (!change) return;
+      setFolder("");
+      await app.rescan();
+      setNotice({ message: "Library updated. No game files were changed." });
+    } catch (error) {
+      setNotice(describeProblem(error, "library"));
     } finally {
-      wait(false);
+      setLoading(false);
     }
   }
   return (
     <details
       className="discovery"
       onToggle={(e) => {
-        if (e.currentTarget.open) void update();
+        if (e.currentTarget.open) void load();
       }}
     >
       <summary>
         <FolderSearch /> Library folders <ChevronDown />
       </summary>
       <p>
-        Paste a local game or library folder. Atrium looks up to four levels
-        deep for supported games. Custom folders are read-only discovery hints.
+        Add a game or library folder if a scan misses a game. Atrium looks up to
+        four levels deep and only reads these folders.
       </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void update({ add: path });
+          void load({ add: folder });
         }}
       >
         <input
           aria-label="Library folder"
           placeholder="D:\Games"
-          value={path}
-          onChange={(e) => type(e.target.value)}
+          value={folder}
+          onChange={(e) => setFolder(e.target.value)}
           disabled={busy}
         />
-        <button className="primary" disabled={busy || !path.trim()}>
+        <button className="primary" disabled={busy || !folder.trim()}>
           Add folder
         </button>
       </form>
-      <p role="status">{busy ? "Scanning folders…" : message}</p>
-      {data?.folders.map((f, i) => (
-        <div className="folderItem" key={f}>
-          <code>{f}</code>
-          <button disabled={busy} onClick={() => update({ remove: i })}>
+      <div role="status">
+        {loading ? (
+          <p>Scanning folders…</p>
+        ) : (
+          notice && <NoticeText notice={notice} />
+        )}
+      </div>
+      {library?.folders.map((path, i) => (
+        <div className="folderItem" key={path}>
+          <code>{path}</code>
+          <button disabled={busy} onClick={() => load({ remove: i })}>
             Forget folder
           </button>
         </div>
       ))}
-      {data && (
+      {library && (
         <>
           <h3>Installations and settings files</h3>
           <p>
-            Choose an account when more than one file exists. Existing Recovery
-            backups stay tied to the original file and can block edits to a
-            different account.
+            If a game has more than one settings file, choose the one for your
+            account. A backup belongs to the file it came from, so it can block
+            edits to another one.
           </p>
-          {data.games.map((g) => (
-            <section key={g.slug}>
-              <strong>{g.name}</strong>
-              <small>{g.install || "Installation path unavailable"}</small>
-              {g.paths.length > 1 || g.choice ? (
-                <select
-                  disabled={busy}
-                  aria-label={g.name + " settings file"}
-                  value={g.choice || ""}
-                  onChange={(e) =>
-                    update({ slug: g.slug, choice: e.target.value })
-                  }
-                >
-                  <option value="">
-                    {g.paths.length > 1
-                      ? "Choose a settings file"
-                      : "Use automatic detection"}
-                  </option>
-                  {g.choice && !g.paths.some((p) => p.id === g.choice) && (
-                    <option disabled value={g.choice}>
-                      Selected file missing
-                    </option>
-                  )}
-                  {g.paths.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.path}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <small>{g.paths[0]?.path || "No editable file detected"}</small>
-              )}
-            </section>
+          {library.games.map((game) => (
+            <GameFile
+              key={game.slug}
+              game={game}
+              busy={busy}
+              choose={(choice) => load({ slug: game.slug, choice })}
+            />
           ))}
         </>
       )}
     </details>
+  );
+}
+
+function GameFile({
+  game,
+  busy,
+  choose,
+}: {
+  game: InstalledGame;
+  busy: boolean;
+  choose: (id: string) => void;
+}) {
+  const { name, install, paths, choice } = game;
+  const missing = choice && !paths.some(({ id }) => id === choice);
+  return (
+    <section>
+      <strong>{name}</strong>
+      <small>{install || "Installation folder unknown"}</small>
+      {paths.length > 1 || choice ? (
+        <select
+          disabled={busy}
+          aria-label={name + " settings file"}
+          value={choice || ""}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">
+            {paths.length > 1
+              ? "Choose a settings file"
+              : "Use automatic detection"}
+          </option>
+          {missing && (
+            <option disabled value={choice}>
+              Selected file missing
+            </option>
+          )}
+          {paths.map(({ id, path }) => (
+            <option key={id} value={id}>
+              {path}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <small>{paths[0]?.path || "No settings file found"}</small>
+      )}
+    </section>
   );
 }

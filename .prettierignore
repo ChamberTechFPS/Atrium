@@ -1,0 +1,13 @@
+# Generated, pinned or signed: never reformat.
+catalog.json
+tweaks.json
+src/windows.json
+source/
+games/
+dist/
+src-tauri/
+pnpm-lock.yaml
+*.md
+Atrium-research.html
+preview*/
+.tools/

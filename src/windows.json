@@ -3,8 +3,8 @@
     "id": "game-mode-on",
     "name": "Windows Game Mode",
     "category": "Gaming & input",
-    "why": "Ask Windows to prioritize games while you play.",
-    "risk": "Background work may take longer. Gains depend on the game.",
+    "why": "Puts the game first and holds back Windows Update while you play.",
+    "risk": "Background work such as video encoding can slow down while a game runs.",
     "impact": "Choice",
     "when": "Next game",
     "target": "On",
@@ -18,14 +18,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "On by default and rarely changes average FPS, but Ryzen 9 X3D processors rely on it.",
+    "evidenceSource": "https://forums.tomshardware.com/threads/amds-ryzen-7000x3d-install-guide-pinpoints-performance-pitfalls.3799173/"
   },
   {
     "id": "auto-game-mode",
     "name": "Automatic Game Mode detection",
     "category": "Gaming & input",
-    "why": "Allow Windows to recognize games and use Game Mode automatically.",
-    "risk": "Some games may still need to be identified by Windows.",
+    "why": "Lets Windows turn Game Mode on by itself when it recognizes a game.",
+    "risk": "Nothing to lose, but Windows Game Mode is the switch that matters.",
     "impact": "Choice",
     "when": "Next game",
     "target": "On",
@@ -39,14 +42,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Microsoft does not document this value, and Game Mode works by default without it.",
+    "evidenceSource": null
   },
   {
     "id": "windowed-games",
     "name": "Windowed game optimizations",
     "category": "Gaming & input",
-    "why": "Lower display delay for supported DirectX 10 and 11 games in a window or borderless mode.",
-    "risk": "Some older games may flicker. This leaves your HDR and variable refresh choices alone.",
+    "why": "Lowers input delay in DirectX 10 and 11 games that run in a window or borderless.",
+    "risk": "Can cause screen tearing when V-Sync is off, and a few older games misbehave.",
     "impact": "Review",
     "when": "Next game",
     "target": "On",
@@ -60,14 +66,17 @@
         "type": "merge",
         "set": "SwapEffectUpgradeEnable=1"
       }
-    ]
+    ],
+    "evidence": "proven",
+    "evidenceNote": "Microsoft documents the lower latency; DirectX 12 and exclusive fullscreen games already have it.",
+    "evidenceSource": "https://devblogs.microsoft.com/directx/updates-in-graphics-and-gaming/"
   },
   {
     "id": "gpu-scheduling",
     "name": "GPU scheduling",
     "category": "Gaming & input",
-    "why": "Let a supported graphics card manage more of its own work. Some frame generation features need this.",
-    "risk": "An unsupported driver can ignore it. Check for stutter or instability after restarting.",
+    "why": "Lets the graphics card manage its own work queue.",
+    "risk": "Uses some extra video memory. With 8 GB or less, turn it off if games stutter.",
     "impact": "Review",
     "when": "Restart",
     "target": "On",
@@ -81,14 +90,17 @@
         "type": "dword",
         "set": "2"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Needed for DLSS Frame Generation on RTX 40 and 50 cards; otherwise frame rates barely change.",
+    "evidenceSource": "https://www.tomshardware.com/how-to/enable-frame-generation-windows-10"
   },
   {
     "id": "game-priority",
     "name": "Game scheduling priority",
     "category": "Gaming & input",
-    "why": "Give games that use Windows multimedia scheduling more CPU priority.",
-    "risk": "Background audio or streaming may suffer. Games that skip this scheduler may see no change.",
+    "why": "Raises the CPU priority of games that register with the Windows multimedia scheduler.",
+    "risk": "Voice chat, music and streaming can stutter when a registered game takes the lead.",
     "impact": "Review",
     "when": "Restart",
     "target": "Game priority",
@@ -123,14 +135,17 @@
         "type": "sz",
         "set": "High"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Microsoft documents that two of its four values do nothing, and only games that register can benefit.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service"
   },
   {
     "id": "foreground-boost",
     "name": "Foreground CPU boost",
     "category": "Gaming & input",
-    "why": "Favor the active window when Windows shares CPU time.",
-    "risk": "Streaming, voice chat or other background apps may become less responsive.",
+    "why": "Gives the window you are using longer turns on the CPU, as Windows already does.",
+    "risk": "Costs an admin prompt and a restart for no change from the Windows default.",
     "impact": "Review",
     "when": "Restart",
     "target": "Foreground boost",
@@ -144,14 +159,17 @@
         "type": "dword",
         "set": "38"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Microsoft documents that the default value on home PCs already means exactly this.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/archive/blogs/embedded/master-your-quantum"
   },
   {
     "id": "mouse-accel-off",
     "name": "Disable mouse acceleration",
     "category": "Gaming & input",
-    "why": "Make pointer movement more predictable in Windows and games that use its pointer settings.",
-    "risk": "Your desktop aim will feel different. Games using raw mouse input may be unaffected.",
+    "why": "Pointer distance depends only on how far you move the mouse, not how fast.",
+    "risk": "The desktop pointer feels different until you get used to it.",
     "impact": "Review",
     "when": "Sign out",
     "target": "Off",
@@ -179,14 +197,17 @@
         "type": "sz",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only changes games that use the Windows pointer; games with raw mouse input ignore it.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/dxtecharts/taking-advantage-of-high-dpi-mouse-movement"
   },
   {
     "id": "game-capture-off",
     "name": "Disable Game Bar recording",
     "category": "Gaming & input",
-    "why": "Avoid recording overhead if you never save Windows gameplay clips.",
-    "risk": "You lose background clips for this account. Keep recording if you use it.",
+    "why": "Turns off Game Bar recording for your account.",
+    "risk": "You can no longer save clips with Game Bar.",
     "impact": "Review",
     "when": "Next game",
     "target": "Off",
@@ -207,14 +228,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only saves work if background recording was on, and Windows leaves that off by default.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-applicationmanagement"
   },
   {
     "id": "capture-policy",
     "name": "Block game recording for all users",
     "category": "Gaming & input",
-    "why": "Prevent Windows game recording across accounts on a shared PC.",
-    "risk": "Other users also lose Game Bar recording. Leave this off to keep their preferences.",
+    "why": "Blocks Game Bar recording for every account on this PC.",
+    "risk": "Can stop Game Bar from opening at all. Leave it off on Ryzen 9 X3D, which needs Game Bar to pick the right cores.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Blocked",
@@ -228,14 +252,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A rule for shared PCs that gains nothing over turning recording off for your own account.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-applicationmanagement"
   },
   {
     "id": "controller-bar",
     "name": "Disable the Game Bar controller shortcut",
     "category": "Gaming & input",
-    "why": "Avoid opening the overlay when you press the controller’s Xbox button.",
-    "risk": "That button no longer opens Game Bar.",
+    "why": "Stops the Xbox button on a controller from opening Game Bar during a game.",
+    "risk": "You open Game Bar with Win + G instead.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -249,14 +276,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Prevents an accidental overlay; frame rates do not change.",
+    "evidenceSource": null
   },
   {
     "id": "menu-delay-off",
     "name": "Instant menus",
     "category": "Desktop & input",
-    "why": "Open submenus as soon as you hover over them.",
-    "risk": "Accidental hovers can open menus. This changes desktop behavior only.",
+    "why": "Opens submenus as soon as you point at them.",
+    "risk": "Passing over a menu can open it by accident.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "No delay",
@@ -270,14 +300,17 @@
         "type": "sz",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Makes the desktop feel quicker; games are not affected.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow"
   },
   {
     "id": "min-animate",
     "name": "Reduce window animations",
     "category": "Desktop & input",
-    "why": "Skip the animation when you minimize or restore a window.",
-    "risk": "The transition may feel abrupt. This has no direct effect on game FPS.",
+    "why": "Skips the animation when you minimize or restore a window.",
+    "risk": "Windows appear and vanish more abruptly.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Reduced",
@@ -291,14 +324,17 @@
         "type": "sz",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Makes the desktop feel quicker; games are not affected.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow"
   },
   {
     "id": "visual-effects",
     "name": "Simplify Windows effects",
     "category": "Desktop & input",
-    "why": "Reduce desktop animations and visual effects.",
-    "risk": "Changes several visual preferences together, including cues you may rely on.",
+    "why": "Turns off most desktop animations, fades and shadows in one step.",
+    "risk": "Also turns off underlined shortcut letters and activating windows by hovering, if you use them.",
     "impact": "Review",
     "when": "Sign out",
     "target": "Performance",
@@ -319,14 +355,17 @@
         "type": "binary",
         "set": "9012038010000000"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Can make a very old PC feel quicker on the desktop; games are not affected.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-2000-server/cc957204(v=technet.10)"
   },
   {
     "id": "taskbar-left",
     "name": "Align taskbar to the left",
     "category": "Desktop & input",
-    "why": "Put Start and pinned apps at the left edge.",
-    "risk": "Changes where you reach for icons.",
+    "why": "Moves Start and your pinned apps to the left edge.",
+    "risk": "Icons move away from where you are used to.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Left",
@@ -340,14 +379,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A matter of taste.",
+    "evidenceSource": null
   },
   {
     "id": "hide-view",
     "name": "Hide Task View on the taskbar",
     "category": "Desktop & input",
-    "why": "Make room for pinned games by hiding this shortcut.",
-    "risk": "Use Win + Tab to switch desktops.",
+    "why": "Removes the Task View button to make room for other icons.",
+    "risk": "Win + Tab still opens it.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Hidden",
@@ -361,14 +403,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A matter of taste.",
+    "evidenceSource": null
   },
   {
     "id": "hide-search",
     "name": "Hide Search on the taskbar",
     "category": "Desktop & input",
-    "why": "Make room for pinned games by hiding this shortcut.",
-    "risk": "Press the Windows key and type to search.",
+    "why": "Removes the search box to make room for other icons.",
+    "risk": "You press the Windows key and type to search instead.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Hidden",
@@ -382,14 +427,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A matter of taste.",
+    "evidenceSource": null
   },
   {
     "id": "hide-widgets",
     "name": "Hide Widgets on the taskbar",
     "category": "Desktop & input",
-    "why": "Make room for pinned games by hiding this shortcut.",
-    "risk": "Glanceable widgets disappear from the taskbar.",
+    "why": "Removes the Widgets button from the taskbar.",
+    "risk": "Weather and news no longer show on the taskbar.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Hidden",
@@ -403,14 +451,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Windows 11 24H2 and newer usually refuse this change; use Settings > Personalization > Taskbar.",
+    "evidenceSource": "https://oofhours.com/2025/05/02/what-is-windows-11s-new-ucpd-feature/"
   },
   {
     "id": "hide-chat",
     "name": "Hide Chat on the taskbar",
     "category": "Desktop & input",
-    "why": "Make room for pinned games by hiding this shortcut.",
-    "risk": "Open messaging from Start instead.",
+    "why": "Removes the old Chat button from the taskbar.",
+    "risk": "No known downside.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Hidden",
@@ -424,14 +475,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Microsoft has retired the Chat button, so there is usually nothing left to hide.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience"
   },
   {
     "id": "hide-copilot",
     "name": "Hide Copilot on the taskbar",
     "category": "Desktop & input",
-    "why": "Make room for pinned games by hiding this shortcut.",
-    "risk": "The app may still be installed.",
+    "why": "Removes the older Copilot button from the taskbar.",
+    "risk": "Does not remove the Copilot app.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Hidden",
@@ -445,14 +499,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Since version 24H2 Copilot is an ordinary pinned app, so unpin it from the taskbar instead.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowsai"
   },
   {
     "id": "file-ext",
     "name": "Show file extensions",
     "category": "Desktop & input",
-    "why": "See the difference between a settings file and an executable.",
-    "risk": "Renaming the extension can change how the file opens.",
+    "why": "Shows whether a file is really a document or a program.",
+    "risk": "Renaming a file can change its type by accident.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Visible",
@@ -466,14 +523,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Makes a program disguised as a document easier to spot.",
+    "evidenceSource": null
   },
   {
     "id": "hidden",
     "name": "Show hidden files",
     "category": "Desktop & input",
-    "why": "Find hidden game configuration folders more easily.",
-    "risk": "You may see files normally hidden to prevent accidental edits.",
+    "why": "Shows hidden folders such as AppData, where many games keep their settings.",
+    "risk": "You also see files that Windows hides to prevent accidental edits.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Visible",
@@ -487,14 +547,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A convenience when you look for save files and settings.",
+    "evidenceSource": null
   },
   {
     "id": "this-pc",
     "name": "Open Explorer at This PC",
     "category": "Desktop & input",
-    "why": "Get straight to your drives when looking for game folders.",
-    "risk": "Home and recent files take an extra click.",
+    "why": "Opens File Explorer on your drives instead of Home.",
+    "risk": "Recent files take one more click.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "This PC",
@@ -508,14 +571,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Saves one click on the way to your drives.",
+    "evidenceSource": null
   },
   {
     "id": "classic-menu",
     "name": "Classic right-click menu",
     "category": "Desktop & input",
-    "why": "Reach older Explorer commands without an extra click.",
-    "risk": "Newer shell commands can disappear. Windows updates may ignore this setting.",
+    "why": "Brings back the full right-click menu without the extra click.",
+    "risk": "Some newer app entries disappear, and a Windows update can undo it.",
     "impact": "Review",
     "when": "Sign out",
     "target": "Classic",
@@ -529,14 +595,17 @@
         "type": "sz",
         "set": ""
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A convenience that Microsoft neither documents nor supports.",
+    "evidenceSource": null
   },
   {
     "id": "lock-screen",
     "name": "Skip the decorative lock screen",
     "category": "Desktop & input",
-    "why": "Show the sign-in prompt sooner on supported editions.",
-    "risk": "Hides lock screen widgets and images for all accounts. Sign-in is still required.",
+    "why": "Goes straight to the sign-in prompt.",
+    "risk": "Applies to every account. You still have to sign in.",
     "impact": "Review",
     "when": "Restart",
     "target": "Skipped",
@@ -550,14 +619,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Saves one key press; Microsoft lists it for Pro, Enterprise and Education, not Home.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-controlpaneldisplay"
   },
   {
     "id": "access-sticky",
     "name": "Disable Sticky Keys shortcut",
     "category": "Desktop & input",
-    "why": "Avoid prompts triggered by pressing Shift five times while playing.",
-    "risk": "Resets other preferences for Sticky Keys. Keep your settings if you rely on this feature.",
+    "why": "Stops the Sticky Keys prompt when you press Shift five times.",
+    "risk": "Also turns Sticky Keys off and resets its options. Skip this if you use it.",
     "impact": "Caution",
     "when": "Sign out",
     "target": "Shortcut off",
@@ -571,14 +643,17 @@
         "type": "sz",
         "set": "506"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only worth it if the prompt has interrupted a game.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-stickykeys"
   },
   {
     "id": "access-toggle",
     "name": "Disable Toggle Keys shortcut",
     "category": "Desktop & input",
-    "why": "Avoid prompts triggered by holding Num Lock while playing.",
-    "risk": "Resets other preferences for Toggle Keys. Keep your settings if you rely on this feature.",
+    "why": "Stops the Toggle Keys prompt when you hold Num Lock.",
+    "risk": "Also turns Toggle Keys off and resets its options. Skip this if you use it.",
     "impact": "Caution",
     "when": "Sign out",
     "target": "Shortcut off",
@@ -592,14 +667,17 @@
         "type": "sz",
         "set": "58"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only worth it if the prompt has interrupted a game.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-togglekeys"
   },
   {
     "id": "access-filter",
     "name": "Disable Filter Keys shortcut",
     "category": "Desktop & input",
-    "why": "Avoid prompts triggered by holding right Shift while playing.",
-    "risk": "Resets other preferences for Filter Keys. Keep your settings if you rely on this feature.",
+    "why": "Stops the Filter Keys prompt when you hold the right Shift key.",
+    "risk": "Also turns Filter Keys off and resets its options. Skip this if you use it.",
     "impact": "Caution",
     "when": "Sign out",
     "target": "Shortcut off",
@@ -613,14 +691,17 @@
         "type": "sz",
         "set": "122"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only worth it if the prompt has interrupted a game.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-filterkeys"
   },
   {
     "id": "dark",
     "name": "Windows dark mode",
     "category": "Desktop & input",
-    "why": "Use a darker interface for Windows and supported apps.",
-    "risk": "Some apps ignore the theme or become harder to read.",
+    "why": "Uses dark colors in Windows and in apps that support them.",
+    "risk": "A few apps ignore it or get harder to read.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Dark",
@@ -641,14 +722,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A matter of taste.",
+    "evidenceSource": null
   },
   {
     "id": "transparency",
     "name": "Disable transparency",
     "category": "Desktop & input",
-    "why": "Use solid backgrounds for easier reading.",
-    "risk": "The desktop loses its translucent effects.",
+    "why": "Replaces see-through backgrounds with solid ones.",
+    "risk": "The desktop loses its glass look.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -662,14 +746,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Can make text easier to read; games are not affected.",
+    "evidenceSource": null
   },
   {
     "id": "snap",
     "name": "Disable Snap Assist",
     "category": "Desktop & input",
-    "why": "Avoid suggestions after placing a window beside a game.",
-    "risk": "You will need to arrange neighboring windows yourself.",
+    "why": "Stops Windows from suggesting a second window after you snap one.",
+    "risk": "You place the neighboring window yourself.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -683,14 +770,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A matter of taste.",
+    "evidenceSource": null
   },
   {
     "id": "diagnostics",
     "name": "Limit Windows diagnostic data",
     "category": "Privacy & suggestions",
-    "why": "Request the lowest diagnostic level allowed by this Windows edition.",
-    "risk": "Required diagnostics may still be sent. Support has less data for troubleshooting.",
+    "why": "Sends Microsoft the least diagnostic data your edition allows.",
+    "risk": "Windows settings will say that your organization manages this option.",
     "impact": "Review",
     "when": "Restart",
     "target": "Minimum",
@@ -711,14 +801,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice; on Home and Pro the lowest level still sends required data.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/privacy/configure-windows-diagnostic-data-in-your-organization"
   },
   {
     "id": "diag-loggers",
     "name": "Reduce diagnostic logging",
     "category": "Privacy & suggestions",
-    "why": "Stop two Windows telemetry logging sessions from starting at boot.",
-    "risk": "Reduces information available to troubleshoot issues.",
+    "why": "Stops two Windows diagnostic logs from starting with the PC.",
+    "risk": "Less information is available when you troubleshoot a problem.",
     "impact": "Review",
     "when": "Restart",
     "target": "Off",
@@ -739,14 +832,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice; no effect on games has been measured.",
+    "evidenceSource": null
   },
   {
     "id": "ads-id",
     "name": "Turn off the advertising ID",
     "category": "Privacy & suggestions",
-    "why": "Limit personalized ads based on this Windows account.",
-    "risk": "Ads can still appear.",
+    "why": "Stops apps from using your advertising ID to personalize ads.",
+    "risk": "You still see ads, only less tailored ones.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -760,14 +856,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice that Microsoft documents.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
   },
   {
     "id": "usage",
     "name": "Stop tracking app launches",
     "category": "Privacy & suggestions",
-    "why": "Limit the app usage history Windows uses for suggestions.",
-    "risk": "Frequently used apps may be harder to find.",
+    "why": "Stops Windows from tracking which apps you open.",
+    "risk": "Start can no longer show your most used apps.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -781,14 +880,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice that Microsoft documents.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
   },
   {
     "id": "activity",
     "name": "Limit activity history",
     "category": "Privacy & suggestions",
-    "why": "Turn off the activity feed and publishing of activity records.",
-    "risk": "Cross-device activity features may stop working.",
+    "why": "Stops Windows from saving and uploading a history of what you do.",
+    "risk": "Applies to every account and can stop features that link your devices.",
     "impact": "Review",
     "when": "Restart",
     "target": "Off",
@@ -809,14 +911,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice; Windows 11 has already dropped the Timeline that used this history.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features"
   },
   {
     "id": "copilot-pc",
     "name": "Disable legacy Copilot for all users",
     "category": "Privacy & suggestions",
-    "why": "Apply the Windows Copilot policy across this PC.",
-    "risk": "May not affect the standalone Copilot app. Other accounts lose the integrated feature.",
+    "why": "Applies the old policy that turned off Copilot in Windows.",
+    "risk": "Does not affect the Copilot app. Uninstall that in Settings > Apps.",
     "impact": "Review",
     "when": "Restart",
     "target": "Off",
@@ -830,14 +935,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Microsoft has retired this policy, and it only ever applied to single accounts.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowsai"
   },
   {
     "id": "copilot-user",
     "name": "Disable legacy Copilot for this account",
     "category": "Privacy & suggestions",
-    "why": "Hide the integrated assistant where the policy is supported.",
-    "risk": "Newer standalone Copilot apps may ignore this policy.",
+    "why": "Applies the old policy that turned off Copilot for your account.",
+    "risk": "Does not affect the Copilot app. Uninstall that in Settings > Apps.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -851,14 +959,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Microsoft has retired this policy, and the current Copilot app ignores it.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowsai"
   },
   {
     "id": "recall",
     "name": "Disable Recall snapshots",
     "category": "Privacy & suggestions",
-    "why": "Prevent Recall from saving screen snapshots on compatible PCs.",
-    "risk": "You cannot search past screen activity. Existing snapshots may be removed by Windows.",
+    "why": "Stops Recall from saving pictures of your screen on Copilot+ PCs.",
+    "risk": "Deletes the snapshots you already have, and undo cannot bring them back.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Off",
@@ -872,14 +983,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice; Recall saves nothing until you turn it on yourself.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowsai"
   },
   {
     "id": "click-to-do",
     "name": "Disable Click to Do",
     "category": "Privacy & suggestions",
-    "why": "Remove screen-based AI quick actions on supported devices.",
-    "risk": "Text and image shortcuts from Click to Do become unavailable.",
+    "why": "Turns off the AI actions for text and images on your screen.",
+    "risk": "Every account on this PC loses Click to Do.",
     "impact": "Choice",
     "when": "Restart",
     "target": "Off",
@@ -893,14 +1007,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Only matters on Copilot+ PCs, where Click to Do is on by default.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowsai"
   },
   {
     "id": "web-search",
     "name": "Hide web suggestions in Start",
     "category": "Privacy & suggestions",
-    "why": "Keep Windows search focused on local results.",
-    "risk": "You may need to search the web separately.",
+    "why": "Keeps web results out of Start search.",
+    "risk": "File Explorer also stops suggesting your earlier searches.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -914,14 +1031,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Tidier results; Microsoft documents this policy for the File Explorer search box.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-windowsexplorer"
   },
   {
     "id": "start-suggest",
     "name": "Hide Start recommendations",
     "category": "Privacy & suggestions",
-    "why": "Reduce promotional suggestions in Start.",
-    "risk": "You may miss useful recommendations.",
+    "why": "Hides tips and app promotions in Start.",
+    "risk": "New apps and recent files can still appear there.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -935,14 +1055,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Less clutter in Start.",
+    "evidenceSource": null
   },
   {
     "id": "start-account",
     "name": "Reduce Start account prompts",
     "category": "Privacy & suggestions",
-    "why": "Show fewer account notifications in the Start menu.",
-    "risk": "Some account reminders may be less visible.",
+    "why": "Hides account reminders in the Start menu.",
+    "risk": "You can miss a reminder about backup or account security.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -956,14 +1079,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Fewer reminders in Start.",
+    "evidenceSource": null
   },
   {
     "id": "ai-apps",
     "name": "Block apps from using Windows AI models",
     "category": "Privacy & suggestions",
-    "why": "Limit access to system text and image generation features.",
-    "risk": "Apps relying on these models may lose features.",
+    "why": "Stops apps from using the AI models built into Windows.",
+    "risk": "Text and image features that need those models stop working for every account.",
     "impact": "Review",
     "when": "Restart",
     "target": "Denied",
@@ -977,14 +1103,17 @@
         "type": "sz",
         "set": "Deny"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice that mostly matters on Copilot+ PCs.",
+    "evidenceSource": null
   },
   {
     "id": "dictionary",
     "name": "Limit typing personalization",
     "category": "Privacy & suggestions",
-    "why": "Restrict learning from typed words, handwriting and contacts.",
-    "risk": "Suggestions and handwriting recognition may be less accurate.",
+    "why": "Stops Windows from learning from your typing, handwriting and contacts.",
+    "risk": "Word suggestions and handwriting recognition get less accurate.",
     "impact": "Review",
     "when": "Sign out",
     "target": "Off",
@@ -1019,14 +1148,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice that Microsoft documents.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
   },
   {
     "id": "search-history",
     "name": "Disable device search history",
     "category": "Privacy & suggestions",
-    "why": "Keep recent queries out of personalized search.",
-    "risk": "You lose recent search suggestions.",
+    "why": "Stops Windows from keeping your recent searches on this device.",
+    "risk": "Earlier searches no longer appear as suggestions.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -1040,14 +1172,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice.",
+    "evidenceSource": null
   },
   {
     "id": "cloud-search",
     "name": "Disable cloud search",
     "category": "Privacy & suggestions",
-    "why": "Exclude Microsoft and work account results from Windows Search.",
-    "risk": "Online files and work results may be harder to find.",
+    "why": "Keeps OneDrive, Outlook and work results out of Windows search.",
+    "risk": "You look for online files in their own app instead.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -1068,14 +1203,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice.",
+    "evidenceSource": null
   },
   {
     "id": "suggested-apps",
     "name": "Stop suggested apps",
     "category": "Privacy & suggestions",
-    "why": "Reduce suggested apps and silent promotional installs.",
-    "risk": "You may miss app recommendations.",
+    "why": "Stops Windows from suggesting apps and installing promoted ones.",
+    "risk": "You no longer get app recommendations.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -1103,14 +1241,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Fewer apps you did not ask for; games are not affected.",
+    "evidenceSource": null
   },
   {
     "id": "tips",
     "name": "Reduce Windows tips and ads",
     "category": "Privacy & suggestions",
-    "why": "Cut down on setup suggestions, promotions and tips.",
-    "risk": "New Windows features may be less discoverable.",
+    "why": "Turns off tips, setup reminders and promotions across Windows.",
+    "risk": "You hear less about new Windows features.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -1159,14 +1300,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Fewer interruptions; FPS does not change.",
+    "evidenceSource": null
   },
   {
     "id": "spotlight",
     "name": "Hide lock screen tips",
     "category": "Privacy & suggestions",
-    "why": "Reduce promotional overlays on the lock screen.",
-    "risk": "You lose Spotlight tips and information.",
+    "why": "Removes tips and promotions from the lock screen.",
+    "risk": "The facts about Spotlight pictures go too.",
     "impact": "Choice",
     "when": "Sign out",
     "target": "Off",
@@ -1187,43 +1331,52 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Less clutter on the lock screen.",
+    "evidenceSource": null
   },
   {
     "id": "block-programs",
     "name": "Block telemetry programs",
     "category": "Privacy & suggestions",
-    "why": "The Playbook attempts to prevent three diagnostic programs from running.",
-    "risk": "This can disrupt compatibility checks. Atrium leaves executable redirection untouched.",
+    "why": "The Playbook stops three diagnostic programs from starting.",
+    "risk": "Can break compatibility checks before a Windows upgrade. Atrium does not do this.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · 5-privacy.yml",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "unproven",
+    "evidenceNote": "No gain has been measured, and malware uses the same trick, so security tools can flag it.",
+    "evidenceSource": "https://attack.mitre.org/techniques/T1546/012/"
   },
   {
     "id": "hosts",
     "name": "Telemetry domain block list",
     "category": "Privacy & suggestions",
-    "why": "The Playbook blocks six diagnostic domains using the hosts file.",
-    "risk": "Shared endpoints may also serve troubleshooting tools. Atrium does not edit the hosts file.",
+    "why": "The Playbook blocks six diagnostic addresses in the hosts file.",
+    "risk": "Can break tools that share those addresses. Atrium does not edit the hosts file.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · Update-HostsTelemetryBlocks.ps1",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "unproven",
+    "evidenceNote": "No gain has been measured, and Microsoft Defender can flag the edited file as a threat.",
+    "evidenceSource": "https://www.bleepingcomputer.com/news/microsoft/windows-10-hosts-file-blocking-telemetry-is-now-flagged-as-a-risk/"
   },
   {
     "id": "power-throttling",
     "name": "Disable power throttling",
     "category": "Power & performance",
-    "why": "Let background processes use more of the CPU when busy.",
-    "risk": "Battery drain, temperatures and competition with games can increase.",
-    "impact": "Review",
+    "why": "Stops Windows from slowing down background apps to save power.",
+    "risk": "Background apps then compete with your game, and laptops run hotter and empty faster.",
+    "impact": "Caution",
     "when": "Restart",
     "target": "Off",
     "source": "Playbook · 1-power.yml",
@@ -1236,14 +1389,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Windows already runs the game in front at full speed, so only background apps gain.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/procthread/quality-of-service"
   },
   {
     "id": "usb-global",
     "name": "Clear the old USB suspend override",
     "category": "Power & performance",
-    "why": "Return global USB power behavior to the active plan.",
-    "risk": "Some USB devices may sleep again.",
+    "why": "Removes an old override that stops USB devices from sleeping.",
+    "risk": "Idle USB devices can sleep again, which is the Windows default.",
     "impact": "Review",
     "when": "Restart",
     "target": "System default",
@@ -1257,14 +1413,17 @@
         "type": "delete",
         "set": null
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only does something if another tool added this override.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/usb-selective-suspend"
   },
   {
     "id": "kernel-memory",
     "name": "Keep more system code in memory",
     "category": "Power & performance",
-    "why": "Reduce paging of some Windows components on systems with at least 8 GB of memory.",
-    "risk": "Leaves less memory available for games and can worsen memory pressure.",
+    "why": "Keeps Windows drivers and system code in memory instead of the page file.",
+    "risk": "Leaves less memory for games, which can cause stutter when memory runs low.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Resident",
@@ -1278,14 +1437,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Microsoft recommends it for debugging drivers; no gain in games has been measured.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2003/cc757875(v=ws.10)"
   },
   {
     "id": "power-usb",
     "name": "Keep USB devices awake",
     "category": "Power & performance",
-    "why": "Avoid idle power transitions for USB devices.",
-    "risk": "Connected devices can draw more power.",
+    "why": "Keeps idle USB devices awake while the PC runs on AC power.",
+    "risk": "Uses a little more power. Microsoft advises against it as a general setting.",
     "impact": "Review",
     "when": "Current plan",
     "target": "Saving off on AC",
@@ -1299,14 +1461,17 @@
         "type": "power",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Can fix a mouse, headset or audio interface that drops out or wakes slowly.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/usb-selective-suspend"
   },
   {
     "id": "power-pcie",
     "name": "Reduce PCI Express power saving",
     "category": "Power & performance",
-    "why": "Avoid power transitions on the graphics and expansion bus.",
-    "risk": "Can increase idle heat and power draw.",
+    "why": "Keeps the links to the graphics card, SSD and capture card fully awake on AC power.",
+    "risk": "Uses more power and adds heat when the PC is idle.",
     "impact": "Review",
     "when": "Current plan",
     "target": "Saving off on AC",
@@ -1320,15 +1485,18 @@
         "type": "power",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Can fix audio crackle or a card that drops out; a busy link already runs at full speed.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/pci-express-settings-link-state-power-management"
   },
   {
     "id": "power-processor",
     "name": "Performance CPU limits",
     "category": "Power & performance",
-    "why": "Request full minimum and maximum CPU performance and keep cores available on AC power.",
-    "risk": "Can increase heat and fan noise. Skipped on multi-chip X3D processors with more than eight cores.",
-    "impact": "Review",
+    "why": "Holds the processor at full clock speed and stops cores from parking on AC power.",
+    "risk": "Adds heat, power use and fan noise, even when the PC is idle.",
+    "impact": "Caution",
     "when": "Current plan",
     "target": "100% on AC",
     "source": "Playbook · Set-ChamberPowerPlan.ps1",
@@ -1355,14 +1523,17 @@
         "type": "power",
         "set": "100"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "An independent 2017 test of early Ryzen showed 5% at most; on Intel hybrids it only reaches efficiency cores.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options"
   },
   {
     "id": "power-display",
     "name": "Keep the screen awake",
     "category": "Power & performance",
-    "why": "Avoid screen blanking while plugged in.",
-    "risk": "Static images increase OLED wear. This conflicts with the five-minute OLED option.",
+    "why": "Keeps the screen on while the PC runs on AC power.",
+    "risk": "A still picture can burn in on OLED. Replaces the five-minute OLED timeout.",
     "impact": "Review",
     "when": "Current plan",
     "target": "Never on AC",
@@ -1376,14 +1547,17 @@
         "type": "power",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Handy when you watch without touching the mouse; FPS does not change.",
+    "evidenceSource": null
   },
   {
     "id": "power-standby",
     "name": "Prevent automatic sleep",
     "category": "Power & performance",
-    "why": "Keep long downloads and unattended tasks running on AC power.",
-    "risk": "The computer stays awake until you put it to sleep.",
+    "why": "Stops the PC from going to sleep by itself on AC power.",
+    "risk": "It keeps using power until you put it to sleep.",
     "impact": "Review",
     "when": "Current plan",
     "target": "Never on AC",
@@ -1397,14 +1571,17 @@
         "type": "power",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Handy for long downloads; FPS does not change.",
+    "evidenceSource": null
   },
   {
     "id": "power-disk",
     "name": "Keep disks awake",
     "category": "Power & performance",
-    "why": "Avoid spin-up delays on hard drives while plugged in.",
-    "risk": "Increases energy use. SSDs may see little benefit.",
+    "why": "Keeps hard drives spinning on AC power.",
+    "risk": "Hard drives use more power and make more noise.",
     "impact": "Review",
     "when": "Current plan",
     "target": "Never on AC",
@@ -1418,14 +1595,17 @@
         "type": "power",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Avoids a pause when a game loads from a sleeping hard drive; SSDs gain nothing.",
+    "evidenceSource": null
   },
   {
     "id": "power-oled",
     "name": "Five-minute OLED timeout",
     "category": "Power & performance",
-    "why": "Turn the screen off after five idle minutes on AC and battery to reduce static image exposure.",
-    "risk": "The screen may turn off while reading. This conflicts with keeping the screen awake.",
+    "why": "Turns the screen off after five idle minutes.",
+    "risk": "The screen can go dark while you read or watch. Replaces Keep the screen awake.",
     "impact": "Review",
     "when": "Current plan",
     "target": "5 minutes",
@@ -1446,14 +1626,17 @@
         "type": "power",
         "set": "300"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only worth it on OLED, where a still picture can burn in.",
+    "evidenceSource": "https://en.wikipedia.org/wiki/Screen_burn-in"
   },
   {
     "id": "oled-bar",
     "name": "Auto-hide the taskbar",
     "category": "Power & performance",
-    "why": "Reduce static elements on OLED screens.",
-    "risk": "Move the pointer to the screen edge to see pinned apps.",
+    "why": "Hides the taskbar until you move the pointer to the edge.",
+    "risk": "Reaching a pinned app takes a moment longer.",
     "impact": "Choice",
     "when": "Immediate",
     "target": "Auto-hide",
@@ -1467,14 +1650,17 @@
         "type": "shell",
         "set": "3"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only worth it on OLED, where a taskbar that never moves can burn in.",
+    "evidenceSource": "https://en.wikipedia.org/wiki/Screen_burn-in"
   },
   {
     "id": "fast-start",
     "name": "Disable Fast Startup",
     "category": "Power & performance",
-    "why": "Allow a fresh driver start after shutdown while retaining hibernation.",
-    "risk": "Booting after shutdown can take longer.",
+    "why": "Makes Shut down a full shutdown, so Windows and drivers start fresh next time.",
+    "risk": "Starting the PC takes longer.",
     "impact": "Review",
     "when": "Shutdown",
     "target": "Off",
@@ -1488,56 +1674,68 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Can fix problems that only a restart clears, and updates that wait for one.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/troubleshoot/windows-client/setup-upgrade-and-drivers/updates-not-install-with-fast-startup"
   },
   {
     "id": "scheme",
     "name": "Chamber power plan and hibernation",
     "category": "Power & performance",
-    "why": "The setup script creates a separate power plan and turns off hibernation on desktops.",
-    "risk": "Replacing an existing plan could erase custom settings. Atrium adjusts the active plan above and keeps hibernation available.",
+    "why": "The setup script creates its own power plan and turns off hibernation on desktops.",
+    "risk": "Replacing your plan can erase custom settings. Atrium changes single values in the plan you use and keeps hibernation.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · Set-ChamberPowerPlan.ps1",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "unproven",
+    "evidenceNote": "Only AMD’s own 2017 figures show a custom plan beating Balanced; Atrium knows of no independent test.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options"
   },
   {
     "id": "boot",
     "name": "Boot options",
     "category": "Power & performance",
-    "why": "The Playbook changes how processors keep time at startup, hides the boot animation and skips the boot menu delay.",
-    "risk": "These settings can complicate recovery or choosing another operating system. Atrium leaves the boot configuration intact.",
+    "why": "The Playbook changes how Windows keeps time, hides the boot animation and skips the boot menu delay.",
+    "risk": "Can make recovery or starting another system harder. Atrium never edits boot settings.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · 2-bcd.yml",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "unproven",
+    "evidenceNote": "Microsoft describes the timing option it changes as a debugging setting.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set"
   },
   {
     "id": "ntfs",
     "name": "Last-access timestamps",
     "category": "Power & performance",
-    "why": "The Playbook reduces file metadata updates on NTFS drives.",
-    "risk": "Tools relying on access dates can lose information that undo cannot reconstruct.",
+    "why": "The Playbook stops Windows from noting when a file was last opened.",
+    "risk": "Backup and cleanup tools can rely on those dates, and undo cannot bring them back.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · 4-registry.yml",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "unproven",
+    "evidenceNote": "No gain in games has been measured.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-behavior"
   },
   {
     "id": "service-timeout",
     "name": "Shorter service shutdown",
     "category": "Power & performance",
-    "why": "Wait 1.5 seconds for services at shutdown.",
-    "risk": "Services may have insufficient time to save data.",
+    "why": "Gives services only 1.5 seconds to stop when Windows shuts down.",
+    "risk": "A service that is still saving, such as a database or sync tool, can lose data.",
     "impact": "Caution",
     "when": "Restart",
     "target": "1.5 seconds",
@@ -1551,14 +1749,17 @@
         "type": "sz",
         "set": "1500"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Saves a few seconds at shutdown and nothing in games.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/services/service-control-handler-function"
   },
   {
     "id": "hung-app",
     "name": "Earlier frozen app detection",
     "category": "Power & performance",
-    "why": "Mark apps as unresponsive after two seconds.",
-    "risk": "Busy apps can look frozen when they are still working.",
+    "why": "Marks an app as not responding after two seconds instead of five.",
+    "risk": "A game that pauses to load can look frozen and tempt you to close it.",
     "impact": "Review",
     "when": "Sign out",
     "target": "2 seconds",
@@ -1572,14 +1773,17 @@
         "type": "sz",
         "set": "2000"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only changes when the warning appears; a stuck app does not recover any sooner.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-ishungappwindow"
   },
   {
     "id": "app-timeout",
     "name": "Shorter app shutdown",
     "category": "Power & performance",
-    "why": "Wait two seconds for apps at sign-out.",
-    "risk": "Slow apps may not finish saving.",
+    "why": "Gives apps only two seconds to close when you sign out.",
+    "risk": "An app that is still saving can lose your work.",
     "impact": "Caution",
     "when": "Sign out",
     "target": "2 seconds",
@@ -1593,14 +1797,17 @@
         "type": "sz",
         "set": "2000"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Saves a few seconds at sign-out and nothing in games.",
+    "evidenceSource": null
   },
   {
     "id": "end-tasks",
     "name": "Auto-close unresponsive apps",
     "category": "Power & performance",
-    "why": "Reduce shutdown prompts for stuck apps.",
-    "risk": "Unsaved work may be lost. Restoring the setting cannot recover lost work.",
+    "why": "Closes apps that block a shutdown without asking you first.",
+    "risk": "Unsaved work is gone for good, and undo cannot bring it back.",
     "impact": "Caution",
     "when": "Sign out",
     "target": "Auto-close",
@@ -1614,15 +1821,18 @@
         "type": "sz",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Skips one question at shutdown and does nothing in games.",
+    "evidenceSource": null
   },
   {
     "id": "network-throttle-off",
     "name": "Remove multimedia network throttling",
     "category": "Network & updates",
-    "why": "Lift the Windows multimedia packet cap where it applies.",
-    "risk": "CPU load can rise under heavy traffic. Lower ping is not guaranteed.",
-    "impact": "Review",
+    "why": "Lifts a cap on network packets that Windows applies while sound or video plays.",
+    "risk": "An independent test found that network drivers held up the processor longer without the cap.",
+    "impact": "Caution",
     "when": "Restart",
     "target": "Uncapped",
     "source": "GameOptimizer + Playbook",
@@ -1635,14 +1845,17 @@
         "type": "dword",
         "set": "4294967295"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "The cap still allows about 10,000 packets per second, far more than online games send.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/archive/blogs/markrussinovich/vista-multimedia-playback-and-network-throughput"
   },
   {
     "id": "tcp-default",
     "name": "Clear legacy TCP delay overrides",
     "category": "Network & updates",
-    "why": "Remove two global overrides that can interfere with Windows defaults.",
-    "risk": "Existing custom network tuning will change.",
+    "why": "Removes two old TCP settings that other tweaking tools add.",
+    "risk": "Custom network tuning is gone until you undo this.",
     "impact": "Review",
     "when": "Restart",
     "target": "System default",
@@ -1663,14 +1876,17 @@
         "type": "delete",
         "set": null
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Windows 11 does not read the first value, and the second belongs to a messaging feature most PCs lack.",
+    "evidenceSource": null
   },
   {
     "id": "socket-default",
     "name": "Reset socket buffer overrides",
     "category": "Network & updates",
-    "why": "Allow Windows to choose send and receive buffer sizes.",
-    "risk": "Network behavior may change for tuned applications.",
+    "why": "Removes old network buffer sizes that other tweaking tools add.",
+    "risk": "Custom network tuning is gone until you undo this.",
     "impact": "Review",
     "when": "Restart",
     "target": "System default",
@@ -1691,14 +1907,17 @@
         "type": "delete",
         "set": null
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only does something if another tool set these values.",
+    "evidenceSource": null
   },
   {
     "id": "delivery",
     "name": "Disable peer update sharing",
     "category": "Network & updates",
-    "why": "Download updates without sharing update data with other PCs.",
-    "risk": "Other devices may need to download more data directly.",
+    "why": "Stops this PC from sharing Windows updates with other PCs.",
+    "risk": "Other PCs at home download every update themselves.",
     "impact": "Review",
     "when": "Restart",
     "target": "Off",
@@ -1712,14 +1931,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "By default Windows only shares inside your own network, so your internet connection is not used.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/deployment/do/waas-delivery-optimization-reference"
   },
   {
     "id": "driver-search",
     "name": "Limit automatic driver searches",
     "category": "Network & updates",
-    "why": "Reduce unwanted driver replacements where Windows honors this option.",
-    "risk": "You may need to find drivers yourself. This does not block every driver update.",
+    "why": "Asks Windows Update not to look for device drivers.",
+    "risk": "New devices may not work until you install a driver yourself, and Windows does not always honor this.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Limited",
@@ -1733,14 +1955,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Useful if Windows Update keeps replacing a driver you chose; otherwise leave it alone.",
+    "evidenceSource": null
   },
   {
     "id": "maintenance",
     "name": "Restore automatic maintenance",
     "category": "Network & updates",
-    "why": "Remove the old setting that prevents Windows maintenance.",
-    "risk": "Background maintenance may use resources when the PC is idle.",
+    "why": "Removes an override that stops Windows from running its own upkeep.",
+    "risk": "Upkeep can use the disk while the PC is idle.",
     "impact": "Review",
     "when": "Restart",
     "target": "System default",
@@ -1754,14 +1979,17 @@
         "type": "delete",
         "set": null
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only does something if another tool turned maintenance off.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/taskschd/task-maintenence"
   },
   {
     "id": "tcp-auto",
     "name": "Restore TCP auto-tuning",
     "category": "Network & updates",
-    "why": "Let Windows adjust how much data it receives at once. This may help downloads on fast connections.",
-    "risk": "Overrides custom network tuning. Older routers may struggle with larger transfers.",
+    "why": "Lets Windows size its download buffer to your connection.",
+    "risk": "Custom network tuning is gone until you undo this.",
     "impact": "Review",
     "when": "New connections",
     "target": "Normal",
@@ -1775,14 +2003,17 @@
         "type": "tcp",
         "set": "normal"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Already the Windows default, so it only helps if another tool limited it.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-tuning-nics"
   },
   {
     "id": "tcp-ecn",
     "name": "Disable TCP congestion notifications",
     "category": "Network & updates",
-    "why": "May help connections through older network equipment that mishandles these signals.",
-    "risk": "Compatible networks lose an early warning when busy. Lower ping is not guaranteed.",
+    "why": "Stops Windows from using early congestion signals from routers.",
+    "risk": "If it was on, Windows loses an early warning on busy networks.",
     "impact": "Review",
     "when": "New connections",
     "target": "Disabled",
@@ -1796,29 +2027,35 @@
         "type": "tcp",
         "set": "disabled"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Windows leaves this off by default, so most PCs see no change.",
+    "evidenceSource": "https://en.wikipedia.org/wiki/Explicit_Congestion_Notification"
   },
   {
     "id": "updates",
     "name": "Automatic Windows updates",
     "category": "Network & updates",
-    "why": "The optional Playbook policy stops automatic updates so you can choose when to install them.",
-    "risk": "Missing patches can expose the PC. Use Windows Update to schedule a restart instead.",
+    "why": "The Playbook can stop automatic updates so you choose when to install them.",
+    "risk": "Missing security fixes leave the PC exposed. Pause updates or set active hours in Settings instead.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · 7-security.yml",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "preference",
+    "evidenceNote": "A matter of control, not speed.",
+    "evidenceSource": null
   },
   {
     "id": "background",
     "name": "Limit background Store apps",
     "category": "Background apps",
-    "why": "Reduce activity from closed Store apps.",
-    "risk": "Mail, Phone Link and other apps can stop syncing or sending notifications.",
-    "impact": "Review",
+    "why": "Stops Store apps from running in the background.",
+    "risk": "Mail, Phone Link and similar apps can stop syncing and sending notifications.",
+    "impact": "Caution",
     "when": "Restart",
     "target": "Denied",
     "source": "Playbook · 5-privacy.yml",
@@ -1831,14 +2068,17 @@
         "type": "dword",
         "set": "2"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Windows already pauses Store apps you are not using, so there is little left to save.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/uwp/launch-resume/app-lifecycle"
   },
   {
     "id": "edge-start",
     "name": "Disable Edge startup boost",
     "category": "Background apps",
-    "why": "Avoid preloading Edge when you sign in.",
-    "risk": "Edge can open more slowly and show a managed settings notice.",
+    "why": "Stops Edge from loading itself when you sign in.",
+    "risk": "The first Edge window opens more slowly, and Edge says your organization manages it.",
     "impact": "Choice",
     "when": "Next launch",
     "target": "Off",
@@ -1852,14 +2092,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Frees a little memory if you use another browser; no effect on games has been measured.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/startupboostenabled"
   },
   {
     "id": "edge-run",
     "name": "Close Edge background processes",
     "category": "Background apps",
-    "why": "Reduce Edge activity after its last window closes.",
-    "risk": "Extensions and notifications may stop until you reopen Edge.",
+    "why": "Closes Edge completely when you close its last window.",
+    "risk": "Edge extensions and website notifications stop until you open it again.",
     "impact": "Review",
     "when": "Next launch",
     "target": "Off",
@@ -1873,14 +2116,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Frees a little memory if you use another browser; no effect on games has been measured.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/backgroundmodeenabled"
   },
   {
     "id": "search-priority",
     "name": "Lower search indexing priority",
     "category": "Background apps",
-    "why": "Let other work go first while Windows builds its search index.",
-    "risk": "Search results may take longer to update.",
+    "why": "Runs search indexing at the lowest priority.",
+    "risk": "New files take longer to show up in search.",
     "impact": "Review",
     "when": "Restart",
     "target": "Low",
@@ -1915,14 +2161,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Windows already pauses indexing while the PC is busy.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/search/-search-indexing-process-overview"
   },
   {
     "id": "shell-priority",
     "name": "Restore shell process priorities",
     "category": "Background apps",
-    "why": "Remove old priority overrides for the Windows interface and app broker.",
-    "risk": "Custom priorities for those processes will be lost until restored.",
+    "why": "Removes priority overrides that other tools put on parts of the Windows desktop.",
+    "risk": "Custom priorities are gone until you undo this.",
     "impact": "Review",
     "when": "Restart",
     "target": "System default",
@@ -1943,14 +2192,17 @@
         "type": "delete",
         "set": null
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Only does something if another tool changed these priorities.",
+    "evidenceSource": null
   },
   {
     "id": "compat-priority",
     "name": "Lower compatibility check priority",
     "category": "Background apps",
-    "why": "Give foreground tasks priority over the compatibility scan.",
-    "risk": "Windows compatibility checks may take longer to finish.",
+    "why": "Runs the Windows compatibility scan at the lowest priority.",
+    "risk": "The scan takes longer to finish.",
     "impact": "Review",
     "when": "Restart",
     "target": "Low",
@@ -1971,14 +2223,17 @@
         "type": "dword",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "No gain has been measured; turning off the compatibility appraiser task stops the scan itself.",
+    "evidenceSource": null
   },
   {
     "id": "error-priority",
     "name": "Lower crash reporting priority",
     "category": "Background apps",
-    "why": "Let other work go first while Windows handles an app crash.",
-    "risk": "Crash reporting can take longer.",
+    "why": "Runs crash reporting at the lowest priority.",
+    "risk": "Crash reports take longer to finish.",
     "impact": "Review",
     "when": "Restart",
     "target": "Low",
@@ -1992,28 +2247,34 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Crash reporting only runs after an app has already crashed.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/wer/about-wer"
   },
   {
     "id": "onedrive",
     "name": "OneDrive removal and setup",
     "category": "Background apps",
-    "why": "The Playbook removes OneDrive and its setup startup entry.",
-    "risk": "Cloud-only files can become inaccessible locally. Check sync and backups before using Installed apps to uninstall.",
+    "why": "The Playbook removes OneDrive and its startup entry.",
+    "risk": "Files that exist only in the cloud disappear from this PC. Check that everything has synced, then uninstall it in Settings > Apps > Installed apps.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · 6-debloat.yml",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "preference",
+    "evidenceNote": "Worth it if you do not use OneDrive; otherwise pause syncing while you play.",
+    "evidenceSource": null
   },
   {
     "id": "inbox",
     "name": "Preinstalled app cleanup",
     "category": "Background apps",
-    "why": "Use Installed apps to remove unused apps from the Playbook list. This can free storage.",
-    "risk": "App data may be lost. Reinstallation can require the Store. Review each app before uninstalling.",
+    "why": "Uninstall preinstalled apps you never use in Settings > Apps > Installed apps.",
+    "risk": "An app’s data goes with it, and some apps only come back through the Microsoft Store.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
@@ -2041,14 +2302,17 @@
       "Sticky Notes",
       "Alarms and Clock",
       "Quick Assist"
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Frees storage and tidies Start; no effect on games has been measured.",
+    "evidenceSource": null
   },
   {
     "id": "xbox-apps",
     "name": "Xbox app cleanup",
     "category": "Background apps",
-    "why": "The optional Xbox list removes the launcher and overlay components.",
-    "risk": "Game Pass, sign-in, recording and cloud saves may stop working. Reinstallation may require the Store.",
+    "why": "The optional Xbox list removes the Xbox app and Game Bar.",
+    "risk": "Breaks Game Pass, sign-in and cloud saves. Ryzen 9 X3D processors need Game Bar to pick the right cores.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
@@ -2058,15 +2322,18 @@
     "details": [
       "Xbox app and Game Pass app",
       "Xbox overlays and identity providers"
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "No gain has been measured, and some processors lose performance without Game Bar.",
+    "evidenceSource": "https://forums.tomshardware.com/threads/amds-ryzen-7000x3d-install-guide-pinpoints-performance-pitfalls.3799173/"
   },
   {
     "id": "service-diagtrack",
-    "name": "Disable Diagnostic tracking",
+    "name": "Disable diagnostic tracking",
     "category": "Services",
-    "why": "Reduce background diagnostics.",
-    "risk": "Windows support will have less usage data.",
-    "impact": "Caution",
+    "why": "Stops the service that collects and sends diagnostic data.",
+    "risk": "Microsoft gets less to work with when you report a problem.",
+    "impact": "Review",
     "when": "Restart",
     "target": "Disabled",
     "source": "Playbook · 3-services.yml",
@@ -2079,14 +2346,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice; no effect on games has been measured.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-wersvc",
     "name": "Disable Windows error reporting",
     "category": "Services",
-    "why": "Reduce activity after application crashes.",
-    "risk": "You lose automatic error reports and some troubleshooting information.",
+    "why": "Stops Windows from collecting details when an app crashes.",
+    "risk": "You lose the crash details that help find out why a game keeps crashing.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2100,14 +2370,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs after a crash, and Microsoft advises against disabling it.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-diagnosticshub-standardcollector-service",
-    "name": "Disable Diagnostics collector",
+    "name": "Disable diagnostics collector",
     "category": "Services",
-    "why": "Avoid background diagnostic collection.",
-    "risk": "Developer profiling tools may stop working.",
+    "why": "Stops a collector that developer tools such as Visual Studio use.",
+    "risk": "Profiling in Visual Studio stops working.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2121,14 +2394,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs when a developer tool starts it.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-dmwappushservice",
-    "name": "Disable Device management messaging",
+    "name": "Disable device management messages",
     "category": "Services",
-    "why": "Skip work or school device messages on a personal PC.",
-    "risk": "Workplace or school management may break.",
+    "why": "Stops the service that receives messages from a company or school.",
+    "risk": "Breaks management on a work or school PC.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2142,15 +2418,18 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only works for PCs managed by a company or school.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-wisvc",
-    "name": "Disable Windows Insider",
+    "name": "Disable Windows Insider service",
     "category": "Services",
-    "why": "Skip Insider preview support.",
-    "risk": "You may stop receiving Insider preview builds.",
-    "impact": "Caution",
+    "why": "Stops the service that delivers Insider preview builds.",
+    "risk": "You stop getting Insider builds.",
+    "impact": "Review",
     "when": "Restart",
     "target": "Disabled",
     "source": "Playbook · 3-services.yml",
@@ -2163,14 +2442,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only matters if you joined the Windows Insider Program.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-wsearch",
     "name": "Disable Windows Search",
     "category": "Services",
-    "why": "Reduce disk usage from indexing.",
-    "risk": "File and Outlook searches may slow down or miss results.",
+    "why": "Stops Windows from indexing your files.",
+    "risk": "Searching in Start, File Explorer and Outlook gets slow and can miss files.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2184,14 +2466,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Can help an old PC whose hard drive is kept busy by indexing; an SSD has little to gain.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows/win32/search/-search-indexing-process-overview"
   },
   {
     "id": "service-sysmain",
     "name": "Disable SysMain",
     "category": "Services",
-    "why": "Avoid preloading apps you rarely use.",
-    "risk": "Frequently used apps may load more slowly.",
+    "why": "Stops Windows from preloading the apps you use most.",
+    "risk": "Apps and games can take longer to start, most of all from a hard drive.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2205,15 +2490,18 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "No credible gaming test shows a gain.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-wmpnetworksvc",
-    "name": "Disable Media sharing",
+    "name": "Disable media sharing",
     "category": "Services",
-    "why": "Stop legacy media library sharing.",
-    "risk": "Other devices may no longer see your media.",
-    "impact": "Caution",
+    "why": "Stops Windows Media Player from sharing your library.",
+    "risk": "TVs and other devices can no longer play media from this PC that way.",
+    "impact": "Review",
     "when": "Restart",
     "target": "Disabled",
     "source": "Playbook · 3-services.yml",
@@ -2226,14 +2514,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only does something if you share media from this PC.",
+    "evidenceSource": null
   },
   {
     "id": "service-tabletinputservice",
-    "name": "Disable Touch keyboard and handwriting",
+    "name": "Disable touch keyboard and handwriting",
     "category": "Services",
-    "why": "Skip input components on desktops without touch.",
-    "risk": "Touch, pen and on-screen input can stop working.",
+    "why": "Stops the service behind the touch keyboard and pen input.",
+    "risk": "Breaks Japanese, Chinese and Korean typing, the emoji panel, clipboard history and voice typing.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2247,15 +2538,18 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Microsoft says there is little or nothing to gain, and current Windows 11 no longer has this service.",
+    "evidenceSource": "https://blogs.windows.com/japan/2020/10/19/dont-stop-the-service-or-how-to-disable-touch-keyboard-correctly/"
   },
   {
     "id": "service-mapsbroker",
-    "name": "Disable Downloaded maps",
+    "name": "Disable downloaded maps",
     "category": "Services",
-    "why": "Prevent offline map maintenance.",
-    "risk": "Offline maps may become outdated or unavailable.",
-    "impact": "Caution",
+    "why": "Stops Windows from managing offline maps.",
+    "risk": "Apps can no longer use downloaded maps.",
+    "impact": "Review",
     "when": "Restart",
     "target": "Disabled",
     "source": "Playbook · 3-services.yml",
@@ -2268,14 +2562,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs when an app opens downloaded maps.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-pcasvc",
-    "name": "Disable Program compatibility assistant",
+    "name": "Disable program compatibility assistant",
     "category": "Services",
-    "why": "Avoid background checks for older programs.",
-    "risk": "Older games may lose automatic compatibility fixes.",
+    "why": "Stops Windows from watching for older programs that have problems.",
+    "risk": "Older games lose automatic compatibility fixes.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2289,15 +2586,18 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "No gain has been measured.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-remoteregistry",
     "name": "Disable Remote Registry",
     "category": "Services",
-    "why": "Limit remote registry administration.",
-    "risk": "Remote IT tools may stop working.",
-    "impact": "Caution",
+    "why": "Blocks remote access to the registry of this PC.",
+    "risk": "Remote support tools used at work may need it.",
+    "impact": "Review",
     "when": "Restart",
     "target": "Disabled",
     "source": "Playbook · 3-services.yml",
@@ -2310,14 +2610,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "Windows 11 already ships with this service disabled.",
+    "evidenceSource": null
   },
   {
     "id": "service-tapisrv",
-    "name": "Disable Telephony",
+    "name": "Disable telephony",
     "category": "Services",
-    "why": "Avoid legacy phone support.",
-    "risk": "Some calling software or VPN connections may fail.",
+    "why": "Stops support for phone and modem software.",
+    "risk": "VPN connections and calling apps can fail.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2331,15 +2634,18 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs when an app needs it, and Microsoft advises against disabling it.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-fax",
-    "name": "Disable Fax",
+    "name": "Disable fax",
     "category": "Services",
-    "why": "Skip unused fax support.",
-    "risk": "Windows fax features stop working.",
-    "impact": "Caution",
+    "why": "Stops the Windows fax service.",
+    "risk": "Windows can no longer send or receive faxes.",
+    "impact": "Review",
     "when": "Restart",
     "target": "Disabled",
     "source": "Playbook · 3-services.yml",
@@ -2352,15 +2658,18 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs when you use a fax.",
+    "evidenceSource": null
   },
   {
     "id": "service-retaildemo",
-    "name": "Disable Retail demo",
+    "name": "Disable retail demo",
     "category": "Services",
-    "why": "Prevent retail demonstration features.",
-    "risk": "Retail demo mode will not work.",
-    "impact": "Caution",
+    "why": "Stops the service that runs the demo on display PCs in shops.",
+    "risk": "No known downside at home.",
+    "impact": "Review",
     "when": "Restart",
     "target": "Disabled",
     "source": "Playbook · 3-services.yml",
@@ -2373,14 +2682,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs on display PCs in shops.",
+    "evidenceSource": null
   },
   {
     "id": "service-xblauthmanager",
     "name": "Disable Xbox sign-in",
     "category": "Services",
-    "why": "Avoid Xbox sign-in activity if you never use Xbox services.",
-    "risk": "Xbox and Game Pass sign-in can fail.",
+    "why": "Stops the service that signs you in to Xbox.",
+    "risk": "Game Pass and Microsoft Store games can no longer sign in.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2394,14 +2706,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs when a game or app signs in to Xbox.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-xblgamesave",
     "name": "Disable Xbox game saves",
     "category": "Services",
-    "why": "Avoid background syncing when you don’t play Xbox games.",
-    "risk": "Cloud saves may fall out of date.",
+    "why": "Stops Xbox cloud saves.",
+    "risk": "Progress no longer syncs, so another PC or a reinstall can lose it.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2415,14 +2730,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs when a game uses Xbox cloud saves.",
+    "evidenceSource": "https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"
   },
   {
     "id": "service-xboxnetapisvc",
     "name": "Disable Xbox networking",
     "category": "Services",
-    "why": "Stop Xbox networking support.",
-    "risk": "Xbox multiplayer and party chat may fail.",
+    "why": "Stops the Xbox networking service.",
+    "risk": "Party chat and multiplayer in Xbox games can fail.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2436,14 +2754,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs when a game uses Xbox networking.",
+    "evidenceSource": null
   },
   {
     "id": "service-xboxgipsvc",
     "name": "Disable Xbox accessory management",
     "category": "Services",
-    "why": "Avoid Xbox accessory background activity.",
-    "risk": "Controller configuration and firmware updates may fail.",
+    "why": "Stops the service that manages Xbox accessories.",
+    "risk": "Xbox controllers can lose their settings, updates and some features.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2457,14 +2778,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "It only runs when an Xbox accessory needs it.",
+    "evidenceSource": null
   },
   {
     "id": "service-gamingservices",
     "name": "Disable Gaming Services",
     "category": "Services",
-    "why": "Keep Game Pass services from starting if you only play outside the Microsoft Store.",
-    "risk": "Store and Game Pass games may stop launching.",
+    "why": "Stops the service that installs and starts Game Pass games.",
+    "risk": "Game Pass games and many Microsoft Store games will not start.",
     "impact": "Caution",
     "when": "Restart",
     "target": "Disabled",
@@ -2478,14 +2802,17 @@
         "type": "service",
         "set": "4"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "No gain has been measured.",
+    "evidenceSource": null
   },
   {
     "id": "task-microsoft-compatibility-appraiser",
-    "name": "Disable Compatibility appraiser",
+    "name": "Disable compatibility appraiser",
     "category": "Scheduled tasks",
-    "why": "Reduce scheduled app compatibility scans.",
-    "risk": "Windows may miss upgrade or app compatibility issues.",
+    "why": "Stops the scan that checks whether your apps are ready for the next Windows version.",
+    "risk": "Windows Update may not warn you about an app that will break.",
     "impact": "Review",
     "when": "Next run",
     "target": "Disabled",
@@ -2499,14 +2826,17 @@
         "type": "task",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Helps if Task Manager shows CompatTelRunner.exe keeping the processor or disk busy.",
+    "evidenceSource": null
   },
   {
     "id": "task-programdataupdater",
-    "name": "Disable Program inventory",
+    "name": "Disable program inventory",
     "category": "Scheduled tasks",
-    "why": "Avoid inventory refreshes for installed software.",
-    "risk": "Windows may miss upgrade or app compatibility issues.",
+    "why": "Stops Windows from listing your installed programs for Microsoft.",
+    "risk": "Compatibility checks have less to work with.",
     "impact": "Review",
     "when": "Next run",
     "target": "Disabled",
@@ -2520,14 +2850,17 @@
         "type": "task",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice; newer Windows versions no longer have this task.",
+    "evidenceSource": null
   },
   {
     "id": "task-pcapatchdbtask",
-    "name": "Disable Compatibility patch database",
+    "name": "Disable compatibility patch database",
     "category": "Scheduled tasks",
-    "why": "Reduce scheduled searches for compatibility fixes.",
-    "risk": "Windows may miss upgrade or app compatibility issues.",
+    "why": "Stops Windows from updating its list of fixes for older programs.",
+    "risk": "An older game can miss a compatibility fix.",
     "impact": "Review",
     "when": "Next run",
     "target": "Disabled",
@@ -2541,14 +2874,17 @@
         "type": "task",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "No gain has been measured.",
+    "evidenceSource": null
   },
   {
     "id": "task-marebackup",
-    "name": "Disable Compatibility backup",
+    "name": "Disable app list backup",
     "category": "Scheduled tasks",
-    "why": "Avoid this scheduled application backup task.",
-    "risk": "Windows may miss upgrade or app compatibility issues.",
+    "why": "Stops Windows from noting your desktop apps for Windows Backup.",
+    "risk": "Windows Backup may not remember your apps when you move to a new PC.",
     "impact": "Review",
     "when": "Next run",
     "target": "Disabled",
@@ -2562,14 +2898,17 @@
         "type": "task",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "unproven",
+    "evidenceNote": "No gain has been measured.",
+    "evidenceSource": null
   },
   {
     "id": "task-consolidator",
-    "name": "Disable Experience improvement reports",
+    "name": "Disable experience improvement reports",
     "category": "Scheduled tasks",
-    "why": "Reduce background usage reports.",
-    "risk": "Windows will receive less information for diagnosing issues.",
+    "why": "Stops usage reports from PCs that joined the improvement program.",
+    "risk": "Microsoft gets less data. Nothing on this PC changes.",
     "impact": "Review",
     "when": "Next run",
     "target": "Disabled",
@@ -2583,14 +2922,17 @@
         "type": "task",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice; no effect on games has been measured.",
+    "evidenceSource": null
   },
   {
     "id": "task-usbceip",
     "name": "Disable USB experience reports",
     "category": "Scheduled tasks",
-    "why": "Limit collection of USB usage data.",
-    "risk": "Windows will receive less information for diagnosing issues.",
+    "why": "Stops reports about the USB devices you connect.",
+    "risk": "Microsoft gets less data. Nothing on this PC changes.",
     "impact": "Review",
     "when": "Next run",
     "target": "Disabled",
@@ -2604,14 +2946,17 @@
         "type": "task",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice; no effect on games has been measured.",
+    "evidenceSource": null
   },
   {
     "id": "task-microsoft-windows-diskdiagnosticdatacollector",
-    "name": "Disable Disk diagnostic data collection",
+    "name": "Disable disk diagnostic data collection",
     "category": "Scheduled tasks",
-    "why": "Reduce scheduled reports on drive behavior.",
-    "risk": "Less drive information is available when investigating faults.",
+    "why": "Stops reports about your drives.",
+    "risk": "Microsoft gets less data. A separate task warns you about a failing drive.",
     "impact": "Review",
     "when": "Next run",
     "target": "Disabled",
@@ -2625,14 +2970,17 @@
         "type": "task",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "A privacy choice; no effect on games has been measured.",
+    "evidenceSource": null
   },
   {
     "id": "task-dmclient",
     "name": "Disable Windows feedback prompts",
     "category": "Scheduled tasks",
-    "why": "Reduce Windows requests for feedback.",
-    "risk": "Windows will receive less information for diagnosing issues.",
+    "why": "Stops Windows from asking for your feedback.",
+    "risk": "You open Feedback Hub yourself when you want to report something.",
     "impact": "Review",
     "when": "Next run",
     "target": "Disabled",
@@ -2646,14 +2994,17 @@
         "type": "task",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Fewer interruptions.",
+    "evidenceSource": null
   },
   {
     "id": "task-dmclientonscenariodownload",
-    "name": "Disable Scenario feedback prompts",
+    "name": "Disable scenario feedback prompts",
     "category": "Scheduled tasks",
-    "why": "Skip extra feedback requests after feature changes.",
-    "risk": "Windows will receive less information for diagnosing issues.",
+    "why": "Stops feedback questions about features you just used.",
+    "risk": "You open Feedback Hub yourself when you want to report something.",
     "impact": "Review",
     "when": "Next run",
     "target": "Disabled",
@@ -2667,14 +3018,17 @@
         "type": "task",
         "set": "0"
       }
-    ]
+    ],
+    "evidence": "preference",
+    "evidenceNote": "Fewer interruptions.",
+    "evidenceSource": null
   },
   {
     "id": "vbs-on",
     "name": "Enable virtualization-based security",
     "category": "Windows security",
-    "why": "Ask Windows to isolate sensitive system functions using virtualization.",
-    "risk": "Requires compatible firmware and hardware. Some drivers or older virtual machines may conflict.",
+    "why": "Isolates sensitive parts of Windows from the rest of the system.",
+    "risk": "Can lower frame rates by a few percent, and older virtual machine software may stop working.",
     "impact": "Caution",
     "when": "Restart",
     "target": "On",
@@ -2688,14 +3042,17 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Turn it on if an anti-cheat asks for it or you want stronger protection.",
+    "evidenceSource": "https://www.ea.com/games/battlefield/redsec/news/battlefield-6-anticheat-update-season-3"
   },
   {
     "id": "memory-integrity-on",
     "name": "Enable Memory Integrity",
     "category": "Windows security",
-    "why": "Ask Windows to check kernel code in an isolated environment.",
-    "risk": "Incompatible drivers can stop devices or Windows from starting. Check Windows Security for incompatible drivers first.",
+    "why": "Stops untrusted code from running in the Windows kernel.",
+    "risk": "One test of 15 games measured 2% to 5% lower average frame rates with it on. An incompatible driver can stop a device or Windows from starting.",
     "impact": "Caution",
     "when": "Restart",
     "target": "On",
@@ -2709,62 +3066,77 @@
         "type": "dword",
         "set": "1"
       }
-    ]
+    ],
+    "evidence": "situational",
+    "evidenceNote": "Turn it on if an anti-cheat asks for it or you want stronger protection.",
+    "evidenceSource": "https://support.riotgames.com/en-us/riot/support-tools/enabling-memory-integrity"
   },
   {
     "id": "disable-vbs",
     "name": "Disable virtualization protections",
     "category": "Windows security",
-    "why": "The optional Playbook setting targets legacy driver compatibility.",
-    "risk": "Reduces kernel protection and can prevent some competitive games from launching. Atrium keeps these protections in place.",
+    "why": "Turning off Memory Integrity can raise frame rates in exchange for weaker protection.",
+    "risk": "Some anti-cheats refuse to run without it, and harmful drivers get in more easily. Atrium will not turn it off. The switch is in Windows Security > Device security > Core isolation.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · 7-security.yml",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "proven",
+    "evidenceNote": "One test of 15 games measured 2% to 5% higher average frame rates with it off.",
+    "evidenceSource": "https://www.tomshardware.com/news/windows-vbs-harms-performance-rtx-4090"
   },
   {
     "id": "smart-app",
     "name": "Turn off Smart App Control",
     "category": "Windows security",
-    "why": "The Playbook option allows more unfamiliar applications to run.",
-    "risk": "This removes an application safety check and can be hard to reverse. Atrium leaves it untouched.",
+    "why": "The Playbook can turn off Smart App Control, which blocks unknown programs.",
+    "risk": "You lose a safety check, and without recent Windows updates you need a reset to turn it back on. Atrium leaves it alone.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · 7-security.yml",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "situational",
+    "evidenceNote": "Only helps if it blocks a program you trust; FPS does not change.",
+    "evidenceSource": "https://support.microsoft.com/en-us/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003"
   },
   {
     "id": "defender",
     "name": "Restore Windows antivirus policies",
     "category": "Windows security",
-    "why": "The Playbook removes older policy overrides intended to turn off protection.",
-    "risk": "These policies can be managed or protected. Inspect protection status in Windows Security.",
+    "why": "The Playbook removes old policies that turn Microsoft Defender off.",
+    "risk": "Your organization or another security product may have set them. Check your protection in Windows Security first.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · 7-security.yml",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "situational",
+    "evidenceNote": "Only needed if another tool turned Microsoft Defender off.",
+    "evidenceSource": null
   },
   {
     "id": "encryption",
     "name": "Turn off device encryption",
     "category": "Windows security",
-    "why": "The setup option simplifies access when moving a disk between machines.",
-    "risk": "Files on a lost or stolen drive may be exposed. Atrium does not decrypt disks.",
+    "why": "The setup option turns off device encryption, which makes it easier to move a drive to another PC.",
+    "risk": "Anyone who finds or steals the drive can read your files. Atrium does not decrypt drives.",
     "impact": "Guide",
     "when": "Manual",
     "target": "Manual",
     "source": "Playbook · 7-security.yml",
     "admin": false,
     "fields": [],
-    "details": []
+    "details": [],
+    "evidence": "situational",
+    "evidenceNote": "Slowed some SSD tests by up to 45%; no effect on FPS has been shown.",
+    "evidenceSource": "https://www.tomshardware.com/news/windows-software-bitlocker-slows-performance"
   }
 ]

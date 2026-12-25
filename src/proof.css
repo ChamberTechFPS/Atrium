@@ -1,0 +1,97 @@
+.explainer {
+  position: relative;
+  display: inline-block;
+}
+.explainer > button,
+.explainer > button:hover {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: help;
+}
+/* The padding bridges the gap, so the pointer can reach the bubble. */
+.bubble {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  width: 300px;
+  padding-top: 9px;
+}
+.explainer[data-above] .bubble {
+  top: auto;
+  bottom: 100%;
+  padding: 0 0 9px;
+}
+.bubble > span {
+  display: block;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: 0 14px 38px #0007;
+  color: var(--soft);
+  font:
+    400 13px/1.55 Inter,
+    system-ui;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+.proofList {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.proofList li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 13px;
+}
+.proofList li > svg {
+  margin-top: 2px;
+  color: var(--ink);
+}
+.proofList small {
+  display: block;
+  max-width: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.proofList p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.sourceLink button.text {
+  display: inline;
+  padding: 0;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--tint-line);
+  text-underline-offset: 4px;
+}
+.sourceLink button.text:hover {
+  background: none;
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+.sourceLink svg {
+  width: 13px;
+  height: 13px;
+  margin: 0 0 -1px 7px;
+}
+.sourceLink code {
+  user-select: all;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,416 @@
+// @ts-check
+// Turns what the engine read about this PC into findings. A check that can't be sure says
+// "unknown" or nothing at all: a false alarm costs more trust than a missed tip.
+
+/**
+ * What the engine's `checkup` command returns. Null means Windows or the firmware didn't say.
+ * @typedef {object} Facts
+ * @property {{ width: number, height: number, refresh: number | null, maxRefresh: number | null, builtIn: boolean } | null} display
+ *   `maxRefresh` is null for virtual and remote screens.
+ * @property {{ totalGb: number, modules: Stick[], emptySlots: number, channels: { used: number, available: number } | null } | null} memory
+ *   Soldered memory counts towards the total but isn't a stick.
+ * @property {{ name: string, driverVersion: string | null, driverDate: string | null } | null} gpu
+ *   The card the screen is connected to.
+ * @property {{ source: "ac" | "battery" | null, mode: "efficiency" | "balanced" | "performance" | null }} power
+ * @property {{ memoryIntegrity: boolean | null }} security
+ * @property {boolean | null} hags Null when the graphics card doesn't offer it.
+ * @property {{ freeGb: number, totalGb: number } | null} storage The drive Windows is on.
+ */
+/**
+ * @typedef {object} Stick
+ * @property {string} slot
+ * @property {number} sizeGb
+ * @property {number | null} ratedMts
+ * @property {number | null} runningMts
+ * @property {boolean} xmp Sold with an XMP or EXPO profile.
+ */
+/** @typedef {{ device?: string, gpus: { name: string }[] }} Hardware */
+/** @typedef {Facts & { hw: Hardware, now: Date }} PC */
+/** @typedef {"fix" | "consider" | "good" | "unknown"} Level */
+/**
+ * A page of Windows Settings that `open_settings` knows, or a place inside Atrium.
+ * @typedef {{ label: string, settings: string } | { label: string, open: string }} Action
+ */
+/** @typedef {{ level: Level, title: string, why: string, how: string, action: Action | null }} Verdict */
+/** @typedef {Verdict & { id: string }} Finding */
+
+/** @type {Level[]} */
+const levels = ["fix", "consider", "good", "unknown"];
+
+/** @param {Level} level @returns {(title: string, why: string, how?: string, action?: Action) => Verdict} */
+const verdict =
+  (level) =>
+  (title, why, how = "", action) => ({
+    level,
+    title,
+    why,
+    how,
+    action: action ?? null,
+  });
+const fix = verdict("fix");
+const consider = verdict("consider");
+const good = verdict("good");
+/** The title names what couldn't be checked. */
+const unknown = verdict("unknown");
+
+const INTEGRATED =
+  /^(Intel\(R\) (U?HD Graphics|Iris|(Arc\(TM\) )?Graphics$)|AMD Radeon(\(TM\))? (RX )?(Vega \d+ |\d{3}M )?Graphics$)/i;
+const DEDICATED =
+  /GeForce|Quadro|RTX|Radeon (RX|Pro|VII)|Arc\(TM\) (Pro )?[AB]\d{2,3}\b/i;
+/** What Windows calls a card that has no driver of its own. */
+const NO_DRIVER = /^Microsoft Basic Display/i;
+const BIOS =
+  "Restart into the BIOS, usually with Delete or F2, turn on XMP or EXPO and save. If the PC becomes unstable, turn it off again. Atrium never changes BIOS settings.";
+
+/** @param {string} name */
+const plainName = (name) => name.replace(/\((R|TM)\)/gi, "");
+/** @param {Hardware} hw */
+const screenName = (hw) => (hw.device === "laptop" ? "screen" : "monitor");
+/** On battery, lower speeds are normal. Only a desktop can be assumed to be plugged in. @param {PC} pc */
+const pluggedIn = ({ power, hw }) =>
+  power.source === "ac" || (!power.source && hw.device === "desktop");
+
+/** @param {PC} pc */
+function displayDriver({ gpu }) {
+  if (!gpu)
+    return unknown("Graphics card", "Windows didn’t report a graphics card.");
+  if (!NO_DRIVER.test(gpu.name)) return null;
+  return fix(
+    "Your graphics card has no driver",
+    "Windows is using its basic display driver, so most games crawl or won’t start.",
+    "Run Windows Update, or get the driver from NVIDIA, AMD or Intel. Restart when it’s installed.",
+    { label: "Open Windows Update", settings: "update" },
+  );
+}
+
+/** @param {PC} pc */
+function displayCable({ display, gpu, hw }) {
+  // Laptops and all-in-ones often wire their own panel to the integrated graphics.
+  if (hw.device !== "desktop" || !display?.maxRefresh || display.builtIn)
+    return null;
+  if (!gpu || !INTEGRATED.test(gpu.name)) return null;
+  const card = hw.gpus.find(
+    ({ name }) => DEDICATED.test(name) && !INTEGRATED.test(name),
+  );
+  if (!card) return null;
+  return fix(
+    "Your monitor is plugged into the motherboard",
+    `Your ${plainName(card.name)} isn’t connected to it, so every frame has to go through the ${plainName(gpu.name)}. That costs speed and adds delay.`,
+    "Shut the PC down and move the monitor’s cable to a port on the graphics card. Those sit lower on the back of the case, away from the USB ports.",
+  );
+}
+
+/** @param {PC} pc */
+function refreshRate(pc) {
+  const { display, gpu, hw } = pc;
+  // Without its driver a card lists no real rates. That finding comes first.
+  if (gpu && NO_DRIVER.test(gpu.name)) return null;
+  if (!display?.refresh) return unknown("Refresh rate", "Windows didn’t say.");
+  const { refresh, maxRefresh, width, height } = display;
+  if (!maxRefresh)
+    return unknown(
+      "Refresh rate",
+      "Your desktop is on a screen that isn’t connected to your graphics card, such as Parsec, Remote Desktop or a USB dock. What it reports says nothing about your monitor.",
+      "Check again with your own monitor as the main screen.",
+    );
+  const screen = screenName(hw);
+  const gain = maxRefresh / refresh;
+  if (gain < 1.04)
+    return good(
+      `Your ${screen} runs at ${refresh} Hz`,
+      maxRefresh > refresh
+        ? `Close enough to its fastest rate, ${maxRefresh} Hz.`
+        : `That’s the most Windows offers at ${width} × ${height}.`,
+      refresh <= 75 && screen === "monitor"
+        ? "If it’s sold as a faster monitor, check its cable, the port and its own menu."
+        : "",
+    );
+  if (!pluggedIn(pc))
+    return unknown(
+      "Refresh rate",
+      `Your screen runs at ${refresh} of its ${maxRefresh} Hz. Many laptops lower it on battery to save power.`,
+      "Plug in the charger, then check again.",
+    );
+  const title = `Your ${screen} runs at ${refresh} Hz but supports ${maxRefresh} Hz`;
+  const how = `Open the display settings and set the refresh rate to ${maxRefresh} Hz.`;
+  const action = { label: "Open display settings", settings: "display" };
+  // Up to a quarter faster can be a choice, for HDR or a steady 120. More than that is a mistake.
+  return gain > 1.25
+    ? fix(
+        title,
+        `It shows ${refresh} frames a second at most. Anything your games render beyond that never reaches you.`,
+        how,
+        action,
+      )
+    : consider(
+        title,
+        "It’s a small, free step up. Leave it if you chose this rate on purpose.",
+        how,
+        action,
+      );
+}
+
+/** @param {PC} pc */
+function powerMode(pc) {
+  if (pc.power.source === "battery")
+    return consider(
+      "This PC is running on battery",
+      "Most laptops hold back the processor and graphics card on battery, so games run slower.",
+      "Plug in the charger before you play.",
+    );
+  switch (pluggedIn(pc) ? pc.power.mode : null) {
+    case "efficiency":
+      return fix(
+        "Windows is set to save power",
+        "It holds your processor below full speed, even while you play.",
+        "Set the power mode to Balanced or Best performance. If there is no power mode, choose the Balanced plan in Control Panel under Power Options.",
+        { label: "Open power settings", settings: "power" },
+      );
+    case "balanced":
+      return good(
+        "Windows uses balanced power",
+        "Your processor still reaches full speed in games.",
+      );
+    case "performance":
+      return good(
+        "Windows is set for performance",
+        "Nothing holds your processor back.",
+      );
+    default:
+      return unknown(
+        "Power mode",
+        "Windows doesn’t say whether your power plan favors speed or saving. That’s normal for a custom plan.",
+      );
+  }
+}
+
+/** @param {PC} pc */
+function memoryChannels({ memory }) {
+  if (!memory)
+    return unknown("Memory", "Your PC’s firmware doesn’t describe it.");
+  const { modules, channels, emptySlots, totalGb } = memory;
+  if (modules.length < 2) {
+    const [stick] = modules;
+    // A laptop can pair one stick with memory on its board, and some PCs only have one slot.
+    if (!stick || stick.sizeGb < totalGb || !emptySlots) return null;
+    return consider(
+      "Your memory is a single stick",
+      "The processor can read two at once, so it gets half the memory speed it could. CPU-heavy games feel that most.",
+      `Add a second ${stick.sizeGb} GB stick of the same model. Your motherboard’s manual shows which slot pairs with ${stick.slot || "the one in use"}.`,
+    );
+  }
+  if (!channels || channels.available < 2)
+    return unknown(
+      "Memory channels",
+      "Your motherboard doesn’t name its slots by channel, so Atrium can’t tell if your sticks share one.",
+      "Two sticks usually belong in the second and fourth slot from the processor.",
+    );
+  if (channels.used < 2)
+    return fix(
+      "Your memory sticks share one channel",
+      "The processor can read two channels at once, so it gets half the memory speed it could. CPU-heavy games feel that most.",
+      `Shut the PC down, unplug it and move a stick to the other channel. Two sticks usually belong in the second and fourth slot from the processor. In use now: ${modules.map(({ slot }) => slot).join(", ")}.`,
+    );
+  return good(
+    channels.used === 2
+      ? "Your memory runs in dual channel"
+      : `Your memory runs in ${channels.used} channels`,
+    "The sticks are in the right slots.",
+  );
+}
+
+/** Standard speeds that faster kits also fall back to while XMP or EXPO is off. */
+const FALLBACK_MTS = [1333, 2133, 2400, 2666, 2667, 4800];
+
+/** @param {PC} pc */
+function memorySpeed({ memory, hw }) {
+  if (!memory?.modules.length) return null;
+  const speeds = memory.modules.flatMap(({ ratedMts, runningMts, xmp }) =>
+    ratedMts && runningMts ? [{ ratedMts, runningMts, xmp }] : [],
+  );
+  if (speeds.length < memory.modules.length)
+    return unknown("Memory speed", "Your PC’s firmware doesn’t report it.");
+  // Mixed sticks all run at the speed of the slowest.
+  const { ratedMts: rated, xmp } = speeds.reduce((slowest, stick) =>
+    stick.ratedMts < slowest.ratedMts ? stick : slowest,
+  );
+  const running = Math.min(...speeds.map(({ runningMts }) => runningMts));
+
+  if (hw.device === "laptop")
+    return good(
+      `Your memory runs at ${running} MT/s`,
+      "Laptops set their own memory speed.",
+    );
+  if (running < rated * 0.98) {
+    const title = `Your memory runs at ${running} MT/s but is rated for ${rated} MT/s`;
+    if (!xmp)
+      return consider(
+        title,
+        "Many processors and motherboards stop below what the memory can do, so this may be the most your PC supports.",
+        "Look up the memory speed your processor and motherboard support. If it’s higher, raise it in the BIOS. Atrium never changes BIOS settings.",
+      );
+    if (memory.modules.length > 2 && rated >= 4800)
+      return consider(
+        title,
+        "With more than two sticks, many motherboards can’t hold the rated speed.",
+        BIOS,
+      );
+    if (running > rated * 0.9)
+      return consider(
+        title,
+        "The difference is small, and someone may have lowered it to keep the PC stable.",
+        BIOS,
+      );
+    return fix(
+      title,
+      "XMP or EXPO, the setting that runs memory at the speed on its box, is probably off. CPU-heavy games feel that most.",
+      BIOS,
+    );
+  }
+  if (running > rated * 1.02)
+    return good(
+      `Your memory runs at ${running} MT/s`,
+      "That’s above its standard speed, so XMP, EXPO or a manual setting is on.",
+    );
+  if (!xmp && FALLBACK_MTS.includes(running))
+    return unknown(
+      "Memory speed",
+      `Your memory runs at ${running} MT/s, a standard speed. Some faster kits show the same until XMP or EXPO is on.`,
+      "Compare it with the speed on the memory’s box. If that’s higher, turn on XMP or EXPO in the BIOS.",
+    );
+  return good(
+    `Your memory runs at its rated ${rated} MT/s`,
+    "That’s as fast as it was made to run.",
+  );
+}
+
+/** @param {PC} pc */
+function storageSpace({ storage }) {
+  if (!storage) return unknown("Free space", "Windows didn’t report it.");
+  const { freeGb } = storage;
+  const free = `${freeGb < 10 ? freeGb : Math.round(freeGb)} GB`;
+  if (freeGb >= 25)
+    return good(
+      `${free} free on your Windows drive`,
+      "Enough for updates, shader caches and the page file.",
+    );
+  return (freeGb < 10 ? fix : consider)(
+    `Only ${free} free on your Windows drive`,
+    "Windows keeps updates, shader caches and its page file there. When it fills up, games stutter, crash or stop updating.",
+    "Remove what you don’t need, or move a game to another drive.",
+    { label: "Open storage settings", settings: "storage" },
+  );
+}
+
+/** @param {PC} pc */
+function memorySize({ memory }) {
+  if (!memory || memory.totalGb >= 12) return null;
+  return consider(
+    `${memory.totalGb} GB of memory is tight for new games`,
+    "Many ask for 16 GB. With less, Windows moves data to the drive while you play, and you see that as stutter.",
+    "Close browsers and launchers before you play. If games still stutter, add memory if your PC allows it.",
+  );
+}
+
+/** @param {PC} pc */
+function gpuScheduling({ gpu, hags }) {
+  if (hags)
+    return good(
+      "GPU scheduling is on",
+      "Some frame generation features need it.",
+    );
+  if (hags === null || !gpu || !/GeForce RTX [45]0\d0/i.test(gpu.name))
+    return null;
+  return consider(
+    "GPU scheduling is off",
+    `DLSS Frame Generation on your ${plainName(gpu.name)} doesn’t work without it.`,
+    "Turn it on if you use frame generation, then restart. If you don’t, leave it.",
+    { label: "Show the setting", open: "gpu-scheduling" },
+  );
+}
+
+const DAY = 86_400_000;
+
+/** @param {string} card */
+function whereToUpdate(card) {
+  if (/NVIDIA/i.test(card)) return "in the NVIDIA app or on nvidia.com";
+  if (/AMD|Radeon/i.test(card)) return "in AMD Software or on amd.com";
+  if (/Intel/i.test(card)) return "on intel.com";
+  return "on the website of your graphics card’s maker";
+}
+
+/** @param {PC} pc */
+function driverAge({ gpu, now }) {
+  if (!gpu || NO_DRIVER.test(gpu.name)) return null;
+  const released = new Date(gpu.driverDate ?? NaN);
+  // Some drivers that come with Windows carry a made-up date, such as 2006.
+  if (!(released.getFullYear() >= 2015))
+    return unknown(
+      "Graphics driver",
+      "Windows doesn’t say when it was released.",
+    );
+  const title = `Your graphics driver is from ${released.toLocaleDateString(
+    "en",
+    { month: "long", year: "numeric", timeZone: "UTC" },
+  )}`;
+  if (now.getTime() - released.getTime() <= 365 * DAY)
+    return good(title, "Recent enough for current games.");
+  return consider(
+    title,
+    "Games that came out since then can run worse or crash without a newer one.",
+    `Look for a newer one ${whereToUpdate(gpu.name)}. If there is none, your card gets no more updates and this is fine.`,
+  );
+}
+
+/** @param {PC} pc */
+function memoryIntegrity({ security }) {
+  const why =
+    "It keeps harmful drivers out of Windows, and some anti-cheat asks for it. It can cost some performance in CPU-heavy games.";
+  switch (security.memoryIntegrity) {
+    case true:
+      return good("Memory Integrity is on", why);
+    case false:
+      return consider(
+        "Memory Integrity is off",
+        why,
+        "To turn it on, open Device security, then Core isolation. Windows warns you there about drivers that would stop working.",
+        { label: "Open Windows Security", settings: "security" },
+      );
+    default:
+      return unknown("Memory Integrity", "Windows didn’t say if it’s on.");
+  }
+}
+
+/**
+ * Every check, in order of what getting it wrong costs a player.
+ * @type {[id: string, check: (pc: PC) => Verdict | null][]}
+ */
+const checks = [
+  ["display-driver", displayDriver],
+  ["display-cable", displayCable],
+  ["display-rate", refreshRate],
+  ["power-mode", powerMode],
+  ["memory-channels", memoryChannels],
+  ["memory-speed", memorySpeed],
+  ["storage-space", storageSpace],
+  ["memory-size", memorySize],
+  ["gpu-scheduling", gpuScheduling],
+  ["driver-age", driverAge],
+  ["memory-integrity", memoryIntegrity],
+];
+
+/**
+ * What to tell the player: problems first, each level in order of impact.
+ * @param {Facts} facts
+ * @param {Hardware} hw
+ * @returns {Finding[]}
+ */
+export function findings(facts, hw, now = new Date()) {
+  const pc = { ...facts, hw, now };
+  return checks
+    .flatMap(([id, check]) => {
+      const result = check(pc);
+      return result ? [{ id, ...result }] : [];
+    })
+    .sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level));
+}

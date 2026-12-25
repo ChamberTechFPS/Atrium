@@ -1,296 +1,486 @@
-.pc .toolbar {
-  padding: 15px 18px;
-  background: linear-gradient(105deg, #282334, #1c1b23 66%);
-  box-shadow: 0 4px 18px #10101444;
-  z-index: 2;
-}
-.pc .toolbar p {
-  margin: 0;
-  max-width: 42ch;
-  line-height: 1.45;
-  color: #c9c5d4;
-}
-.pc .profileSelect {
-  max-width: 200px;
-}
-.pcFind,
-.pcFind > div,
-.pcTitle,
-.pcFoot,
-.pcHeading,
-.pcDetails summary,
-.adminNote {
+/* The bar that stays while a settings list scrolls. */
+.pcBar {
+  position: sticky;
+  top: var(--nav-height);
+  z-index: 3;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  margin-inline: -12px;
+  padding: 10px 12px;
+  container-type: scroll-state;
 }
-.pcFind > div {
+.pcBar:before {
+  content: "";
+  position: absolute;
+  /* As wide as the room beside the sidebar, whether main fills it or sits centred in it. */
+  inset: 0
+    min(
+      var(--gutter) * -1 + 12px,
+      (100vw - var(--rail) - var(--content-width) - 26px) / -2
+    );
+  z-index: -1;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(22px);
+}
+/* At rest the bar lies open on the page. It only needs a ground once rows pass below it. */
+@supports (container-type: scroll-state) {
+  .pcBar:before {
+    opacity: 0;
+    transition: opacity 0.16s;
+  }
+  @container scroll-state(stuck: top) {
+    .pcBar:before {
+      opacity: 1;
+    }
+  }
+}
+.pcBar > * {
+  min-height: 42px;
+  font-size: 14px;
+}
+.pcBar select {
+  min-width: 0;
+  max-width: 190px;
+}
+.pcBar .primary {
+  flex: none;
+  margin-left: auto;
+}
+.pcSearch {
   position: relative;
   flex: 1;
+  display: flex;
+  min-width: 0;
 }
-.pcFind svg {
+.pcSearch svg {
   position: absolute;
+  top: calc(50% - 8px);
   left: 13px;
-  color: #aba8b9;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
   pointer-events: none;
 }
-.pcFind input,
-.pcFind select {
-  background: #19191f;
-  font-size: 13px;
-  padding: 11px;
-}
-.pcFind input {
+.pcSearch input {
   width: 100%;
+  min-width: 0;
   padding-left: 40px;
-  cursor: text;
 }
-.pcFind input::placeholder {
-  color: #a8a5b3;
+.barHelp {
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 0;
 }
-.pcHeading,
-.pcTitle,
-.pcFoot {
-  justify-content: space-between;
+.barHelp > button {
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+.pageTitle .routeTabs {
+  flex: 1;
+  margin: 0 0 0 clamp(12px, 2vw, 34px);
+  border: 0;
+}
+.pageTitle .routeTabs button {
+  padding-block: 8px 7px;
+}
+.quietNote {
+  max-width: 96ch;
+  margin: 12px 0 10px;
+  font-size: 13px;
+}
+.quietNote strong {
+  margin-right: 6px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.heldBack {
+  gap: 7px;
+  margin-right: -10px;
+  padding: 6px 10px;
+  border-color: transparent;
+  color: var(--soft);
+  font-size: 13px;
+}
+.heldBack svg {
+  width: 15px;
+  height: 15px;
+}
+/* Topics read as one line of links. */
+.pcTopics .routeTabs.chips {
+  gap: 0 clamp(12px, 1.75vw, 24px);
+  margin-bottom: 8px;
+}
+.pcTopics .routeTabs.chips button {
+  padding: 5px 0 6px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+}
+.pcTopics .routeTabs.chips button[aria-current] {
+  border-color: var(--accent);
+  background: none;
+  color: var(--fg);
 }
 .pcHeading {
-  margin: 21px 0 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  min-height: 40px;
+  padding-left: 12px;
 }
 .pcHeading h2 {
   margin: 0;
-  font-size: 21px;
-  letter-spacing: -0.55px;
-}
-.pcHeading p,
-.pcCard p,
-.reviewPC p {
-  font-size: 13px;
-  line-height: 1.55;
-  margin: 5px 0 0;
-}
-.pcCard {
-  padding: 18px 20px 14px;
-  margin-bottom: 12px;
-}
-.pcCard.picked {
-  background: linear-gradient(110deg, #211e2c, #1c1b24);
-  border-color: #514663;
-}
-.pcTitle {
-  align-items: flex-start;
-}
-.pcTitle strong,
-.reviewPC strong {
-  display: block;
-  font-weight: 600;
-  letter-spacing: -0.18px;
   font-size: 15px;
-  line-height: 1.45;
 }
-.pcTitle small,
-.reviewPC small {
-  margin: 4px 0 6px;
-  max-width: 100%;
-  color: #c3c1ce;
-  font-weight: 500;
+.nothing {
+  padding: 13vh 20px;
+  text-align: center;
 }
-.pcTitle small b,
-.reviewPC small {
-  color: var(--accent);
-  font-weight: 570;
+.nothing p {
+  max-width: none;
+  margin: 0 0 8px;
+  color: var(--fg);
+  font: 400 27px/1.25 var(--display);
 }
-.pcTitle .manual {
-  color: #afcbe4;
+.nothing span {
+  display: block;
+  max-width: 58ch;
+  margin: auto;
+  color: var(--muted);
+  line-height: 1.6;
 }
-.pcTitle .blocked,
-.pcRisk .warn {
-  color: #efbe85;
+
+.pcGroup {
+  border-bottom: 1px solid var(--border);
 }
-.pcCard small svg,
-.pcDetails svg,
-.pcRisk svg {
-  width: 14px;
-  height: 14px;
-}
-.pcCard .choosePC {
-  padding: 8px 12px;
-  gap: 6px;
-  min-width: 104px;
+.pcGroup > summary {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 58px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--muted);
   font-size: 13px;
-  flex-shrink: 0;
+  list-style: none;
 }
-.choosePC[aria-pressed="true"] {
-  background: #372e4c;
-  border-color: #5b497c;
-  color: #deceff;
+.pcGroup > summary strong {
+  flex: 1;
+  color: var(--fg);
+  font-size: 15px;
 }
-.choosePC[aria-pressed="true"]:hover {
-  background: #473b61;
+.pcGroup > summary:hover strong {
+  color: var(--ink);
 }
-.choosePC svg {
+.pcGroup > summary svg {
   width: 16px;
   height: 16px;
+  rotate: -90deg;
+  transition: rotate 0.18s ease-out;
 }
-.pcCard p,
-.reviewPC p {
-  color: #d2d1dc;
-  max-width: 90ch;
+.pcGroup[open] > summary svg {
+  rotate: none;
 }
-.pcCard .pcRisk,
-.reviewPC .pcRisk {
-  color: #b3b0bf;
-  margin-top: 3px;
+.pcGroup > p {
+  margin: -8px 12px 12px 41px;
+  font-size: 13px;
+  line-height: 1.5;
 }
-.pcRisk span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #d1c9e1;
-  font-weight: 570;
-  margin-right: 3px;
+.pcGroup > .pcCards {
+  margin-bottom: 14px;
 }
-.pcFoot {
-  margin-top: 12px;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px;
+.pcGroup .pcCard:last-child {
+  border: 0;
 }
-.pcFoot small {
-  gap: 5px;
+.choosePC {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-color: transparent;
+  color: var(--muted);
 }
+.choosePC:hover:enabled {
+  border-color: var(--line);
+  color: var(--fg);
+}
+.choosePC[aria-pressed="true"] {
+  color: var(--ink);
+}
+.choosePC svg {
+  width: 17px;
+  height: 17px;
+}
+
 .pcDetails summary {
-  cursor: pointer;
-  font-size: 12px;
-  color: #bcb5cf;
-  gap: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  color: var(--muted);
+  font-size: 13px;
   list-style: none;
 }
 .pcDetails summary:hover {
-  color: var(--accent);
+  color: var(--fg);
 }
-.pcDetails[open] {
-  width: 100%;
-  padding-bottom: 5px;
+.pcDetails summary svg {
+  width: 14px;
+  height: 14px;
 }
-.pcDetails[open] svg {
-  transform: rotate(180deg);
+.pcDetails[open] summary svg {
+  rotate: 180deg;
+}
+.pcDetails p {
+  margin: 10px 0 8px;
+  font-size: 13px;
 }
 .pcDetails code {
   display: block;
+  margin: 7px 0;
+  color: var(--muted);
   font-size: 12px;
+  line-height: 1.55;
   overflow-wrap: anywhere;
-  margin: 5px 0;
-  line-height: 1.5;
-  color: #b5b1c0;
 }
-.pcDetails p {
-  color: var(--accent);
-}
-.reviewPC {
+.inspector > .pcDetails {
+  padding-top: 18px;
   border-top: 1px solid var(--border);
-  padding: 15px 0;
-}
-.adminNote,
-.pcConsent {
-  padding: 12px 14px;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.adminNote {
-  background: #262231;
-  color: #d1c1fd;
-}
-.pcConsent {
-  color: #fad39e;
-  background: #2c2521;
-  border: 1px solid #4a3b32;
-  margin-top: 10px;
-}
-.pcConsent input {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--accent);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-@media (max-width: 1160px) {
-  .pc .toolbar p {
-    max-width: 30ch;
-    font-size: 12px;
-  }
-  .pcCard {
-    padding: 16px;
-  }
-  .pc .profileSelect {
-    max-width: 154px;
-  }
-  .pcTitle {
-    gap: 8px;
-  }
-  .pcCard .choosePC {
-    min-width: 90px;
-    padding: 7px 8px;
-  }
-}
-.pcTitle strong {
-  margin: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.pcTitle > div {
-  min-width: 0;
-}
-.pcRisk svg {
-  color: inherit;
-}
-.reviewPC .pcDetails {
-  margin-top: 9px;
 }
 .record .line > .pcDetails {
   flex-basis: 100%;
 }
 .record .pcDetails summary {
   padding: 0;
-  justify-content: start;
+}
+
+/* The list of games */
+.shelfTitle {
+  margin: 0 0 10px;
+}
+.gameShelf {
+  margin-bottom: 40px;
+  border-top: 1px solid var(--border);
+}
+.gameShelf .line.game {
+  min-height: 86px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+.gameShelf .line.game + .game {
+  border-top: 0;
+}
+.gameShelf .line.game strong {
+  font: 400 23px/1.3 var(--display);
+  letter-spacing: -0.012em;
+  transition: color 0.16s;
+}
+.gameShelf .line.game:hover strong {
+  color: var(--ink);
+}
+.gameShelf .line.game small {
+  color: var(--soft);
+  font-size: 13px;
+}
+.backLink {
+  margin: -6px 0 6px -9px;
+}
+.pageTitle .gameSelect {
+  margin-left: auto;
+}
+
+/* The review before an apply */
+dialog.review {
+  width: min(680px, 88vw);
+  padding-bottom: 0;
+}
+dialog.review > p {
+  margin: 0 0 14px;
+}
+.adminNote {
+  display: flex;
+  gap: 11px;
+  color: var(--soft);
+}
+.adminNote svg {
+  margin-top: 2px;
+  color: var(--ink);
+}
+.reviewEvidence {
+  padding: 4px 0 16px;
+}
+.reviewEvidence p:last-child:not(:first-child) {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.reviewPC {
+  padding: 18px 0;
+  border-top: 1px solid var(--border);
+}
+.reviewHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+}
+.reviewHead strong {
+  font-size: 15px;
+}
+.reviewHead > span {
+  flex: none;
+  max-width: 50%;
+  color: var(--ink);
+  text-align: right;
+}
+.reviewHead svg {
+  width: 14px;
+  height: 14px;
+  margin: 0 4px;
+  vertical-align: -2px;
+  opacity: 0.7;
+}
+.reviewPC > p,
+.reviewMore > p {
+  margin: 5px 0 0;
+  font-size: 13px;
+}
+.reviewPC > p:first-of-type {
+  color: var(--soft);
+}
+.reviewMore {
+  margin-top: 12px;
+}
+.reviewMore > summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: fit-content;
+  color: var(--muted);
   font-size: 12px;
+  list-style: none;
 }
-.pcDetails code,
-dialog code {
-  overflow-wrap: anywhere;
+.reviewMore > summary:hover {
+  color: var(--fg);
 }
-.pcCard,
-.pcFind input {
-  scroll-margin-top: 110px;
+.reviewMore > summary > svg {
+  width: 14px;
+  height: 14px;
 }
-.pcFind{margin:22px 0 18px}
-.pcGroups{display:flex;flex-direction:column;gap:11px}
-.pcGroup{border-radius:14px;overflow:hidden;background:#19191f;border:1px solid #2d2c34;scroll-margin-top:102px}
-.pcGroup>summary{padding:17px 22px;display:flex;list-style:none;gap:17px;align-items:center;color:#aaa7b9;font-size:13px;cursor:pointer}
-.pcGroup>summary:hover{background:#211f2a}
-.pcGroup>summary:focus-visible{outline-offset:-3px;border-radius:13px}
-.pcGroup .categoryIcon{display:grid;place-items:center;background:#2e273e;color:#cfb7ff;flex:none;width:45px;height:45px;border-radius:13px}
-.pcGroup .categoryIcon svg{width:22px;height:22px}
-.pcGroup:nth-child(3n+2) .categoryIcon{background:#213435;color:#9dd7d1}
-.pcGroup:nth-child(3n) .categoryIcon{background:#252e41;color:#aec9ff}
-.pcGroup .topic{flex:1;display:grid;gap:5px;color:#b7b5c3}
-.pcGroup .topic strong{font-size:16px;font-weight:560;letter-spacing:-.25px;color:#f0eff6}
-.pcGroup>summary>svg{color:#aca8bc}
-.pcGroup[open]>summary>svg{transform:rotate(180deg)}
-.pcGroup[open]{background:#15151b;border-color:#41394e}
-.pcGroup[open]>summary{background:#201e28}
-.pcCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
-.pcCards .pcCard{margin:0;display:flex;flex-direction:column}
-.pcCards .pcCard .pcFoot{margin-top:auto;padding-top:14px}
-.pcGroup>.pcCards{padding:14px}
-.pcGroup .pcCard{background-color:#1c1c23}
-@media(max-width:1100px){
-  .pcGroup>summary{padding:15px 17px}
-  .pcGroup>.pcCards{padding:10px}
-  .pcCards{gap:10px}
-  .pcGroup .topic span{font-size:12px}
+.reviewMore[open] > summary > svg {
+  rotate: 180deg;
 }
-.pcState .changedTag {
-  color: #efbe85;
-  font-weight: 560;
+.reviewMore > :is(.proofList, .pcDetails) {
+  margin-top: 14px;
+}
+.tradeOffs {
+  margin-bottom: 16px;
+  padding: 16px 0 4px;
+  border-top: 1px solid var(--border);
+}
+.tradeOffs ul {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.tradeOffs li {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.tradeOffs b {
+  color: var(--soft);
+  font-weight: 500;
+}
+dialog.review .reviewGroup {
+  border-top: 1px solid var(--border);
+}
+dialog.review .reviewGroup > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  list-style: none;
+}
+dialog.review .reviewGroup > summary > span {
+  display: flex;
+  gap: 16px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+dialog.review .reviewGroup em {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+  font-style: normal;
+}
+dialog.review .reviewGroup > summary > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  rotate: -90deg;
+  transition: rotate 0.18s ease-out;
+}
+dialog.review .reviewGroup[open] > summary > svg {
+  transform: none;
+  rotate: none;
+}
+dialog.review .reviewGroup > .reviewPC {
+  margin-left: 28px;
+}
+.keepCurrent {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  text-align: left;
+}
+.reviewFoot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 22px;
+  margin: 10px -36px 0;
+  padding: 16px 36px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.reviewFoot .primary {
+  flex: none;
+  margin: 0;
+}
+.pcConsent {
+  flex: 1;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 420;
+  line-height: 1.5;
+}
+.pcConsent:hover {
+  background: none;
+}
+@media (max-width: 1140px) {
+  .pcBar select {
+    max-width: 148px;
+  }
+  .pcBar > * {
+    font-size: 13px;
+  }
+}
+.tradeOffs strong svg {
+  width: 16px;
+  height: 16px;
+  margin-right: 9px;
+  vertical-align: -3px;
+  color: var(--warn);
 }

@@ -1,9 +1,18 @@
 //! Custom library roots are detection hints only. They never become config roots.
-use super::{
-    digest, err, fs, json, load, App, Catalog, Deserialize, Game, Path, PathBuf, Pc, Serialize,
-    State, Value, R,
+use crate::{
+    catalog::{Catalog, Game},
+    detect::Pc,
+    digest, err, load, patch, App, R,
 };
-use std::collections::{BTreeMap, VecDeque};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    fs,
+    io::ErrorKind,
+    path::{Component, Path, PathBuf, Prefix},
+};
+use tauri::State;
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct Library {
@@ -15,12 +24,24 @@ const FILE: &str = "library.json";
 
 pub fn probe(dir: &Path) -> R<Pc> {
     let mut pc = Pc::probe();
-    match fs::read(dir.join(FILE)) {
-        Ok(data) => pc.library = serde_json::from_slice(&data).map_err(err)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(err(e)),
-    }
+    pc.library = read_library(dir)?;
     Ok(pc)
+}
+
+/// A damaged file reads as an empty library. Folders can be added again, but an error here would
+/// stop every scan. A file that can't be opened is still an error, so it is never saved over.
+fn read_library(dir: &Path) -> R<Library> {
+    match fs::read(dir.join(FILE)) {
+        Ok(data) => Ok(serde_json::from_slice(&data).unwrap_or_default()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Library::default()),
+        Err(_) => Err("Atrium couldn't open its list of library folders. Try again.".into()),
+    }
+}
+
+fn save_library(dir: &Path, library: &Library) -> R<()> {
+    let data = serde_json::to_vec(library).map_err(err)?;
+    patch::write_atomic(&dir.join(FILE), &data)
+        .map_err(|_| "Atrium couldn't save its list of library folders. Try again.".into())
 }
 
 fn plain(p: &Path) -> bool {
@@ -41,6 +62,12 @@ fn local(p: &Path) -> bool {
     p.is_absolute() && p.parent().is_some() && p.is_dir() && p.ancestors().all(plain)
 }
 
+/// On a drive letter, not a network share or a device path.
+fn on_a_drive(p: &Path) -> bool {
+    matches!(p.components().next(), Some(Component::Prefix(prefix))
+        if matches!(prefix.kind(), Prefix::Disk(_)))
+}
+
 pub fn scan_folders(pc: &mut Pc, cat: &Catalog) {
     let mut queue = VecDeque::new();
     for p in pc.library.folders.iter().take(8).filter(|p| local(p)) {
@@ -54,8 +81,7 @@ pub fn scan_folders(pc: &mut Pc, cat: &Catalog) {
             }
             if g.find.exe.iter().chain(g.process.iter()).any(|e| {
                 let path = Path::new(e);
-                path.components()
-                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+                path.components().all(|c| matches!(c, Component::Normal(_)))
                     && p.join(path).is_file()
             }) {
                 pc.custom.insert(g.slug.clone(), p.clone());
@@ -140,9 +166,7 @@ pub async fn library(
     let changed = add.is_some() || remove.is_some() || slug.is_some();
     if let Some(s) = add {
         let p = PathBuf::from(s.trim().trim_matches('"'));
-        if !matches!(p.components().next(),Some(std::path::Component::Prefix(pre)) if matches!(pre.kind(),std::path::Prefix::Disk(_)))
-            || !local(&p)
-        {
+        if !on_a_drive(&p) || !local(&p) {
             return Err(
                 "Paste an existing local folder path, not a drive root or shortcut.".into(),
             );
@@ -184,16 +208,28 @@ pub async fn library(
         }
     }
     if changed {
-        let temp = app.dir.join("library.pending");
-        fs::write(&temp, serde_json::to_vec(&pc.library).map_err(err)?).map_err(err)?;
-        fs::rename(temp, app.dir.join(FILE)).map_err(err)?;
+        save_library(&app.dir, &pc.library)?;
     }
     scan_folders(&mut pc, &cat);
-    let games:Vec<_>=cat.games.iter().map(|g|{
-        let paths:Vec<_>=candidates(g,&pc).unwrap_or_default().iter().filter(|p|p.is_file()).map(|p|json!({"id":token(p),"path":p})).collect();
-        json!({"name":g.name,"slug":g.slug,"paths":paths,"choice":pc.library.choices.get(&g.slug),"install":pc.install_location(g).map(|x|x.0)})
-    }).collect();
-    Ok(json!({"games":games,"folders":pc.library.folders}))
+    let games: Vec<_> = cat.games.iter().map(|g| describe(g, &pc)).collect();
+    Ok(json!({"games": games, "folders": pc.library.folders}))
+}
+
+/// Where a game was found, and the settings files to choose from.
+fn describe(g: &Game, pc: &Pc) -> Value {
+    let paths: Vec<_> = candidates(g, pc)
+        .unwrap_or_default()
+        .iter()
+        .filter(|p| p.is_file())
+        .map(|p| json!({"id": token(p), "path": p}))
+        .collect();
+    json!({
+        "name": g.name,
+        "slug": g.slug,
+        "paths": paths,
+        "choice": pc.library.choices.get(&g.slug),
+        "install": pc.install_location(g).map(|(folder, _)| folder),
+    })
 }
 
 #[cfg(test)]
@@ -213,11 +249,37 @@ mod tests {
         }
         let files = selected(g, &pc).unwrap();
         assert_eq!(files.len(), 2);
-        assert!(crate::target(g, &pc).is_err());
         pc.library.choices.insert(g.slug.clone(), token(&files[0]));
-        assert_eq!(crate::target(g, &pc).unwrap().1, files[0]);
+        assert_eq!(selected(g, &pc).unwrap(), [files[0].clone()]);
         fs::remove_file(&files[0]).unwrap();
-        assert!(crate::target(g, &pc).is_err());
+        assert!(selected(g, &pc).is_err());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_library_never_stops_a_scan() {
+        let dir = std::env::temp_dir().join(format!("atrium-library-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        assert!(read_library(&dir).unwrap().folders.is_empty(), "no file");
+        let library = Library {
+            folders: vec![dir.clone()],
+            ..Library::default()
+        };
+        save_library(&dir, &library).unwrap();
+        assert_eq!(read_library(&dir).unwrap().folders, [dir.clone()]);
+        // What a power cut during a write leaves behind.
+        for damaged in [&b""[..], &[0; 40], b"{\"folders\":[\"D:"] {
+            fs::write(dir.join(FILE), damaged).unwrap();
+            assert!(read_library(&dir).unwrap().folders.is_empty());
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_folders_on_a_drive_letter_are_accepted() {
+        assert!(on_a_drive(Path::new(r"D:\Games")));
+        for elsewhere in [r"\\server\games", r"\\?\D:\Games", r"Games", r"\Games", ""] {
+            assert!(!on_a_drive(Path::new(elsewhere)), "{elsewhere:?}");
+        }
     }
 }

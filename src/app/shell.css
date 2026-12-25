@@ -1,0 +1,397 @@
+/* The shell's own parts: view tabs, notices, results and its dialogs. */
+.routeTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 26px;
+  margin-bottom: 30px;
+  border-bottom: 1px solid var(--border);
+}
+.routeTabs button {
+  margin-bottom: -1px;
+  padding: 10px 1px 13px;
+  border-width: 0 0 1px;
+  border-color: transparent;
+  border-radius: 0;
+  color: var(--muted);
+}
+.routeTabs button:hover {
+  background: none;
+  color: var(--fg);
+}
+.routeTabs button[aria-current] {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+.routeTabs.chips {
+  gap: 6px;
+  margin-bottom: 18px;
+  border: 0;
+}
+.routeTabs.chips button {
+  margin: 0;
+  padding: 6px 13px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-size: 13px;
+}
+.routeTabs.chips button[aria-current] {
+  border-color: var(--tint-line);
+  background: var(--tint);
+  color: var(--ink);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  margin-bottom: 26px;
+  padding: 13px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--fg);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.notice > .text {
+  align-self: flex-start;
+  margin-block: -6px;
+  margin-right: -9px;
+}
+.noticeText {
+  flex: 1;
+  min-width: 0;
+}
+.noticeText p,
+.notice p {
+  margin: 0;
+  color: inherit;
+}
+.technical {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.technical summary {
+  width: fit-content;
+  color: var(--muted);
+}
+.technical summary:hover {
+  color: var(--fg);
+}
+.technical pre {
+  max-height: 180px;
+  margin: 10px 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--soft);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.technical button {
+  padding: 7px 12px;
+}
+.technical small {
+  max-width: none;
+  margin-left: 10px;
+}
+
+.desktop .results {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin-bottom: 36px;
+  padding: 24px 28px 26px 24px;
+}
+.results > svg {
+  width: 22px;
+  height: 22px;
+  margin-top: 3px;
+  color: var(--ink);
+}
+.results.complete > svg {
+  color: var(--good);
+}
+.results.incomplete > svg {
+  color: var(--warn);
+}
+.results h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 450;
+  outline: none;
+}
+.results p {
+  margin: 5px 0 0;
+}
+.results ul {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.results li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.results li p {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.results li b {
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 450;
+}
+.results .nextStep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  color: var(--ink);
+}
+.results .actions {
+  margin-top: 20px;
+}
+
+.record .line .reason {
+  flex-basis: 100%;
+  max-width: none;
+}
+
+/* A dialog's list of names and values. */
+.facts {
+  margin: 22px 0 0;
+}
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2.4fr);
+  gap: 24px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.facts dd small {
+  display: block;
+  max-width: none;
+  font-size: 13px;
+}
+.importSecurity {
+  margin: 0;
+  padding: 18px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.importSecurity legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-weight: 500;
+}
+.importSecurity p {
+  clear: both;
+  margin-bottom: 8px;
+  padding-top: 6px;
+}
+.importSecurity label {
+  justify-content: flex-start;
+  align-items: flex-start;
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  text-align: left;
+}
+.importSecurity label:hover {
+  background: none;
+}
+.importSecurity small {
+  display: block;
+  max-width: none;
+  margin-top: 2px;
+  font-weight: 400;
+}
+
+/* Appearance Studio */
+.studio .studioControls {
+  gap: 0;
+}
+.studio .swatches {
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.studio .swatches button {
+  padding: 16px 14px;
+  color: var(--soft);
+}
+.studio .swatches button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: none;
+  color: var(--fg);
+}
+.studio .swatches button:first-child {
+  grid-column: 1 / -1;
+  padding: 18px;
+  text-align: left;
+}
+.swatches strong,
+.swatches small {
+  display: block;
+  max-width: none;
+}
+.studio .swatches i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.swatches .rooms {
+  display: flex;
+  margin-right: 10px;
+}
+.studio .swatches .rooms i {
+  width: 20px;
+  height: 20px;
+  margin-right: -6px;
+}
+.studio label {
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  font-weight: 420;
+}
+.studio input[type="range"] {
+  width: 44%;
+  border: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.studio input[type="color"] {
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.studio output {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.studio .studioControls > button {
+  margin-top: 18px;
+}
+
+/* A heading takes focus when its page opens. It is not a control, so it shows no ring. */
+main h1 {
+  outline: none;
+}
+
+/* Narrower than the window can get by itself: the app is zoomed in. */
+@media (max-width: 800px) {
+  main .pageTitle {
+    flex-wrap: wrap;
+  }
+  .pageTitle .routeTabs {
+    order: 1;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .desktop .hits {
+    min-width: 0;
+  }
+  .desktop .loungeHero > :not(.room) {
+    max-width: 100%;
+  }
+  .desktop .loungeHero h2 {
+    white-space: normal;
+  }
+  .desktop .room {
+    opacity: 0.3;
+  }
+  .desktop .loungeSection {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .desktop .loungeSection .line small {
+    flex-shrink: 1;
+  }
+  .desktop .pcBar {
+    position: relative;
+    top: 0;
+    flex-wrap: wrap;
+  }
+  .desktop .pcSearch {
+    flex: 1 1 220px;
+  }
+  .desktop .inspector {
+    top: calc(var(--nav-height) + 12px);
+    max-height: calc(100vh - var(--nav-height) - 24px);
+  }
+  .desktop .replay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desktop .replayTimeline {
+    position: static;
+    max-height: 200px;
+  }
+  .desktop .labFrames > p > span {
+    white-space: normal;
+  }
+}
+
+/* Windows contrast themes. Backgrounds and most colours are replaced by the system's, so what is
+   selected, switched on or measured is drawn in system colours here. */
+@media (forced-colors: active) {
+  body {
+    --bg: Canvas !important;
+    --accent: Highlight !important;
+    --fg: CanvasText;
+    --soft: CanvasText;
+    --muted: CanvasText;
+    --ink: CanvasText;
+    --border: CanvasText;
+    --line: CanvasText;
+    --good: CanvasText;
+    --warn: CanvasText;
+    --bad: CanvasText;
+    --info: CanvasText;
+  }
+  .room {
+    display: none;
+  }
+  .switch,
+  input[type="checkbox"],
+  .rail nav:before,
+  .replayRuns :is(i, s),
+  .replayRuns th:before,
+  .labRow > div,
+  .labPlot > i,
+  .labFrames > p i {
+    forced-color-adjust: none;
+  }
+  button:is([aria-current], [aria-pressed="true"], [aria-selected="true"]) {
+    forced-color-adjust: none;
+    border-color: Highlight !important;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  button:is([aria-current], [aria-pressed="true"], [aria-selected="true"]) * {
+    color: HighlightText !important;
+  }
+  .replayTimeline [aria-current] svg {
+    border-color: HighlightText !important;
+    background: none !important;
+  }
+}

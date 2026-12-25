@@ -1,0 +1,120 @@
+import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
+import { FileButton } from "./FileButton";
+import { PageHeader } from "./PageHeader";
+import type { Data } from "./types";
+import type { Atrium } from "./useAtrium";
+import { version } from "./version";
+
+export function SettingsPage({ app, data }: { app: Atrium; data: Data }) {
+  return (
+    <>
+      <PageHeader title="Settings" />
+      <div className="sheet">
+        <Section title="Look">
+          <SettingsRow
+            name="Appearance Studio"
+            detail="Theme, accent color, animations and button sounds."
+            open={() => app.open({ kind: "studio" })}
+          />
+        </Section>
+        <Section title="Your PC">
+          <SettingsRow
+            name="Profiles"
+            detail="Create, import, export or remove a profile."
+            open={() => app.open({ kind: "profiles" })}
+          />
+          <SettingsRow
+            name="Run setup again"
+            detail="Rescan your hardware and build a new personalized profile. Your existing profiles are kept."
+            open={app.startSetup}
+            disabled={app.busy}
+          />
+        </Section>
+        <Section title="Games">
+          <button
+            className="line"
+            role="switch"
+            aria-checked={app.detectGames}
+            onClick={() => app.setDetectGames(!app.detectGames)}
+          >
+            <div className="grow">
+              <strong>Automatic game detection</strong>
+              <p>
+                Checks for running games every seven seconds while you use
+                Atrium. It stops when you switch to another window.
+              </p>
+            </div>
+            <span className={app.detectGames ? "switch on" : "switch"}>
+              {app.detectGames ? "On" : "Off"}
+            </span>
+          </button>
+          <div className="line">
+            <div className="grow">
+              <strong>Game catalog · version {data.version}</strong>
+              <p>
+                Select an updated catalog and its signature file together.
+                Atrium checks the signature before it installs.
+              </p>
+            </div>
+            <FileButton
+              accept=".json,.sig"
+              multiple
+              onPick={app.installCatalog}
+            >
+              Import update
+            </FileButton>
+          </div>
+        </Section>
+        <Section title="About">
+          <SettingsRow
+            name="Evidence library"
+            detail="The tests and documents behind Atrium’s claims."
+            open={() => app.open({ kind: "sources" })}
+          />
+          <SettingsRow
+            name="Privacy policy"
+            detail="What Atrium reads and what stays on this PC."
+            open={() => app.open({ kind: "privacy" })}
+          />
+          <p className="colophon">
+            Atrium {version} · Preview
+            <br />
+            Created by ChamberTech
+          </p>
+        </Section>
+      </div>
+    </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2>{title}</h2>
+      <div className="rows">{children}</div>
+    </section>
+  );
+}
+
+function SettingsRow({
+  name,
+  detail,
+  open,
+  disabled,
+}: {
+  name: string;
+  detail: string;
+  open: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button className="line" onClick={open} disabled={disabled}>
+      <div className="grow">
+        <strong>{name}</strong>
+        <p>{detail}</p>
+      </div>
+      <ChevronRight />
+    </button>
+  );
+}

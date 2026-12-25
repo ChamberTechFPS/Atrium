@@ -13,30 +13,29 @@ import {
   ShieldCheck,
   LockKeyhole,
   Trophy,
-  Leaf,
-  Zap,
-  TriangleAlert,
   RefreshCw,
   SlidersHorizontal,
 } from "lucide-react";
-import { esportsRules, recommend, summarize } from "./recommend.mjs";
+import {
+  esportsRules,
+  esportsSummary,
+  features,
+  recommend,
+  summarize,
+  symptoms,
+} from "./recommend.mjs";
+import { byEvidence } from "./evidence.mjs";
+import { EvidenceCounts, EvidenceIcon } from "./EvidenceTag";
 import type { Data } from "./main";
 import "./setup.css";
 
-const questions = [
-  ["xbox", "Xbox or PC Game Pass", "Xbox sign-in, cloud saves and Game Bar"],
-  ["capture", "Recording or streaming", "Clips, live streams and video calls"],
-  ["work", "Work or school", "Background apps, multitasking and search"],
-  ["controller", "A controller", "Game Bar shortcut on the Xbox button"],
-  ["mouse", "Mouse acceleration", "Windows’ Enhance pointer precision option"],
-] as const;
 const choices = [
   ["yes", "Yes"],
   ["no", "No"],
   ["unknown", "Not sure"],
 ];
 const defaults: Record<string, string> = Object.fromEntries(
-  questions.map(([k]) => [k, "unknown"]),
+  features.map(({ key }) => [key, "unknown"]),
 );
 
 export type SetupResult = {
@@ -61,13 +60,11 @@ function Options({
   title,
   hint,
   value,
-  options = choices,
   change,
 }: {
   title: string;
   hint: string;
   value: string;
-  options?: string[][];
   change: (s: string) => void;
 }) {
   return (
@@ -77,7 +74,7 @@ function Options({
         <p>{hint}</p>
       </div>
       <div className="segments" role="group" aria-label={title}>
-        {options.map(([key, label]) => (
+        {choices.map(([key, label]) => (
           <button
             key={key}
             aria-pressed={value === key}
@@ -106,7 +103,6 @@ export function Setup({
     [error, fail] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({
     ...defaults,
-    goal: "competitive",
     oled,
   });
   const [auto, watch] = useState(detect);
@@ -135,9 +131,7 @@ export function Setup({
       <div className="welcome setupWelcome">
         {brand}
         <div className="intro">
-          <small>
-            {cancel ? "Refresh your profile" : "Personalized setup"}
-          </small>
+          {cancel && <small>Refresh your profile</small>}
           <h1 ref={heading} tabIndex={-1}>
             Your PC.
             <br />
@@ -163,7 +157,11 @@ export function Setup({
               </>
             )}
           </button>
-          {!cancel && <button className="quiet" disabled={reading} onClick={explore}>Explore dashboard</button>}
+          {!cancel && (
+            <button className="quiet" disabled={reading} onClick={explore}>
+              Explore dashboard
+            </button>
+          )}
           <button className="text" onClick={privacy}>
             Privacy policy
           </button>
@@ -176,7 +174,6 @@ export function Setup({
       </div>
     );
   const hw = data.hw;
-  const role = answers.device ?? hw.device ?? "unknown";
   const specs = [
     [Cpu, "Processor", hw.cpu],
     [Gpu, "Graphics", hw.gpus[0]?.name],
@@ -192,7 +189,7 @@ export function Setup({
     ],
   ] as const;
   const personalized = recommend(hw, answers, data.windows);
-  const rules = esports ? esportsRules(answers.oled) : personalized.rules;
+  const rules = esports ? esportsRules(answers.oled, hw) : personalized.rules;
   const summary = summarize(data.windows, rules);
   const submit = (review: boolean) =>
     finish({
@@ -204,7 +201,7 @@ export function Setup({
     });
   const panelTitles = [
     "",
-    "Set your priorities",
+    "About this PC",
     "What do you use?",
     "Choose your profile",
   ];
@@ -213,17 +210,13 @@ export function Setup({
     category: string;
     id: string;
     name: string;
+    evidence: string;
     target: string;
     ready: boolean;
     reason: string;
-  }[] = summary.selected;
+  }[] = [...summary.selected].sort(byEvidence);
   const selectedCategories = [...new Set(selected.map((row) => row.category))];
-  const esportsNote =
-    answers.oled === "yes"
-      ? "The OLED timeout replaces keep-awake."
-      : answers.oled === "no"
-        ? "The screen stays awake on AC."
-        : "Screen timeouts stay unchanged until you confirm your display type.";
+  const guarded = selected.filter((r) => r.reason === "Feature protected");
   return (
     <div className="wizard">
       <div className="wizHeader">
@@ -254,14 +247,10 @@ export function Setup({
       <div className="wizLayout">
         <section className="rig">
           <div className="rigHead">
-            <small>
-              <span />
-              Scan complete
-            </small>
             <h2>
-              {role === "laptop"
+              {hw.device === "laptop"
                 ? "Your laptop"
-                : role === "desktop"
+                : hw.device === "desktop"
                   ? "Your desktop"
                   : "Your PC"}
             </h2>
@@ -293,62 +282,38 @@ export function Setup({
           {step === 1 ? (
             <>
               <p>
-                Start with the way you like to play. Check the device and screen
-                below.
+                Atrium only changes what this PC needs, so tell it what the scan
+                cannot see.
               </p>
-              <div
-                className="goalCards"
-                role="group"
-                aria-label="Performance goal"
-              >
-                {(
-                  [
-                    [
-                      "competitive",
-                      Zap,
-                      "Responsive",
-                      "Favor responsiveness. Desktop power use and fan noise can rise.",
-                    ],
-                    [
-                      "efficient",
-                      Leaf,
-                      "Efficient",
-                      "Keep CPU and device power savings for cooler, quieter play.",
-                    ],
-                  ] as const
-                ).map(([key, Icon, label, desc]) => (
-                  <button
-                    key={key}
-                    aria-pressed={answers.goal === key}
-                    onClick={() => change("goal")(key)}
-                  >
-                    <Icon />
-                    <strong>{label}</strong>
-                    <p>{desc}</p>
-                  </button>
-                ))}
-              </div>
-              <Options
-                title="Device type"
-                hint={
-                  hw.device === "unknown" || !hw.device
-                    ? "Confirm if you know the device type."
-                    : "Detected by Windows. You can correct it."
-                }
-                value={role}
-                options={[
-                  ["desktop", "Desktop"],
-                  ["laptop", "Laptop"],
-                  ["unknown", "Not sure"],
-                ]}
-                change={change("device")}
-              />
               <Options
                 title="Do you use an OLED screen?"
-                hint="Helps avoid leaving a static image on screen."
+                hint="Yes turns it off after five minutes and hides the taskbar."
                 value={answers.oled}
                 change={change("oled")}
               />
+              <div className="symptoms">
+                <strong id="symptoms">Does any of this happen?</strong>
+                <p>Pick what you notice, or continue if nothing does.</p>
+                <div role="group" aria-labelledby="symptoms">
+                  {symptoms.map(({ key, title, hint }) => (
+                    <button
+                      key={key}
+                      aria-pressed={answers[key] === "yes"}
+                      onClick={() =>
+                        change(key)(answers[key] === "yes" ? "no" : "yes")
+                      }
+                    >
+                      <span className="tick">
+                        <Check />
+                      </span>
+                      <span>
+                        <strong>{title}</strong>
+                        <small>{hint}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
               <button
                 role="switch"
                 aria-checked={auto}
@@ -366,11 +331,8 @@ export function Setup({
             </>
           ) : step === 2 ? (
             <>
-              <p>
-                Choose Yes or Not sure to keep your current settings for a
-                feature.
-              </p>
-              {questions.map(([key, title, hint]) => (
+              <p>Yes and Not sure leave your current settings alone.</p>
+              {features.map(({ key, title, hint }) => (
                 <Options
                   key={key}
                   title={title}
@@ -383,26 +345,39 @@ export function Setup({
           ) : (
             <>
               <p>
-                Both profiles stay available from Home. Review before applying.
+                Both stay available on Home, and you review every change before
+                Atrium applies it.
               </p>
               <div
-                className="goalCards presets"
+                className="presets"
                 role="group"
                 aria-label="Starting profile"
               >
                 <button aria-pressed={!esports} onClick={() => preset(false)}>
                   <SlidersHorizontal />
                   <strong>Personalized</strong>
-                  <p>Uses your hardware and usage answers</p>
+                  <p>Only what your hardware and answers call for</p>
                 </button>
                 <button aria-pressed={esports} onClick={() => preset(true)}>
                   <Trophy />
                   <strong>Esports</strong>
-                  <p>May disable Xbox, recording and accessibility shortcuts</p>
+                  <p>A fixed list for a quiet, stripped-down Windows</p>
                 </button>
               </div>
-              {!target && summary.selected.length===summary.matched.length && summary.matched.length>0 && <p className="readyPC"><Check/>Your PC is already configured for this profile.</p>}
-              {selected.some(r=>r.reason==="Feature protected")&&<p>{selected.filter(r=>r.reason==="Feature protected").length} choices excluded by feature protection.</p>}
+              {!target &&
+                summary.selected.length === summary.matched.length &&
+                summary.matched.length > 0 && (
+                  <p className="readyPC">
+                    <Check />
+                    Your PC is already configured for this profile.
+                  </p>
+                )}
+              {guarded.length > 0 && (
+                <p>
+                  Protected features leave out {guarded.length}{" "}
+                  {guarded.length === 1 ? "setting" : "settings"}.
+                </p>
+              )}
               <div className="totals" aria-live="polite">
                 <div>
                   <strong>{target}</strong>to review
@@ -414,33 +389,22 @@ export function Setup({
                   <strong>{summary.skipped.length}</strong>unavailable
                 </div>
               </div>
-              {esports ? (
-                <div className="esportsWarning">
-                  <TriangleAlert />
-                  <div>
-                    <strong>Esports ignores your usage answers.</strong>
-                    <p>
-                      It can disable Xbox, Game Pass, recording and
-                      accessibility shortcuts. Faster shutdown can lose unsaved
-                      work. {esportsNote} Guide-only actions stay excluded.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="whyList">
-                  <strong>Why this fits</strong>
-                  <ul>
-                    {personalized.reasons.map((s) => (
-                      <li key={s}>
-                        <Check />
-                        {s}
-                      </li>
-                    ))}
-                  </ul>
-                  <small>
-                    Windows services, security and accessibility stay untouched.
-                  </small>
-                </div>
+              {target > 0 && <EvidenceCounts rows={summary.ready} />}
+              <p className="presetScope">
+                {esports
+                  ? `${esportsSummary(hw)} It ignores your answers.`
+                  : "Windows services, security and accessibility stay untouched."}{" "}
+                Unproven and risky tweaks are never part of a preset.
+              </p>
+              {!esports && personalized.notes.length > 0 && (
+                <ul className="hardwareNotes">
+                  {personalized.notes.map((note) => (
+                    <li key={note}>
+                      <Cpu />
+                      {note}
+                    </li>
+                  ))}
+                </ul>
               )}
               {summary.admin && (
                 <small className="adminHint">
@@ -460,6 +424,7 @@ export function Setup({
                       .filter((d) => d.category === cat)
                       .map((r) => (
                         <p key={r.id}>
+                          <EvidenceIcon level={r.evidence} />
                           {r.name}
                           <span>{r.ready ? r.target : r.reason}</span>
                         </p>

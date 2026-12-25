@@ -11,7 +11,10 @@
         "height": 840,
         "minWidth": 960,
         "minHeight": 680,
-        "center": true
+        "center": true,
+        "zoomHotkeysEnabled": true,
+        "theme": "Dark",
+        "backgroundColor": "#141a19"
       }
     ],
     "security": {

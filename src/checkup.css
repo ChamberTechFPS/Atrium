@@ -1,0 +1,115 @@
+/* The check-up on Home. The headings and hairlines come from .loungeSection in lounge.css. */
+.checkup [role="status"] {
+  display: flex;
+  gap: 8px;
+}
+.checkup [role="status"] svg {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+}
+.checkup[data-state="fix"] [role="status"] svg,
+.checkup [data-level="fix"] > summary > svg:first-child {
+  color: var(--warn);
+}
+.checkup[data-state="clear"] [role="status"] svg,
+.checkup [data-level="good"] > svg,
+.checkup [data-level="good"] > summary > svg:first-child {
+  color: var(--good);
+}
+.checkup[data-state="checking"] [role="status"] svg {
+  animation: checkup-turn 1.1s linear infinite;
+}
+@keyframes checkup-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.checkup details + details {
+  border-top: 1px solid var(--border);
+}
+.checkup summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 0;
+  list-style: none;
+  cursor: pointer;
+}
+.checkup details:first-child > summary {
+  padding-top: 0;
+}
+.checkup summary:hover > :is(strong, span) {
+  color: var(--ink);
+}
+.checkup summary > :is(strong, span) {
+  flex: 1;
+  min-width: 0;
+}
+.checkup summary > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.checkup summary > svg:last-child {
+  transition: rotate 0.16s;
+}
+.checkup details[open] > summary > svg:last-child {
+  rotate: 90deg;
+}
+.checkup summary > span {
+  color: var(--muted);
+}
+
+/* Lines up with the title: 16px icon, 14px gap. */
+.checkupBody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 40px;
+  padding: 0 0 22px 30px;
+}
+.checkupBody > div {
+  flex: 1 1 320px;
+}
+.checkupBody p {
+  max-width: 62ch;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.checkupBody p + p {
+  margin-top: 6px;
+}
+.checkupBody p[role="alert"] {
+  color: var(--warn);
+}
+.checkupBody button {
+  padding: 9px 14px;
+  font-size: 13px;
+}
+
+.checkup ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 18px 32px;
+  margin: 0;
+  padding: 3px 0 20px;
+  list-style: none;
+}
+.checkup li {
+  display: flex;
+  gap: 14px;
+}
+.checkup li > svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--muted);
+}
+.checkup li p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+}

@@ -1,26 +1,35 @@
-import { useState, useEffect, type ReactNode } from "react";
-import { protectedBy, readProtections } from "./model.mjs";
 import {
-  Gamepad2,
-  PanelsTopLeft,
-  ShieldCheck,
-  Zap,
-  Network,
-  Layers,
-  Blocks,
-  CalendarClock,
-  LockKeyhole,
-  Search,
   ArrowRight,
   Check,
-  Plus,
-  TriangleAlert,
   ChevronDown,
-  BookOpen,
-  Shield,
-  type LucideIcon,
+  Minus,
+  Plus,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  TriangleAlert,
 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import {
+  Answers,
+  Inspector,
+  OwnTests,
+  Proof,
+  SettingList,
+  Shift,
+  Transition,
+  Workbench,
+  type ListedSetting,
+} from "./app/Inspector";
+import { ProfileSelect } from "./app/ProfileSelect";
+import type { Item } from "./app/types";
+import type { Atrium } from "./app/useAtrium";
+import { byEvidence, countEvidence, evidenceLevels } from "./evidence.mjs";
+import { EvidenceCounts, EvidenceIcon, EvidenceTag } from "./EvidenceTag";
+import { protectedBy } from "./model.mjs";
+import { ProofList } from "./Proof";
 import "./pc.css";
+
 export type PCInfo = {
   category: string;
   impact: string;
@@ -29,6 +38,9 @@ export type PCInfo = {
   admin: boolean;
   source: string;
   risk: string;
+  evidence: string;
+  evidenceNote: string;
+  evidenceSource?: string | null;
   current?: string;
   issue?: string;
   fields: {
@@ -40,53 +52,47 @@ export type PCInfo = {
   }[];
   details?: string[];
 };
-type Choice = PCInfo & {
-  id: string;
-  key: string;
-  name: string;
-  why: string;
-  mode: string;
-  now: string | null;
-  want: string;
-  supported: boolean;
-  ready: boolean;
-  reset?: boolean;
-};
-const groups: Record<string, [LucideIcon, string]> = {
-  "Gaming & input": [
-    Gamepad2,
-    "How Windows handles games, graphics, mouse input and clips.",
-  ],
-  "Desktop & input": [
-    PanelsTopLeft,
-    "Menus, window motion, accessibility shortcuts and the taskbar.",
-  ],
-  "Privacy & suggestions": [
-    LockKeyhole,
-    "Control suggestions, search history and Windows data collection.",
-  ],
-  "Power & performance": [
-    Zap,
-    "Balance responsiveness, heat and battery use on your current power plan.",
-  ],
-  "Network & updates": [
-    Network,
-    "Network behavior, update downloads and driver preferences.",
-  ],
-  "Background apps": [Layers, "Choose what runs alongside your games."],
-  Services: [
-    Blocks,
-    "Keep services you use. Changes affect every account after restart.",
-  ],
-  "Scheduled tasks": [
-    CalendarClock,
-    "Choose which Windows maintenance and reporting jobs run automatically.",
-  ],
-  "Windows security": [
-    ShieldCheck,
-    "Check driver compatibility in Windows Security before enabling protections.",
-  ],
-};
+type Choice = Item & PCInfo;
+
+const groups = [
+  {
+    name: "Gaming & input",
+    note: "How Windows handles games, graphics, mouse input and clips.",
+  },
+  {
+    name: "Desktop & input",
+    note: "Menus, window motion, accessibility shortcuts and the taskbar.",
+  },
+  {
+    name: "Privacy & suggestions",
+    note: "Control suggestions, search history and Windows data collection.",
+  },
+  {
+    name: "Power & performance",
+    note: "Power saving, sleep, screen timeouts and shutdown behavior.",
+  },
+  {
+    name: "Network & updates",
+    note: "Network behavior, update downloads and driver preferences.",
+  },
+  {
+    name: "Background apps",
+    note: "Choose what runs alongside your games.",
+  },
+  {
+    name: "Services",
+    note: "Most only run when something needs them, so turning them off rarely helps.",
+  },
+  {
+    name: "Scheduled tasks",
+    note: "Reports and checks that Windows runs on a schedule.",
+  },
+  {
+    name: "Windows security",
+    note: "Check driver compatibility in Windows Security before enabling protections.",
+  },
+];
+
 // Decode a copy of the native snapshot for the optional technical breakdown.
 // Opaque values passed back to the native verifier are never edited here.
 function unpack(r: PCInfo, value: string | null) {
@@ -171,303 +177,576 @@ export function PCDetails({
     </details>
   );
 }
-function Card({
-  r,
-  toggle,
-  busy,
+const current = (r: Choice) => r.current ?? r.now ?? "Windows default";
+const isGuide = (r: Choice) => r.impact === "Guide";
+const isChosen = (r: Choice) =>
+  r.mode === "auto" || (r.mode === r.want && r.mode !== "protect");
+const isSet = (r: Choice) => r.supported && r.want === r.now;
+
+const filters: Record<string, string> = {
+  all: "All settings",
+  pending: "Pending changes",
+  profile: "In profile",
+  reset: "Changed back",
+  guard: "Feature protected",
+  caution: "Caution",
+  restart: "Restart or sign out",
+  admin: "Requires admin",
+  playbook: "Playbook source",
+  available: "Available",
+  blocked: "Unavailable",
+  guide: "Guides only",
+};
+function passes(r: Choice, filter: string, guards: string[]) {
+  switch (filter) {
+    case "pending":
+      return r.ready;
+    case "profile":
+      return !isGuide(r) && isChosen(r);
+    case "reset":
+      return !!r.reset;
+    case "guard":
+      return guards.length > 0;
+    case "caution":
+      return r.impact === "Caution";
+    case "restart":
+      return r.when === "Restart" || r.when === "Sign out";
+    case "admin":
+      return r.admin;
+    case "playbook":
+      return r.source.includes("Playbook");
+    case "available":
+      return r.supported;
+    case "blocked":
+      return !r.supported && !isGuide(r);
+    case "guide":
+      return isGuide(r);
+    default:
+      return true;
+  }
+}
+const searchText = (r: Choice, guards: string[]) =>
+  [
+    r.name,
+    r.why,
+    r.risk,
+    r.category,
+    r.source,
+    r.id,
+    r.when,
+    r.target,
+    r.impact,
+    r.evidence,
+    r.evidenceNote,
+    ...guards,
+    ...r.fields.flatMap((f) => [f.name, f.key]),
+    ...(r.details ?? []),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+function EvidenceFilter({
+  items,
+  level,
+  choose,
+  children,
 }: {
-  r: Choice;
-  toggle: (key: string, mode: string) => void;
-  busy: boolean;
+  items: Choice[];
+  level: string;
+  choose: (level: string) => void;
+  /** What to say while no level is chosen, instead of the general advice. */
+  children: ReactNode;
 }) {
-  const manual = r.impact === "Guide",
-    guards = protectedBy(r.id),
-    chosen = r.mode === "auto" || (r.mode === r.want && r.mode !== "protect"),
-    same = r.supported && r.want === r.now;
+  const active = evidenceLevels.find(({ id }) => id === level);
   return (
-    <article className={"pcCard" + (r.ready ? " picked" : "")}>
-      <div className="pcTitle">
-        <div>
-          <strong>{r.name}</strong>
-          {manual ? (
-            <small className="manual">
-              <BookOpen /> Guide only · Atrium won’t apply this
-            </small>
-          ) : r.supported ? (
-            <small className="pcState">
-              {same ? (
-                <span className="good">Already set · {r.target}</span>
-              ) : (
-                <>
-                  {r.reset && r.ready && (
-                    <span className="changedTag">Changed back ·</span>
-                  )}
-                  {r.current ?? r.now ?? "Windows default"}
-                  <ArrowRight />
-                  <b>{r.target}</b>
-                </>
-              )}
-            </small>
-          ) : (
-            <small className="blocked">
-              Unavailable · {r.issue ?? "Windows could not verify this setting"}
-            </small>
-          )}
-        </div>
-        {!manual && (r.supported || chosen) && (
+    <div className="evidenceBar">
+      <div
+        className="evidenceFilter"
+        role="group"
+        aria-label="Filter by evidence"
+      >
+        <button aria-pressed={!active} onClick={() => choose("all")}>
+          All <span>{items.length}</span>
+        </button>
+        {countEvidence(items).map(({ id, label, count }) => (
           <button
-            type="button"
-            disabled={busy || !!guards.length && !chosen}
-            className="choosePC"
-            aria-pressed={chosen}
-            aria-label={r.name}
-            onClick={() => toggle(r.key, chosen ? "protect" : "auto")}
+            key={id}
+            aria-pressed={level === id}
+            title={evidenceLevels.find((known) => known.id === id)?.detail}
+            disabled={!count}
+            onClick={() => choose(level === id ? "all" : id)}
           >
-            {chosen ? <Check /> : guards.length ? <ShieldCheck/> : <Plus />}
-            {chosen ? "In profile" : guards.length ? "Protected" : "Add"}
+            <EvidenceIcon level={id} />
+            {label} <span>{count}</span>
           </button>
-        )}
+        ))}
       </div>
-      {!!guards.length&&<p className="guardHint"><ShieldCheck/>Skipped to protect {guards.join(", ")}.</p>}
-      <p>{r.why}</p>
-      <p className="pcRisk">
-        <span className={r.impact === "Caution" ? "warn" : ""}>
-          {r.impact === "Caution" ? (
-            <>
-              <TriangleAlert /> Caution
-            </>
-          ) : (
-            "Trade-off"
-          )}
-        </span>{" "}
-        {r.risk}
+      <p className="evidenceHint" aria-live="polite">
+        {active?.detail}
       </p>
-      <div className="pcFoot">
-        <PCDetails r={r} />
-        {!manual && (
-          <small>
-            {r.admin ? (
-              <>
-                <Shield />
-                Admin
-              </>
-            ) : (
-              "Your account"
-            )}{" "}
-            · {r.when}
-          </small>
-        )}
-      </div>
-    </article>
+      {!active &&
+        (children || (
+          <p className="evidenceHint general">
+            Most Windows tweaks don’t make games faster.
+          </p>
+        ))}
+    </div>
   );
 }
+
+/** What a row says about its setting in a word or two. */
+function rowState(
+  r: Choice,
+  guards: string[],
+): Pick<ListedSetting, "state" | "tone"> {
+  if (isGuide(r)) return { state: "Guide" };
+  if (!r.supported) return { state: "Unavailable" };
+  if (r.reset && r.ready)
+    return {
+      state: (
+        <>
+          <RotateCcw aria-hidden="true" /> Changed back
+        </>
+      ),
+      tone: "warn",
+    };
+  if (guards.length) return { state: "Protected" };
+  if (isSet(r)) return { state: "Already set" };
+  const now = current(r);
+  return {
+    state: (
+      <Shift from={now === "Windows default" ? "Default" : now} to={r.target} />
+    ),
+    tone: r.ready ? "plan" : undefined,
+  };
+}
+
 type PanelProps = {
-  view?:(row:Choice)=>boolean;
-  category?: string;
+  app: Atrium;
+  view?: (row: Choice) => boolean;
   searchTerm?: string;
-  items: Choice[];
-  toggle: (key: string, mode: string) => void;
-  profile: ReactNode;
-  busy: boolean;
-  review: () => void;
 };
-export function PCSettings({
-  view,
-  category,
-  searchTerm="",
-  items,
-  toggle,
-  profile,
-  busy,
-  review,
-}: PanelProps) {
-  const [term, search] = useState(searchTerm),
-    [filter, limit] = useState("all");
-  useEffect(()=>{search(searchTerm);limit("all")},[category,searchTerm]);
-  const protections=readProtections();
+/** Every Windows setting: the list on the left, one setting under inspection on the right. */
+export function PCSettings({ app, view, searchTerm = "" }: PanelProps) {
+  const items = app.windows as Choice[];
+  const [term, search] = useState(searchTerm);
+  const [filter, limit] = useState("all");
+  const [level, chooseLevel] = useState("all");
+  const guardsOf = (r: Choice) => protectedBy(r.id, app.protections);
+  const [firstGroup] = useState(
+    () =>
+      (
+        groups.find(({ name }) =>
+          items.some((r) => r.category === name && r.ready),
+        ) ?? groups[0]
+      ).name,
+  );
+  const [selected, select] = useState<string>();
+  // A setting toggled under a filter stays listed until the filter changes, so nothing moves away
+  // from under the pointer.
+  const [kept, keep] = useState<string>();
+
   const query = term.trim().toLowerCase();
-  const count = items.filter((x) => x.ready).length;
-  const excluded = items.filter(x =>
-    x.mode !== "protect" && protectedBy(x.id,protections).length
+  const pending = items.filter((r) => r.ready).length;
+  const excluded = items.filter(
+    (r) => r.mode !== "protect" && guardsOf(r).length,
   ).length;
-  const results = items.filter((x) => {
-    if(view&&!view(x))return false;
-    if(category && x.category!==category)return false;
-    const matches = query
-      ? [
-          x.name,
-          x.why,
-          x.risk,
-          x.category,
-          x.source,
-          x.id,
-          x.when, x.target, x.impact,
-          ...protectedBy(x.id,protections),
-          ...x.fields.flatMap((f) => [f.name,f.key]),
-          ...(x.details ?? []),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(query)
-      : true;
-    if(!matches)return false;
-    if(filter==="guard")return !!protectedBy(x.id,protections).length;
-    if(filter==="reset")return !!x.reset;
-    if(filter==="caution")return x.impact==="Caution";
-    if(filter==="restart")return x.when==="Restart"||x.when==="Sign out";
-    if(filter==="admin")return x.admin;
-    if(filter==="playbook")return x.source.includes("Playbook");
+  const matching = items.filter((r) => {
+    const guards = guardsOf(r);
     return (
-      (filter === "all" ||
-        (filter === "pending"
-          ? x.ready
-          : filter === "profile"
-            ? x.impact !== "Guide" &&
-              (x.mode === "auto" || (x.mode === x.want && x.mode !== "protect"))
-            : filter === "guide"
-              ? x.impact === "Guide"
-              : filter === "available"
-                ? x.supported
-                : !x.supported && x.impact !== "Guide"))
+      (!view || view(r)) &&
+      (!query || searchText(r, guards).includes(query)) &&
+      (r.key === kept || passes(r, filter, guards))
     );
   });
-  const filtered=!!query||filter!=="all";
-  const filters: Record<string, string> = {
-    all: "All settings",
-    pending: "Pending changes",
-    guard:"Feature protected",
-    reset:"Changed back",
-    caution:"Caution",
-    restart:"Restart or sign out",
-    admin:"Requires admin",
-    playbook:"Playbook source",
-    profile: "In profile",
-    available: "Available",
-    guide: "Guides only",
-    blocked: "Unavailable",
-  };
+  const results = matching
+    .filter((r) => level === "all" || r.evidence === level)
+    .sort(byEvidence);
+  const filtered = !!query || filter !== "all" || level !== "all";
+  const flat = filtered || !!view;
+
+  const opening = flat
+    ? results
+    : results.filter((r) => r.category === firstGroup);
+  const inspected =
+    results.find(({ key }) => key === selected) ??
+    opening.find((r) => r.name.toLowerCase() === query) ??
+    (flat ? undefined : opening.find((r) => r.ready)) ??
+    opening[0];
+
+  function toggle(r: Choice) {
+    select(r.key);
+    keep(r.key);
+    app.setMode(r.key, isChosen(r) ? "protect" : "auto");
+  }
+  function filterBy(next: string) {
+    keep(undefined);
+    limit(next);
+  }
+  function clear() {
+    search("");
+    filterBy("all");
+    chooseLevel("all");
+  }
+  const heading = flat && (
+    <div className="pcHeading">
+      <h2 aria-live="polite">
+        {results.length} {results.length === 1 ? "result" : "results"}
+      </h2>
+      {filtered && (
+        <button className="text" onClick={clear}>
+          Clear filters
+        </button>
+      )}
+    </div>
+  );
+  const list = (label: string, rows: Choice[]) => (
+    <SettingList
+      label={label}
+      selected={inspected?.key}
+      select={select}
+      items={rows.map((r) => ({
+        key: r.key,
+        name: r.name,
+        level: r.evidence,
+        ...rowState(r, guardsOf(r)),
+        toggle: (tabIndex) => (
+          <RowToggle
+            r={r}
+            held={guardsOf(r).length > 0}
+            busy={app.busy}
+            tabIndex={tabIndex}
+            toggle={() => toggle(r)}
+          />
+        ),
+      }))}
+    />
+  );
   return (
     <section className="pc">
-      <div className="toolbar">
-        <div className="scope">
-          <Layers />
-          {profile}
+      <div className="pcBar">
+        <ProfileSelect app={app} />
+        <div className="pcSearch">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search all PC settings"
+            placeholder={view ? "Search this topic" : "Search settings"}
+            value={term}
+            onChange={(e) => search(e.target.value)}
+          />
         </div>
-        <p>
-          {excluded
-            ? `Feature protection excludes ${excluded} profile ${excluded===1?"choice":"choices"}. Review includes all categories.`
-            : "Review covers the entire Windows profile, including hidden categories."}
-        </p>
-        <button className="primary" disabled={!count || busy} onClick={review}>
-          {count
-            ? "Review " + count + (count === 1 ? " change" : " changes")
+        <select
+          value={filter}
+          aria-label="Filter PC settings"
+          onChange={(e) => filterBy(e.target.value)}
+        >
+          {Object.entries(filters).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <button
+          className="primary"
+          disabled={!pending || app.busy}
+          title="Covers your whole Windows profile, not only what’s listed here"
+          onClick={() => app.open({ kind: "review", scope: "windows" })}
+        >
+          {pending
+            ? "Review " + pending + (pending === 1 ? " change" : " changes")
             : "No changes ready"}
-          <ArrowRight />
+          {pending > 0 && <ArrowRight aria-hidden="true" />}
         </button>
       </div>
-      <div className="pcFind">
-            <div>
-              <Search />
-              <input
-                type="search"
-                aria-label="Search all PC settings"
-                placeholder={category||view?"Search this category":"Search all PC settings"}
-                value={term}
-                onChange={(e) => search(e.target.value)}
-              />
-            </div>
-            <select
-              value={filter}
-              aria-label="Filter PC settings"
-              onChange={(e) => limit(e.target.value)}
-            >
-              {Object.entries(filters).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {k === "all" && query ? "All settings" : v}
-                </option>
-              ))}
-            </select>
+      <EvidenceFilter items={matching} level={level} choose={chooseLevel}>
+        {excluded > 0 && (
+          <button
+            className="heldBack"
+            title="Protected features keep these choices from being applied. Open them to change that."
+            onClick={() => app.navigate({ page: "windows", view: "protected" })}
+          >
+            <ShieldCheck aria-hidden="true" />
+            {excluded} {excluded === 1 ? "choice" : "choices"} held back
+          </button>
+        )}
+      </EvidenceFilter>
+      {!inspected ? (
+        <>
+          {heading}
+          <div className="nothing">
+            <p>Nothing matches.</p>
+            <span>Try a different search or clear the filters.</span>
           </div>
-      {filtered||category||view?<><div className="pcHeading"><h2 aria-live="polite">{results.length} {results.length===1?"result":"results"}</h2>
-        {filtered&&<button className="text" onClick={()=>{search("");limit("all")}}>Clear filters</button>}</div>
-        {!results.length?<div className="panel empty">Nothing here. Try a different search or clear the filters.</div>:<div className="pcCards">{results.map(r=><Card key={r.id} r={r} toggle={toggle} busy={busy}/>)}</div>}
-      </>:<div className="pcGroups">
-       {Object.entries(groups).map(([category,[Icon,description]])=>{
-         const rows=items.filter(r=>r.category===category);
-         if(!rows.length)return null;
-         const pending=rows.filter(r=>r.ready).length;
-         const matched=rows.filter(r=>r.supported&&r.mode==="auto"&&r.now===r.want).length;
-         return <details className="pcGroup" key={category}>
-          <summary>
-            <span className="categoryIcon"><Icon/></span>
-            <span className="topic"><strong>{category}</strong><span>{description}</span></span>
-            <span className={pending?"accent":matched?"good":""}>{pending?pending+" to review":matched?matched+" already set":rows.length+" options"}</span>
-            <ChevronDown/>
-          </summary>
-          <div className="pcCards">{rows.map(r=><Card key={r.id} r={r} toggle={toggle} busy={busy}/>)}</div>
-         </details>
-       })}
-      </div>}
+        </>
+      ) : (
+        <Workbench
+          inspector={
+            <WindowsInspector
+              key={inspected.key}
+              app={app}
+              r={inspected}
+              guards={guardsOf(inspected)}
+              toggle={() => toggle(inspected)}
+            />
+          }
+        >
+          {heading}
+          {flat
+            ? list("Settings", results)
+            : groups.map(({ name, note }) => {
+                const rows = results.filter((r) => r.category === name);
+                if (!rows.length) return null;
+                const ready = rows.filter((r) => r.ready).length;
+                return (
+                  <details
+                    className="pcGroup"
+                    key={name}
+                    open={name === firstGroup}
+                  >
+                    <summary>
+                      <ChevronDown aria-hidden="true" />
+                      <strong>{name}</strong>
+                      <span className={ready ? "accent" : ""}>
+                        {ready ? ready + " to review" : rows.length}
+                        {!ready && (
+                          <span className="visuallyHidden"> settings</span>
+                        )}
+                      </span>
+                    </summary>
+                    <p>{note}</p>
+                    {list(name, rows)}
+                  </details>
+                );
+              })}
+        </Workbench>
+      )}
     </section>
+  );
+}
+
+/** Adds a setting to the profile or takes it out. Named after the setting itself. */
+function RowToggle({
+  r,
+  held,
+  busy,
+  tabIndex,
+  toggle,
+}: {
+  r: Choice;
+  held: boolean;
+  busy: boolean;
+  tabIndex: number;
+  toggle: () => void;
+}) {
+  const chosen = isChosen(r);
+  if (isGuide(r) || !(r.supported || chosen)) return null;
+  return (
+    <button
+      type="button"
+      className="choosePC"
+      tabIndex={tabIndex}
+      disabled={busy || (held && !chosen)}
+      aria-pressed={chosen}
+      aria-label={r.name}
+      title={
+        chosen
+          ? "In your profile. Click to remove it"
+          : held
+            ? "Held back by Protected features"
+            : "Add to your profile"
+      }
+      onClick={toggle}
+    >
+      {chosen ? <Check /> : held ? <ShieldCheck /> : <Plus />}
+    </button>
+  );
+}
+
+const takesEffect: Record<string, string> = {
+  "Next game": "Takes effect in your next game",
+  Restart: "Takes effect after a restart",
+  "Sign out": "Takes effect after you sign out",
+  "Current plan": "Applies to the power plan you use now",
+  Immediate: "Takes effect right away",
+  Shutdown: "Takes effect at the next shutdown",
+  "New connections": "Applies to new connections",
+  "Next launch": "Takes effect the next time the app starts",
+  "Next run": "Takes effect before its next scheduled run",
+};
+
+function WindowsInspector({
+  app,
+  r,
+  guards,
+  toggle,
+}: {
+  app: Atrium;
+  r: Choice;
+  guards: string[];
+  toggle: () => void;
+}) {
+  const guide = isGuide(r),
+    chosen = isChosen(r);
+  return (
+    <Inspector name={r.name} context={r.category}>
+      {guide ? (
+        <Transition now="Up to you" caption="Guide only" />
+      ) : !r.supported ? (
+        <Transition now="Unavailable" caption="On this PC" />
+      ) : isSet(r) ? (
+        <Transition now={r.target} caption="Already set" />
+      ) : (
+        <Transition
+          now={current(r)}
+          after={r.target}
+          caption={
+            r.ready
+              ? "After you apply"
+              : guards.length
+                ? "Held back"
+                : "If you add it"
+          }
+        />
+      )}
+      {guide && <p className="standing">Atrium won’t apply this for you.</p>}
+      {!guide && !r.supported && (
+        <p className="standing">
+          {r.issue ?? "Windows could not verify this setting"}
+        </p>
+      )}
+      {r.reset && r.ready && (
+        <p className="standing warn">
+          <RotateCcw aria-hidden="true" />
+          Changed back. Something changed it after Atrium applied it.
+        </p>
+      )}
+      {guards.length > 0 && (
+        <p className="standing">
+          <ShieldCheck aria-hidden="true" />
+          Skipped to protect {guards.join(", ")}.
+        </p>
+      )}
+      {!guide && (r.supported || chosen) && (
+        <div className="control">
+          <button
+            type="button"
+            className={chosen ? "profileToggle chosen" : "profileToggle"}
+            disabled={app.busy || (guards.length > 0 && !chosen)}
+            onClick={toggle}
+          >
+            {chosen ? <Minus /> : <Plus />}
+            {chosen ? "Remove from profile" : "Add to profile"}
+          </button>
+          <p>
+            {takesEffect[r.when] ?? r.when}.
+            <br />
+            {r.admin
+              ? "Changes this PC, so Windows asks for approval."
+              : "Changes your account only."}
+          </p>
+        </div>
+      )}
+      <Answers
+        changes={r.why}
+        helps={r.evidenceNote}
+        level={r.evidence}
+        costs={r.risk}
+        caution={r.impact === "Caution"}
+      />
+      <Proof setting={r} />
+      <OwnTests
+        app={app}
+        settingKey={r.key}
+        invite={!guide && r.supported && r.evidence !== "preference"}
+      />
+      <PCDetails r={r} />
+    </Inspector>
   );
 }
 
 function reviewRow(r: Choice) {
   return (
     <div key={r.key} className="reviewPC">
-      <strong>{r.name}</strong>
-      <small>
-        {r.current ?? r.now ?? "Windows default"} → {r.target} ·{" "}
-        {r.admin ? "Admin" : "Your account"} · {r.when}
-      </small>
+      <div className="reviewHead">
+        <strong>{r.name}</strong>
+        <span>
+          <Shift from={current(r)} to={r.target} />
+        </span>
+      </div>
       <p>{r.why}</p>
-      <p className="pcRisk">
-        <span className={r.impact === "Caution" ? "warn" : ""}>
-          {r.impact === "Caution" ? "Caution" : "Trade-off"}
-        </span>{" "}
+      <p className={r.impact === "Caution" ? "caution" : undefined}>
+        {r.impact === "Caution" && (
+          <span className="cautionMark">
+            <TriangleAlert aria-hidden="true" />
+            Caution
+          </span>
+        )}
         {r.risk}
       </p>
-      <PCDetails r={r} />
+      <details className="reviewMore">
+        <summary>
+          <EvidenceTag level={r.evidence} />
+          <span>
+            {r.admin ? "Admin" : "Your account"} · {r.when}
+          </span>
+          <ChevronDown aria-hidden="true" />
+        </summary>
+        <p>{r.evidenceNote}</p>
+        <ProofList setting={r} />
+        <PCDetails r={r} />
+      </details>
     </div>
   );
 }
 
+// People notice when these change, even though nothing breaks.
+const noticeable = ["game-capture-off", "power-display"];
+
 export function PCReview({ rows }: { rows: Choice[] }) {
-  if (rows.length <= 4) return <>{rows.map(reviewRow)}</>;
-  const has = (...ids: string[]) => rows.some((r) => ids.includes(r.id));
-  const risks = [
-    rows.some(
-      (r) => r.id.startsWith("service-x") || r.id === "service-gamingservices",
-    ) &&
-      "Xbox sign-in, online play, cloud saves or Game Pass games may stop working.",
-    has("game-capture-off", "capture-policy") &&
-      "Game Bar recording will be disabled.",
-    rows.some((r) => r.id.startsWith("access-")) &&
-      "Some keyboard accessibility shortcuts will stop working.",
-    has("service-timeout", "app-timeout", "end-tasks") &&
-      "Shorter shutdown times can cause unsaved work to be lost.",
-    has("power-processor", "power-throttling") &&
-      "CPU heat, fan noise and power use can increase.",
-    has("recall") && "Windows may delete existing Recall snapshots.",
-    has("power-display") &&
-      "The display stays on when plugged in. This increases OLED wear.",
-    has("vbs-on", "memory-integrity-on") &&
-      "Check driver compatibility first. Some devices or Windows may fail to start.",
-  ].filter(Boolean);
+  const unproven = rows.filter((r) => r.evidence === "unproven").length;
+  const overview = (
+    <div className="reviewEvidence">
+      <EvidenceCounts rows={rows} />
+      {unproven > 0 && (
+        <p>
+          Nothing shows that the unproven{" "}
+          {unproven === 1 ? "change helps" : "changes help"} games. You can
+          remove {unproven === 1 ? "it" : "them"} on the Windows page.
+        </p>
+      )}
+    </div>
+  );
+  if (rows.length <= 4)
+    return (
+      <>
+        {overview}
+        {rows.map(reviewRow)}
+      </>
+    );
+  const tradeOffs = rows.filter(
+    (r) => r.impact === "Caution" || noticeable.includes(r.id),
+  );
   return (
     <div className="reviewList">
-      {risks.length > 0 && (
-        <div className="riskSummary">
-          <strong>Important trade-offs</strong>
+      {overview}
+      {tradeOffs.length > 0 && (
+        <div className="tradeOffs">
+          <strong>
+            <TriangleAlert aria-hidden="true" />
+            Important trade-offs
+          </strong>
           <ul>
-            {risks.map((risk, i) => (
-              <li key={i}>{risk}</li>
+            {tradeOffs.map((r) => (
+              <li key={r.id}>
+                <b>{r.name}:</b> {r.risk}
+              </li>
             ))}
           </ul>
         </div>
       )}
       <p>Expand a category to see each change and its risks.</p>
-      {Object.keys(groups).map((cat) => {
+      {groups.map(({ name: cat }) => {
         const section = rows.filter((r) => r.category === cat);
         if (!section.length) return null;
         const caution = section.filter((r) => r.impact === "Caution").length;
@@ -481,7 +760,7 @@ export function PCReview({ rows }: { rows: Choice[] }) {
                 {section.length}
               </span>
             </summary>
-            {section.map(reviewRow)}
+            {section.sort(byEvidence).map(reviewRow)}
           </details>
         );
       })}

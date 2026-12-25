@@ -1,59 +1,66 @@
 .discovery {
-  border: 1px solid var(--border);
-  background: var(--card);
-  border-radius: 14px;
-  padding: 16px 20px;
-  margin: 18px 0;
+  margin: 8px 0;
+  border-block: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
-.discovery summary,
+.discovery > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 0 6px;
+  list-style: none;
+}
+.discovery > summary:hover {
+  color: var(--ink);
+}
+.discovery > summary svg {
+  color: var(--muted);
+}
+.discovery > summary svg:last-child {
+  width: 16px;
+  margin-left: auto;
+  transition: rotate 0.18s ease-out;
+}
+.discovery[open] > summary svg:last-child {
+  rotate: 180deg;
+}
+.discovery > :not(summary) {
+  margin-inline: 6px;
+}
 .discovery form,
 .discovery .folderItem {
   display: flex;
-  gap: 12px;
   align-items: center;
-}
-.discovery summary {
-  font-size: 16px;
-  cursor: pointer;
-}
-.discovery summary svg {
-  color: var(--accent);
-}
-.discovery summary svg:last-child {
-  margin-left: auto;
-}
-.discovery[open] summary svg:last-child {
-  transform: rotate(180deg);
+  gap: 12px;
 }
 .discovery input {
-  min-width: 0;
   flex: 1;
-  padding: 12px;
+  min-width: 0;
 }
 .discovery button {
-  flex-shrink: 0;
+  flex: none;
 }
 .discovery .folderItem {
   justify-content: space-between;
-  padding: 6px 0;
+  padding: 8px 0;
 }
 .discovery section {
-  border-top: 1px solid var(--border);
   padding: 14px 0;
+  border-top: 1px solid var(--border);
 }
 .discovery small {
   display: block;
-  color: var(--muted);
-  margin-top: 5px;
+  margin-top: 4px;
   font-size: 13px;
 }
 .discovery select {
   width: 100%;
-  max-width: 100%;
-  padding: 10px;
   margin-top: 10px;
 }
-.discovery [role="status"] {
-  color: var(--accent);
+.discovery h3 {
+  margin: 24px 0 0;
+}
+.discovery [role="status"]:not(:empty) {
+  margin-top: 14px;
 }

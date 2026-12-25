@@ -2,6 +2,8 @@
 // No script, registry target or command supplied by a profile is executable.
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { byEvidence, countEvidence, evidenceLevels } from "../src/evidence.mjs";
+import { evidence } from "./windows-evidence.mjs";
 const raw = (name) =>
   readFileSync(new URL("../" + name, import.meta.url), "utf8").replaceAll(
     "\r",
@@ -137,8 +139,8 @@ function game(
     define(
       "capture-policy",
       "Block game recording for all users",
-      "Prevent Windows game recording across accounts on a shared PC.",
-      "Other users also lose Game Bar recording. Leave this off to keep their preferences.",
+      "Blocks Game Bar recording for every account on this PC.",
+      "Can stop Game Bar from opening at all. Leave it off on Ryzen 9 X3D, which needs Game Bar to pick the right cores.",
       fields.filter((v) => v.hive === "HKLM"),
       source,
       "Caution",
@@ -172,8 +174,8 @@ group = "Gaming & input";
 game(
   "game-mode-on",
   "Windows Game Mode",
-  "Ask Windows to prioritize games while you play.",
-  "Background work may take longer. Gains depend on the game.",
+  "Puts the game first and holds back Windows Update while you play.",
+  "Background work such as video encoding can slow down while a game runs.",
   "Choice",
   "Next game",
 );
@@ -182,8 +184,8 @@ reg(
   28,
   "auto-game-mode",
   "Automatic Game Mode detection",
-  "Allow Windows to recognize games and use Game Mode automatically.",
-  "Some games may still need to be identified by Windows.",
+  "Lets Windows turn Game Mode on by itself when it recognizes a game.",
+  "Nothing to lose, but Windows Game Mode is the switch that matters.",
   "Choice",
   "Next game",
   "On",
@@ -191,8 +193,8 @@ reg(
 define(
   "windowed-games",
   "Windowed game optimizations",
-  "Lower display delay for supported DirectX 10 and 11 games in a window or borderless mode.",
-  "Some older games may flicker. This leaves your HDR and variable refresh choices alone.",
+  "Lowers input delay in DirectX 10 and 11 games that run in a window or borderless.",
+  "Can cause screen tearing when V-Sync is off, and a few older games misbehave.",
   [
     extra(
       "Software\\Microsoft\\DirectX\\UserGpuPreferences",
@@ -209,14 +211,14 @@ define(
 game(
   "gpu-scheduling",
   "GPU scheduling",
-  "Let a supported graphics card manage more of its own work. Some frame generation features need this.",
-  "An unsupported driver can ignore it. Check for stutter or instability after restarting.",
+  "Lets the graphics card manage its own work queue.",
+  "Uses some extra video memory. With 8 GB or less, turn it off if games stutter.",
 );
 game(
   "game-priority",
   "Game scheduling priority",
-  "Give games that use Windows multimedia scheduling more CPU priority.",
-  "Background audio or streaming may suffer. Games that skip this scheduler may see no change.",
+  "Raises the CPU priority of games that register with the Windows multimedia scheduler.",
+  "Voice chat, music and streaming can stutter when a registered game takes the lead.",
   "Review",
   "Restart",
   "Game priority",
@@ -224,8 +226,8 @@ game(
 game(
   "foreground-boost",
   "Foreground CPU boost",
-  "Favor the active window when Windows shares CPU time.",
-  "Streaming, voice chat or other background apps may become less responsive.",
+  "Gives the window you are using longer turns on the CPU, as Windows already does.",
+  "Costs an admin prompt and a restart for no change from the Windows default.",
   "Review",
   "Restart",
   "Foreground boost",
@@ -233,8 +235,8 @@ game(
 game(
   "mouse-accel-off",
   "Disable mouse acceleration",
-  "Make pointer movement more predictable in Windows and games that use its pointer settings.",
-  "Your desktop aim will feel different. Games using raw mouse input may be unaffected.",
+  "Pointer distance depends only on how far you move the mouse, not how fast.",
+  "The desktop pointer feels different until you get used to it.",
   "Review",
   "Sign out",
   "Off",
@@ -242,8 +244,8 @@ game(
 game(
   "game-capture-off",
   "Disable Game Bar recording",
-  "Avoid recording overhead if you never save Windows gameplay clips.",
-  "You lose background clips for this account. Keep recording if you use it.",
+  "Turns off Game Bar recording for your account.",
+  "You can no longer save clips with Game Bar.",
   "Review",
   "Next game",
   "Off",
@@ -253,15 +255,15 @@ reg(
   27,
   "controller-bar",
   "Disable the Game Bar controller shortcut",
-  "Avoid opening the overlay when you press the controller’s Xbox button.",
-  "That button no longer opens Game Bar.",
+  "Stops the Xbox button on a controller from opening Game Bar during a game.",
+  "You open Game Bar with Win + G instead.",
 );
 group = "Desktop & input";
 game(
   "menu-delay-off",
   "Instant menus",
-  "Open submenus as soon as you hover over them.",
-  "Accidental hovers can open menus. This changes desktop behavior only.",
+  "Opens submenus as soon as you point at them.",
+  "Passing over a menu can open it by accident.",
   "Choice",
   "Sign out",
   "No delay",
@@ -271,8 +273,8 @@ reg(
   21,
   "min-animate",
   "Reduce window animations",
-  "Skip the animation when you minimize or restore a window.",
-  "The transition may feel abrupt. This has no direct effect on game FPS.",
+  "Skips the animation when you minimize or restore a window.",
+  "Windows appear and vanish more abruptly.",
   "Choice",
   "Sign out",
   "Reduced",
@@ -282,8 +284,8 @@ reg(
   [18, 19],
   "visual-effects",
   "Simplify Windows effects",
-  "Reduce desktop animations and visual effects.",
-  "Changes several visual preferences together, including cues you may rely on.",
+  "Turns off most desktop animations, fades and shadows in one step.",
+  "Also turns off underlined shortcut letters and activating windows by hovering, if you use them.",
   "Review",
   "Sign out",
   "Performance",
@@ -293,26 +295,56 @@ reg(
   0,
   "taskbar-left",
   "Align taskbar to the left",
-  "Put Start and pinned apps at the left edge.",
-  "Changes where you reach for icons.",
+  "Moves Start and your pinned apps to the left edge.",
+  "Icons move away from where you are used to.",
   "Choice",
   "Sign out",
   "Left",
 );
-for (const [index, id, label, loss] of [
-  [1, "view", "Task View", "Use Win + Tab to switch desktops."],
-  [2, "search", "Search", "Press the Windows key and type to search."],
-  [3, "widgets", "Widgets", "Glanceable widgets disappear from the taskbar."],
-  [4, "chat", "Chat", "Open messaging from Start instead."],
-  [16, "copilot", "Copilot", "The app may still be installed."],
+for (const [index, id, label, why, risk] of [
+  [
+    1,
+    "view",
+    "Task View",
+    "Removes the Task View button to make room for other icons.",
+    "Win + Tab still opens it.",
+  ],
+  [
+    2,
+    "search",
+    "Search",
+    "Removes the search box to make room for other icons.",
+    "You press the Windows key and type to search instead.",
+  ],
+  [
+    3,
+    "widgets",
+    "Widgets",
+    "Removes the Widgets button from the taskbar.",
+    "Weather and news no longer show on the taskbar.",
+  ],
+  [
+    4,
+    "chat",
+    "Chat",
+    "Removes the old Chat button from the taskbar.",
+    "No known downside.",
+  ],
+  [
+    16,
+    "copilot",
+    "Copilot",
+    "Removes the older Copilot button from the taskbar.",
+    "Does not remove the Copilot app.",
+  ],
 ]) {
   reg(
     8,
     index,
     "hide-" + id,
     "Hide " + label + " on the taskbar",
-    "Make room for pinned games by hiding this shortcut.",
-    loss,
+    why,
+    risk,
     "Choice",
     "Sign out",
     "Hidden",
@@ -323,8 +355,8 @@ reg(
   5,
   "file-ext",
   "Show file extensions",
-  "See the difference between a settings file and an executable.",
-  "Renaming the extension can change how the file opens.",
+  "Shows whether a file is really a document or a program.",
+  "Renaming a file can change its type by accident.",
   "Choice",
   "Sign out",
   "Visible",
@@ -334,8 +366,8 @@ reg(
   6,
   "hidden",
   "Show hidden files",
-  "Find hidden game configuration folders more easily.",
-  "You may see files normally hidden to prevent accidental edits.",
+  "Shows hidden folders such as AppData, where many games keep their settings.",
+  "You also see files that Windows hides to prevent accidental edits.",
   "Choice",
   "Sign out",
   "Visible",
@@ -345,8 +377,8 @@ reg(
   7,
   "this-pc",
   "Open Explorer at This PC",
-  "Get straight to your drives when looking for game folders.",
-  "Home and recent files take an extra click.",
+  "Opens File Explorer on your drives instead of Home.",
+  "Recent files take one more click.",
   "Choice",
   "Sign out",
   "This PC",
@@ -354,8 +386,8 @@ reg(
 define(
   "classic-menu",
   "Classic right-click menu",
-  "Reach older Explorer commands without an extra click.",
-  "Newer shell commands can disappear. Windows updates may ignore this setting.",
+  "Brings back the full right-click menu without the extra click.",
+  "Some newer app entries disappear, and a Windows update can undo it.",
   [
     extra(
       "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",
@@ -374,26 +406,26 @@ reg(
   8,
   "lock-screen",
   "Skip the decorative lock screen",
-  "Show the sign-in prompt sooner on supported editions.",
-  "Hides lock screen widgets and images for all accounts. Sign-in is still required.",
+  "Goes straight to the sign-in prompt.",
+  "Applies to every account. You still have to sign in.",
   "Review",
   "Restart",
   "Skipped",
 );
 for (const [i, id, label, shortcut] of [
-  [9, "sticky", "Sticky Keys", "pressing Shift five times"],
-  [10, "toggle", "Toggle Keys", "holding Num Lock"],
-  [11, "filter", "Filter Keys", "holding right Shift"],
+  [9, "sticky", "Sticky Keys", "press Shift five times"],
+  [10, "toggle", "Toggle Keys", "hold Num Lock"],
+  [11, "filter", "Filter Keys", "hold the right Shift key"],
 ]) {
   reg(
     8,
     i,
     "access-" + id,
     "Disable " + label + " shortcut",
-    "Avoid prompts triggered by " + shortcut + " while playing.",
-    "Resets other preferences for " +
+    "Stops the " + label + " prompt when you " + shortcut + ".",
+    "Also turns " +
       label +
-      ". Keep your settings if you rely on this feature.",
+      " off and resets its options. Skip this if you use it.",
     "Caution",
     "Sign out",
     "Shortcut off",
@@ -404,8 +436,8 @@ reg(
   [12, 13],
   "dark",
   "Windows dark mode",
-  "Use a darker interface for Windows and supported apps.",
-  "Some apps ignore the theme or become harder to read.",
+  "Uses dark colors in Windows and in apps that support them.",
+  "A few apps ignore it or get harder to read.",
   "Choice",
   "Sign out",
   "Dark",
@@ -415,16 +447,16 @@ reg(
   14,
   "transparency",
   "Disable transparency",
-  "Use solid backgrounds for easier reading.",
-  "The desktop loses its translucent effects.",
+  "Replaces see-through backgrounds with solid ones.",
+  "The desktop loses its glass look.",
 );
 reg(
   8,
   15,
   "snap",
   "Disable Snap Assist",
-  "Avoid suggestions after placing a window beside a game.",
-  "You will need to arrange neighboring windows yourself.",
+  "Stops Windows from suggesting a second window after you snap one.",
+  "You place the neighboring window yourself.",
 );
 group = "Privacy & suggestions";
 reg(
@@ -432,8 +464,8 @@ reg(
   [0, 1],
   "diagnostics",
   "Limit Windows diagnostic data",
-  "Request the lowest diagnostic level allowed by this Windows edition.",
-  "Required diagnostics may still be sent. Support has less data for troubleshooting.",
+  "Sends Microsoft the least diagnostic data your edition allows.",
+  "Windows settings will say that your organization manages this option.",
   "Review",
   "Restart",
   "Minimum",
@@ -443,8 +475,8 @@ reg(
   [2, 3],
   "diag-loggers",
   "Reduce diagnostic logging",
-  "Stop two Windows telemetry logging sessions from starting at boot.",
-  "Reduces information available to troubleshoot issues.",
+  "Stops two Windows diagnostic logs from starting with the PC.",
+  "Less information is available when you troubleshoot a problem.",
   "Review",
   "Restart",
 );
@@ -453,24 +485,24 @@ reg(
   4,
   "ads-id",
   "Turn off the advertising ID",
-  "Limit personalized ads based on this Windows account.",
-  "Ads can still appear.",
+  "Stops apps from using your advertising ID to personalize ads.",
+  "You still see ads, only less tailored ones.",
 );
 reg(
   5,
   5,
   "usage",
   "Stop tracking app launches",
-  "Limit the app usage history Windows uses for suggestions.",
-  "Frequently used apps may be harder to find.",
+  "Stops Windows from tracking which apps you open.",
+  "Start can no longer show your most used apps.",
 );
 reg(
   5,
   [6, 7],
   "activity",
   "Limit activity history",
-  "Turn off the activity feed and publishing of activity records.",
-  "Cross-device activity features may stop working.",
+  "Stops Windows from saving and uploading a history of what you do.",
+  "Applies to every account and can stop features that link your devices.",
   "Review",
   "Restart",
 );
@@ -479,8 +511,8 @@ reg(
   8,
   "copilot-pc",
   "Disable legacy Copilot for all users",
-  "Apply the Windows Copilot policy across this PC.",
-  "May not affect the standalone Copilot app. Other accounts lose the integrated feature.",
+  "Applies the old policy that turned off Copilot in Windows.",
+  "Does not affect the Copilot app. Uninstall that in Settings > Apps.",
   "Review",
   "Restart",
 );
@@ -489,16 +521,16 @@ reg(
   9,
   "copilot-user",
   "Disable legacy Copilot for this account",
-  "Hide the integrated assistant where the policy is supported.",
-  "Newer standalone Copilot apps may ignore this policy.",
+  "Applies the old policy that turned off Copilot for your account.",
+  "Does not affect the Copilot app. Uninstall that in Settings > Apps.",
 );
 reg(
   5,
   10,
   "recall",
   "Disable Recall snapshots",
-  "Prevent Recall from saving screen snapshots on compatible PCs.",
-  "You cannot search past screen activity. Existing snapshots may be removed by Windows.",
+  "Stops Recall from saving pictures of your screen on Copilot+ PCs.",
+  "Deletes the snapshots you already have, and undo cannot bring them back.",
   "Caution",
   "Restart",
 );
@@ -507,8 +539,8 @@ reg(
   11,
   "click-to-do",
   "Disable Click to Do",
-  "Remove screen-based AI quick actions on supported devices.",
-  "Text and image shortcuts from Click to Do become unavailable.",
+  "Turns off the AI actions for text and images on your screen.",
+  "Every account on this PC loses Click to Do.",
   "Choice",
   "Restart",
 );
@@ -517,32 +549,32 @@ reg(
   12,
   "web-search",
   "Hide web suggestions in Start",
-  "Keep Windows search focused on local results.",
-  "You may need to search the web separately.",
+  "Keeps web results out of Start search.",
+  "File Explorer also stops suggesting your earlier searches.",
 );
 reg(
   5,
   13,
   "start-suggest",
   "Hide Start recommendations",
-  "Reduce promotional suggestions in Start.",
-  "You may miss useful recommendations.",
+  "Hides tips and app promotions in Start.",
+  "New apps and recent files can still appear there.",
 );
 reg(
   5,
   14,
   "start-account",
   "Reduce Start account prompts",
-  "Show fewer account notifications in the Start menu.",
-  "Some account reminders may be less visible.",
+  "Hides account reminders in the Start menu.",
+  "You can miss a reminder about backup or account security.",
 );
 reg(
   5,
   15,
   "ai-apps",
   "Block apps from using Windows AI models",
-  "Limit access to system text and image generation features.",
-  "Apps relying on these models may lose features.",
+  "Stops apps from using the AI models built into Windows.",
+  "Text and image features that need those models stop working for every account.",
   "Review",
   "Restart",
   "Denied",
@@ -552,8 +584,8 @@ reg(
   [16, 17, 18, 19],
   "dictionary",
   "Limit typing personalization",
-  "Restrict learning from typed words, handwriting and contacts.",
-  "Suggestions and handwriting recognition may be less accurate.",
+  "Stops Windows from learning from your typing, handwriting and contacts.",
+  "Word suggestions and handwriting recognition get less accurate.",
   "Review",
 );
 reg(
@@ -561,53 +593,53 @@ reg(
   20,
   "search-history",
   "Disable device search history",
-  "Keep recent queries out of personalized search.",
-  "You lose recent search suggestions.",
+  "Stops Windows from keeping your recent searches on this device.",
+  "Earlier searches no longer appear as suggestions.",
 );
 reg(
   5,
   [21, 22],
   "cloud-search",
   "Disable cloud search",
-  "Exclude Microsoft and work account results from Windows Search.",
-  "Online files and work results may be harder to find.",
+  "Keeps OneDrive, Outlook and work results out of Windows search.",
+  "You look for online files in their own app instead.",
 );
 reg(
   5,
   [23, 24, 25],
   "suggested-apps",
   "Stop suggested apps",
-  "Reduce suggested apps and silent promotional installs.",
-  "You may miss app recommendations.",
+  "Stops Windows from suggesting apps and installing promoted ones.",
+  "You no longer get app recommendations.",
 );
 reg(
   5,
   [26, 27, 28, 29, 30, 31],
   "tips",
   "Reduce Windows tips and ads",
-  "Cut down on setup suggestions, promotions and tips.",
-  "New Windows features may be less discoverable.",
+  "Turns off tips, setup reminders and promotions across Windows.",
+  "You hear less about new Windows features.",
 );
 reg(
   5,
   [32, 33],
   "spotlight",
   "Hide lock screen tips",
-  "Reduce promotional overlays on the lock screen.",
-  "You lose Spotlight tips and information.",
+  "Removes tips and promotions from the lock screen.",
+  "The facts about Spotlight pictures go too.",
 );
 guide(
   "block-programs",
   "Block telemetry programs",
-  "The Playbook attempts to prevent three diagnostic programs from running.",
-  "This can disrupt compatibility checks. Atrium leaves executable redirection untouched.",
+  "The Playbook stops three diagnostic programs from starting.",
+  "Can break compatibility checks before a Windows upgrade. Atrium does not do this.",
   "5-privacy.yml",
 );
 guide(
   "hosts",
   "Telemetry domain block list",
-  "The Playbook blocks six diagnostic domains using the hosts file.",
-  "Shared endpoints may also serve troubleshooting tools. Atrium does not edit the hosts file.",
+  "The Playbook blocks six diagnostic addresses in the hosts file.",
+  "Can break tools that share those addresses. Atrium does not edit the hosts file.",
   "Update-HostsTelemetryBlocks.ps1",
 );
 
@@ -617,9 +649,9 @@ reg(
   0,
   "power-throttling",
   "Disable power throttling",
-  "Let background processes use more of the CPU when busy.",
-  "Battery drain, temperatures and competition with games can increase.",
-  "Review",
+  "Stops Windows from slowing down background apps to save power.",
+  "Background apps then compete with your game, and laptops run hotter and empty faster.",
+  "Caution",
   "Restart",
 );
 reg(
@@ -627,8 +659,8 @@ reg(
   1,
   "usb-global",
   "Clear the old USB suspend override",
-  "Return global USB power behavior to the active plan.",
-  "Some USB devices may sleep again.",
+  "Removes an old override that stops USB devices from sleeping.",
+  "Idle USB devices can sleep again, which is the Windows default.",
   "Review",
   "Restart",
   "System default",
@@ -636,8 +668,8 @@ reg(
 define(
   "kernel-memory",
   "Keep more system code in memory",
-  "Reduce paging of some Windows components on systems with at least 8 GB of memory.",
-  "Leaves less memory available for games and can worsen memory pressure.",
+  "Keeps Windows drivers and system code in memory instead of the page file.",
+  "Leaves less memory for games, which can cause stutter when memory runs low.",
   [
     extra(
       "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management",
@@ -652,48 +684,49 @@ define(
   "Restart",
   "Resident",
 );
-for (const [id, name, why, risk] of [
+for (const [id, name, why, risk, impact = "Review"] of [
   [
     "usb",
     "Keep USB devices awake",
-    "Avoid idle power transitions for USB devices.",
-    "Connected devices can draw more power.",
+    "Keeps idle USB devices awake while the PC runs on AC power.",
+    "Uses a little more power. Microsoft advises against it as a general setting.",
   ],
   [
     "pcie",
     "Reduce PCI Express power saving",
-    "Avoid power transitions on the graphics and expansion bus.",
-    "Can increase idle heat and power draw.",
+    "Keeps the links to the graphics card, SSD and capture card fully awake on AC power.",
+    "Uses more power and adds heat when the PC is idle.",
   ],
   [
     "processor",
     "Performance CPU limits",
-    "Request full minimum and maximum CPU performance and keep cores available on AC power.",
-    "Can increase heat and fan noise. Skipped on multi-chip X3D processors with more than eight cores.",
+    "Holds the processor at full clock speed and stops cores from parking on AC power.",
+    "Adds heat, power use and fan noise, even when the PC is idle.",
+    "Caution",
   ],
   [
     "display",
     "Keep the screen awake",
-    "Avoid screen blanking while plugged in.",
-    "Static images increase OLED wear. This conflicts with the five-minute OLED option.",
+    "Keeps the screen on while the PC runs on AC power.",
+    "A still picture can burn in on OLED. Replaces the five-minute OLED timeout.",
   ],
   [
     "standby",
     "Prevent automatic sleep",
-    "Keep long downloads and unattended tasks running on AC power.",
-    "The computer stays awake until you put it to sleep.",
+    "Stops the PC from going to sleep by itself on AC power.",
+    "It keeps using power until you put it to sleep.",
   ],
   [
     "disk",
     "Keep disks awake",
-    "Avoid spin-up delays on hard drives while plugged in.",
-    "Increases energy use. SSDs may see little benefit.",
+    "Keeps hard drives spinning on AC power.",
+    "Hard drives use more power and make more noise.",
   ],
   [
     "oled",
     "Five-minute OLED timeout",
-    "Turn the screen off after five idle minutes on AC and battery to reduce static image exposure.",
-    "The screen may turn off while reading. This conflicts with keeping the screen awake.",
+    "Turns the screen off after five idle minutes.",
+    "The screen can go dark while you read or watch. Replaces Keep the screen awake.",
   ],
 ])
   define(
@@ -717,7 +750,7 @@ for (const [id, name, why, risk] of [
     ),
     "Playbook · " +
       (id === "oled" ? "8-configure-windows.yml" : "Set-ChamberPowerPlan.ps1"),
-    "Review",
+    impact,
     "Current plan",
     id === "oled"
       ? "5 minutes"
@@ -730,8 +763,8 @@ for (const [id, name, why, risk] of [
 define(
   "oled-bar",
   "Auto-hide the taskbar",
-  "Reduce static elements on OLED screens.",
-  "Move the pointer to the screen edge to see pinned apps.",
+  "Hides the taskbar until you move the pointer to the edge.",
+  "Reaching a pinned app takes a moment longer.",
   [extra("Explorer", "Taskbar", "shell", "3")],
   "Playbook · Enable-OledSafety.ps1",
   "Choice",
@@ -741,8 +774,8 @@ define(
 define(
   "fast-start",
   "Disable Fast Startup",
-  "Allow a fresh driver start after shutdown while retaining hibernation.",
-  "Booting after shutdown can take longer.",
+  "Makes Shut down a full shutdown, so Windows and drivers start fresh next time.",
+  "Starting the PC takes longer.",
   [
     extra(
       "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power",
@@ -760,22 +793,22 @@ define(
 guide(
   "scheme",
   "Chamber power plan and hibernation",
-  "The setup script creates a separate power plan and turns off hibernation on desktops.",
-  "Replacing an existing plan could erase custom settings. Atrium adjusts the active plan above and keeps hibernation available.",
+  "The setup script creates its own power plan and turns off hibernation on desktops.",
+  "Replacing your plan can erase custom settings. Atrium changes single values in the plan you use and keeps hibernation.",
   "Set-ChamberPowerPlan.ps1",
 );
 guide(
   "boot",
   "Boot options",
-  "The Playbook changes how processors keep time at startup, hides the boot animation and skips the boot menu delay.",
-  "These settings can complicate recovery or choosing another operating system. Atrium leaves the boot configuration intact.",
+  "The Playbook changes how Windows keeps time, hides the boot animation and skips the boot menu delay.",
+  "Can make recovery or starting another system harder. Atrium never edits boot settings.",
   "2-bcd.yml",
 );
 guide(
   "ntfs",
   "Last-access timestamps",
-  "The Playbook reduces file metadata updates on NTFS drives.",
-  "Tools relying on access dates can lose information that undo cannot reconstruct.",
+  "The Playbook stops Windows from noting when a file was last opened.",
+  "Backup and cleanup tools can rely on those dates, and undo cannot bring them back.",
   "4-registry.yml",
 );
 reg(
@@ -783,8 +816,8 @@ reg(
   9,
   "service-timeout",
   "Shorter service shutdown",
-  "Wait 1.5 seconds for services at shutdown.",
-  "Services may have insufficient time to save data.",
+  "Gives services only 1.5 seconds to stop when Windows shuts down.",
+  "A service that is still saving, such as a database or sync tool, can lose data.",
   "Caution",
   "Restart",
   "1.5 seconds",
@@ -794,8 +827,8 @@ reg(
   10,
   "hung-app",
   "Earlier frozen app detection",
-  "Mark apps as unresponsive after two seconds.",
-  "Busy apps can look frozen when they are still working.",
+  "Marks an app as not responding after two seconds instead of five.",
+  "A game that pauses to load can look frozen and tempt you to close it.",
   "Review",
   "Sign out",
   "2 seconds",
@@ -805,8 +838,8 @@ reg(
   11,
   "app-timeout",
   "Shorter app shutdown",
-  "Wait two seconds for apps at sign-out.",
-  "Slow apps may not finish saving.",
+  "Gives apps only two seconds to close when you sign out.",
+  "An app that is still saving can lose your work.",
   "Caution",
   "Sign out",
   "2 seconds",
@@ -816,8 +849,8 @@ reg(
   12,
   "end-tasks",
   "Auto-close unresponsive apps",
-  "Reduce shutdown prompts for stuck apps.",
-  "Unsaved work may be lost. Restoring the setting cannot recover lost work.",
+  "Closes apps that block a shutdown without asking you first.",
+  "Unsaved work is gone for good, and undo cannot bring it back.",
   "Caution",
   "Sign out",
   "Auto-close",
@@ -826,9 +859,9 @@ group = "Network & updates";
 game(
   "network-throttle-off",
   "Remove multimedia network throttling",
-  "Lift the Windows multimedia packet cap where it applies.",
-  "CPU load can rise under heavy traffic. Lower ping is not guaranteed.",
-  "Review",
+  "Lifts a cap on network packets that Windows applies while sound or video plays.",
+  "An independent test found that network drivers held up the processor longer without the cap.",
+  "Caution",
   "Restart",
   "Uncapped",
 );
@@ -837,8 +870,8 @@ reg(
   [14, 15],
   "tcp-default",
   "Clear legacy TCP delay overrides",
-  "Remove two global overrides that can interfere with Windows defaults.",
-  "Existing custom network tuning will change.",
+  "Removes two old TCP settings that other tweaking tools add.",
+  "Custom network tuning is gone until you undo this.",
   "Review",
   "Restart",
   "System default",
@@ -848,8 +881,8 @@ reg(
   [16, 17],
   "socket-default",
   "Reset socket buffer overrides",
-  "Allow Windows to choose send and receive buffer sizes.",
-  "Network behavior may change for tuned applications.",
+  "Removes old network buffer sizes that other tweaking tools add.",
+  "Custom network tuning is gone until you undo this.",
   "Review",
   "Restart",
   "System default",
@@ -859,8 +892,8 @@ reg(
   37,
   "delivery",
   "Disable peer update sharing",
-  "Download updates without sharing update data with other PCs.",
-  "Other devices may need to download more data directly.",
+  "Stops this PC from sharing Windows updates with other PCs.",
+  "Other PCs at home download every update themselves.",
   "Review",
   "Restart",
 );
@@ -869,8 +902,8 @@ reg(
   22,
   "driver-search",
   "Limit automatic driver searches",
-  "Reduce unwanted driver replacements where Windows honors this option.",
-  "You may need to find drivers yourself. This does not block every driver update.",
+  "Asks Windows Update not to look for device drivers.",
+  "New devices may not work until you install a driver yourself, and Windows does not always honor this.",
   "Caution",
   "Restart",
   "Limited",
@@ -880,8 +913,8 @@ reg(
   23,
   "maintenance",
   "Restore automatic maintenance",
-  "Remove the old setting that prevents Windows maintenance.",
-  "Background maintenance may use resources when the PC is idle.",
+  "Removes an override that stops Windows from running its own upkeep.",
+  "Upkeep can use the disk while the PC is idle.",
   "Review",
   "Restart",
   "System default",
@@ -892,16 +925,16 @@ for (const [id, key, value, label, benefit, risk] of [
     "autotuninglevel",
     "normal",
     "Restore TCP auto-tuning",
-    "Let Windows adjust how much data it receives at once. This may help downloads on fast connections.",
-    "Overrides custom network tuning. Older routers may struggle with larger transfers.",
+    "Lets Windows size its download buffer to your connection.",
+    "Custom network tuning is gone until you undo this.",
   ],
   [
     "tcp-ecn",
     "ecncapability",
     "disabled",
     "Disable TCP congestion notifications",
-    "May help connections through older network equipment that mishandles these signals.",
-    "Compatible networks lose an early warning when busy. Lower ping is not guaranteed.",
+    "Stops Windows from using early congestion signals from routers.",
+    "If it was on, Windows loses an early warning on busy networks.",
   ],
 ]) {
   assert(pb(9).includes("netsh int tcp set global " + key + "=" + value));
@@ -920,8 +953,8 @@ for (const [id, key, value, label, benefit, risk] of [
 guide(
   "updates",
   "Automatic Windows updates",
-  "The optional Playbook policy stops automatic updates so you can choose when to install them.",
-  "Missing patches can expose the PC. Use Windows Update to schedule a restart instead.",
+  "The Playbook can stop automatic updates so you choose when to install them.",
+  "Missing security fixes leave the PC exposed. Pause updates or set active hours in Settings instead.",
   "7-security.yml",
 );
 group = "Background apps";
@@ -930,9 +963,9 @@ reg(
   38,
   "background",
   "Limit background Store apps",
-  "Reduce activity from closed Store apps.",
-  "Mail, Phone Link and other apps can stop syncing or sending notifications.",
-  "Review",
+  "Stops Store apps from running in the background.",
+  "Mail, Phone Link and similar apps can stop syncing and sending notifications.",
+  "Caution",
   "Restart",
   "Denied",
 );
@@ -941,8 +974,8 @@ reg(
   39,
   "edge-start",
   "Disable Edge startup boost",
-  "Avoid preloading Edge when you sign in.",
-  "Edge can open more slowly and show a managed settings notice.",
+  "Stops Edge from loading itself when you sign in.",
+  "The first Edge window opens more slowly, and Edge says your organization manages it.",
   "Choice",
   "Next launch",
 );
@@ -951,8 +984,8 @@ reg(
   40,
   "edge-run",
   "Close Edge background processes",
-  "Reduce Edge activity after its last window closes.",
-  "Extensions and notifications may stop until you reopen Edge.",
+  "Closes Edge completely when you close its last window.",
+  "Edge extensions and website notifications stop until you open it again.",
   "Review",
   "Next launch",
 );
@@ -961,8 +994,8 @@ reg(
   [0, 1, 2, 3],
   "search-priority",
   "Lower search indexing priority",
-  "Let other work go first while Windows builds its search index.",
-  "Search results may take longer to update.",
+  "Runs search indexing at the lowest priority.",
+  "New files take longer to show up in search.",
   "Review",
   "Restart",
   "Low",
@@ -972,8 +1005,8 @@ reg(
   [4, 5],
   "shell-priority",
   "Restore shell process priorities",
-  "Remove old priority overrides for the Windows interface and app broker.",
-  "Custom priorities for those processes will be lost until restored.",
+  "Removes priority overrides that other tools put on parts of the Windows desktop.",
+  "Custom priorities are gone until you undo this.",
   "Review",
   "Restart",
   "System default",
@@ -983,8 +1016,8 @@ reg(
   [6, 7],
   "compat-priority",
   "Lower compatibility check priority",
-  "Give foreground tasks priority over the compatibility scan.",
-  "Windows compatibility checks may take longer to finish.",
+  "Runs the Windows compatibility scan at the lowest priority.",
+  "The scan takes longer to finish.",
   "Review",
   "Restart",
   "Low",
@@ -994,8 +1027,8 @@ reg(
   8,
   "error-priority",
   "Lower crash reporting priority",
-  "Let other work go first while Windows handles an app crash.",
-  "Crash reporting can take longer.",
+  "Runs crash reporting at the lowest priority.",
+  "Crash reports take longer to finish.",
   "Review",
   "Restart",
   "Low",
@@ -1003,8 +1036,8 @@ reg(
 guide(
   "onedrive",
   "OneDrive removal and setup",
-  "The Playbook removes OneDrive and its setup startup entry.",
-  "Cloud-only files can become inaccessible locally. Check sync and backups before using Installed apps to uninstall.",
+  "The Playbook removes OneDrive and its startup entry.",
+  "Files that exist only in the cloud disappear from this PC. Check that everything has synced, then uninstall it in Settings > Apps > Installed apps.",
   "6-debloat.yml",
 );
 const apps = [
@@ -1015,116 +1048,141 @@ const apps = [
 guide(
   "inbox",
   "Preinstalled app cleanup",
-  "Use Installed apps to remove unused apps from the Playbook list. This can free storage.",
-  "App data may be lost. Reinstallation can require the Store. Review each app before uninstalling.",
+  "Uninstall preinstalled apps you never use in Settings > Apps > Installed apps.",
+  "An app’s data goes with it, and some apps only come back through the Microsoft Store.",
   "Invoke-BalancedDebloat.ps1",
   apps.slice(0, -2),
 );
 guide(
   "xbox-apps",
   "Xbox app cleanup",
-  "The optional Xbox list removes the launcher and overlay components.",
-  "Game Pass, sign-in, recording and cloud saves may stop working. Reinstallation may require the Store.",
+  "The optional Xbox list removes the Xbox app and Game Bar.",
+  "Breaks Game Pass, sign-in and cloud saves. Ryzen 9 X3D processors need Game Bar to pick the right cores.",
   "Invoke-BalancedDebloat.ps1",
   apps.slice(-2),
 );
 group = "Services";
+// Caution marks services that something on a home PC can depend on.
 const services = [
   [
-    "Diagnostic tracking",
-    "Reduce background diagnostics",
-    "Windows support will have less usage data.",
+    "diagnostic tracking",
+    "Stops the service that collects and sends diagnostic data.",
+    "Microsoft gets less to work with when you report a problem.",
+    "Review",
   ],
   [
     "Windows error reporting",
-    "Reduce activity after application crashes",
-    "You lose automatic error reports and some troubleshooting information.",
+    "Stops Windows from collecting details when an app crashes.",
+    "You lose the crash details that help find out why a game keeps crashing.",
+    "Caution",
   ],
   [
-    "Diagnostics collector",
-    "Avoid background diagnostic collection",
-    "Developer profiling tools may stop working.",
+    "diagnostics collector",
+    "Stops a collector that developer tools such as Visual Studio use.",
+    "Profiling in Visual Studio stops working.",
+    "Caution",
   ],
   [
-    "Device management messaging",
-    "Skip work or school device messages on a personal PC",
-    "Workplace or school management may break.",
+    "device management messages",
+    "Stops the service that receives messages from a company or school.",
+    "Breaks management on a work or school PC.",
+    "Caution",
   ],
   [
-    "Windows Insider",
-    "Skip Insider preview support",
-    "You may stop receiving Insider preview builds.",
+    "Windows Insider service",
+    "Stops the service that delivers Insider preview builds.",
+    "You stop getting Insider builds.",
+    "Review",
   ],
   [
     "Windows Search",
-    "Reduce disk usage from indexing",
-    "File and Outlook searches may slow down or miss results.",
+    "Stops Windows from indexing your files.",
+    "Searching in Start, File Explorer and Outlook gets slow and can miss files.",
+    "Caution",
   ],
   [
     "SysMain",
-    "Avoid preloading apps you rarely use",
-    "Frequently used apps may load more slowly.",
+    "Stops Windows from preloading the apps you use most.",
+    "Apps and games can take longer to start, most of all from a hard drive.",
+    "Caution",
   ],
   [
-    "Media sharing",
-    "Stop legacy media library sharing",
-    "Other devices may no longer see your media.",
+    "media sharing",
+    "Stops Windows Media Player from sharing your library.",
+    "TVs and other devices can no longer play media from this PC that way.",
+    "Review",
   ],
   [
-    "Touch keyboard and handwriting",
-    "Skip input components on desktops without touch",
-    "Touch, pen and on-screen input can stop working.",
+    "touch keyboard and handwriting",
+    "Stops the service behind the touch keyboard and pen input.",
+    "Breaks Japanese, Chinese and Korean typing, the emoji panel, clipboard history and voice typing.",
+    "Caution",
   ],
   [
-    "Downloaded maps",
-    "Prevent offline map maintenance",
-    "Offline maps may become outdated or unavailable.",
+    "downloaded maps",
+    "Stops Windows from managing offline maps.",
+    "Apps can no longer use downloaded maps.",
+    "Review",
   ],
   [
-    "Program compatibility assistant",
-    "Avoid background checks for older programs",
-    "Older games may lose automatic compatibility fixes.",
+    "program compatibility assistant",
+    "Stops Windows from watching for older programs that have problems.",
+    "Older games lose automatic compatibility fixes.",
+    "Caution",
   ],
   [
     "Remote Registry",
-    "Limit remote registry administration",
-    "Remote IT tools may stop working.",
+    "Blocks remote access to the registry of this PC.",
+    "Remote support tools used at work may need it.",
+    "Review",
   ],
   [
-    "Telephony",
-    "Avoid legacy phone support",
-    "Some calling software or VPN connections may fail.",
+    "telephony",
+    "Stops support for phone and modem software.",
+    "VPN connections and calling apps can fail.",
+    "Caution",
   ],
-  ["Fax", "Skip unused fax support", "Windows fax features stop working."],
   [
-    "Retail demo",
-    "Prevent retail demonstration features",
-    "Retail demo mode will not work.",
+    "fax",
+    "Stops the Windows fax service.",
+    "Windows can no longer send or receive faxes.",
+    "Review",
+  ],
+  [
+    "retail demo",
+    "Stops the service that runs the demo on display PCs in shops.",
+    "No known downside at home.",
+    "Review",
   ],
   [
     "Xbox sign-in",
-    "Avoid Xbox sign-in activity if you never use Xbox services",
-    "Xbox and Game Pass sign-in can fail.",
+    "Stops the service that signs you in to Xbox.",
+    "Game Pass and Microsoft Store games can no longer sign in.",
+    "Caution",
   ],
   [
     "Xbox game saves",
-    "Avoid background syncing when you don’t play Xbox games",
-    "Cloud saves may fall out of date.",
+    "Stops Xbox cloud saves.",
+    "Progress no longer syncs, so another PC or a reinstall can lose it.",
+    "Caution",
   ],
   [
     "Xbox networking",
-    "Stop Xbox networking support",
-    "Xbox multiplayer and party chat may fail.",
+    "Stops the Xbox networking service.",
+    "Party chat and multiplayer in Xbox games can fail.",
+    "Caution",
   ],
   [
     "Xbox accessory management",
-    "Avoid Xbox accessory background activity",
-    "Controller configuration and firmware updates may fail.",
+    "Stops the service that manages Xbox accessories.",
+    "Xbox controllers can lose their settings, updates and some features.",
+    "Caution",
   ],
   [
     "Gaming Services",
-    "Keep Game Pass services from starting if you only play outside the Microsoft Store",
-    "Store and Game Pass games may stop launching.",
+    "Stops the service that installs and starts Game Pass games.",
+    "Game Pass games and many Microsoft Store games will not start.",
+    "Caution",
   ],
 ];
 const svc = [
@@ -1134,55 +1192,78 @@ const svc = [
 ];
 assert.equal(services.length, svc.length);
 for (const [i, [, key]] of svc.entries()) {
-  const [label, benefit, risk] = services[i];
+  const [label, why, risk, impact] = services[i];
   define(
     "service-" + key.toLowerCase().replaceAll(".", "-"),
     "Disable " + label,
-    benefit + ".",
+    why,
     risk,
     [extra("service", key, "service", "4", "HKLM")],
     "Playbook · 3-services.yml",
-    "Caution",
+    impact,
     "Restart",
     "Disabled",
   );
 }
 group = "Scheduled tasks";
 const tasks = [
-  "Compatibility appraiser",
-  "Program inventory",
-  "Compatibility patch database",
-  "Compatibility backup",
-  "Experience improvement reports",
-  "USB experience reports",
-  "Disk diagnostic data collection",
-  "Windows feedback prompts",
-  "Scenario feedback prompts",
+  [
+    "compatibility appraiser",
+    "Stops the scan that checks whether your apps are ready for the next Windows version.",
+    "Windows Update may not warn you about an app that will break.",
+  ],
+  [
+    "program inventory",
+    "Stops Windows from listing your installed programs for Microsoft.",
+    "Compatibility checks have less to work with.",
+  ],
+  [
+    "compatibility patch database",
+    "Stops Windows from updating its list of fixes for older programs.",
+    "An older game can miss a compatibility fix.",
+  ],
+  [
+    "app list backup",
+    "Stops Windows from noting your desktop apps for Windows Backup.",
+    "Windows Backup may not remember your apps when you move to a new PC.",
+  ],
+  [
+    "experience improvement reports",
+    "Stops usage reports from PCs that joined the improvement program.",
+    "Microsoft gets less data. Nothing on this PC changes.",
+  ],
+  [
+    "USB experience reports",
+    "Stops reports about the USB devices you connect.",
+    "Microsoft gets less data. Nothing on this PC changes.",
+  ],
+  [
+    "disk diagnostic data collection",
+    "Stops reports about your drives.",
+    "Microsoft gets less data. A separate task warns you about a failing drive.",
+  ],
+  [
+    "Windows feedback prompts",
+    "Stops Windows from asking for your feedback.",
+    "You open Feedback Hub yourself when you want to report something.",
+  ],
+  [
+    "scenario feedback prompts",
+    "Stops feedback questions about features you just used.",
+    "You open Feedback Hub yourself when you want to report something.",
+  ],
 ];
 const scheduled = [
   ...pb(3).matchAll(/!scheduledTask:\s+path: '([^']+)'\s+operation: disable/g),
 ];
 assert.equal(tasks.length, scheduled.length);
 for (const [i, [, path]] of scheduled.entries()) {
+  const [label, why, risk] = tasks[i];
   define(
     "task-" + path.split("\\").at(-1).toLowerCase().replaceAll(" ", "-"),
-    "Disable " + tasks[i],
-    [
-      "Reduce scheduled app compatibility scans.",
-      "Avoid inventory refreshes for installed software.",
-      "Reduce scheduled searches for compatibility fixes.",
-      "Avoid this scheduled application backup task.",
-      "Reduce background usage reports.",
-      "Limit collection of USB usage data.",
-      "Reduce scheduled reports on drive behavior.",
-      "Reduce Windows requests for feedback.",
-      "Skip extra feedback requests after feature changes.",
-    ][i],
-    i < 4
-      ? "Windows may miss upgrade or app compatibility issues."
-      : i === 6
-        ? "Less drive information is available when investigating faults."
-        : "Windows will receive less information for diagnosing issues.",
+    "Disable " + label,
+    why,
+    risk,
     [extra("task", path, "task", "0", "HKLM")],
     "Playbook · 3-services.yml",
     "Review",
@@ -1194,45 +1275,62 @@ group = "Windows security";
 game(
   "vbs-on",
   "Enable virtualization-based security",
-  "Ask Windows to isolate sensitive system functions using virtualization.",
-  "Requires compatible firmware and hardware. Some drivers or older virtual machines may conflict.",
+  "Isolates sensitive parts of Windows from the rest of the system.",
+  "Can lower frame rates by a few percent, and older virtual machine software may stop working.",
   "Caution",
 );
 game(
   "memory-integrity-on",
   "Enable Memory Integrity",
-  "Ask Windows to check kernel code in an isolated environment.",
-  "Incompatible drivers can stop devices or Windows from starting. Check Windows Security for incompatible drivers first.",
+  "Stops untrusted code from running in the Windows kernel.",
+  "One test of 15 games measured 2% to 5% lower average frame rates with it on. An incompatible driver can stop a device or Windows from starting.",
   "Caution",
 );
 guide(
   "disable-vbs",
   "Disable virtualization protections",
-  "The optional Playbook setting targets legacy driver compatibility.",
-  "Reduces kernel protection and can prevent some competitive games from launching. Atrium keeps these protections in place.",
+  "Turning off Memory Integrity can raise frame rates in exchange for weaker protection.",
+  "Some anti-cheats refuse to run without it, and harmful drivers get in more easily. Atrium will not turn it off. The switch is in Windows Security > Device security > Core isolation.",
   "7-security.yml",
 );
 guide(
   "smart-app",
   "Turn off Smart App Control",
-  "The Playbook option allows more unfamiliar applications to run.",
-  "This removes an application safety check and can be hard to reverse. Atrium leaves it untouched.",
+  "The Playbook can turn off Smart App Control, which blocks unknown programs.",
+  "You lose a safety check, and without recent Windows updates you need a reset to turn it back on. Atrium leaves it alone.",
   "7-security.yml",
 );
 guide(
   "defender",
   "Restore Windows antivirus policies",
-  "The Playbook removes older policy overrides intended to turn off protection.",
-  "These policies can be managed or protected. Inspect protection status in Windows Security.",
+  "The Playbook removes old policies that turn Microsoft Defender off.",
+  "Your organization or another security product may have set them. Check your protection in Windows Security first.",
   "7-security.yml",
 );
 guide(
   "encryption",
   "Turn off device encryption",
-  "The setup option simplifies access when moving a disk between machines.",
-  "Files on a lost or stolen drive may be exposed. Atrium does not decrypt disks.",
+  "The setup option turns off device encryption, which makes it easier to move a drive to another PC.",
+  "Anyone who finds or steals the drive can read your files. Atrium does not decrypt drives.",
   "7-security.yml",
 );
+assert.deepEqual(
+  Object.keys(evidence).sort(),
+  list.map((d) => d.id).sort(),
+  "Every entry needs exactly one line in tools/windows-evidence.mjs",
+);
+for (const entry of list) {
+  const [level, note, source] = evidence[entry.id];
+  assert(
+    evidenceLevels.some(({ id }) => id === level),
+    entry.id,
+  );
+  Object.assign(entry, {
+    evidence: level,
+    evidenceNote: note,
+    evidenceSource: source,
+  });
+}
 // Account for each registry operation, including the security options which
 // conflict with GameOptimizer's positive protection settings at the same paths.
 const referenceOnly = [
@@ -1265,31 +1363,49 @@ for (const [step, values] of Object.entries(regs)) {
   }
 }
 assert.deepEqual([...new Set(unmatched)].sort(), referenceOnly.sort());
+const controls = list.filter((d) => d.fields.length);
 const summary = [
   "# Atrium Windows settings",
   "",
-  "Start with **Gaming & input**. Add only settings you want to try, review them together, and use **Recovery** to restore saved values. Test one group at a time so you can tell what helped. The app does not measure FPS gains.",
+  "Most Windows tweaks do not make games faster. Every entry says how much is known about it:",
   "",
-  "A **Caution** entry requires an extra confirmation. **Admin** applies across accounts. **Guide only** entries have no Apply button. Restoring settings cannot recover lost work or data removed by Windows.",
+  ...countEvidence(controls).map(
+    ({ label, count }, i) =>
+      `- **${label}** (${count} of ${controls.length} controls): ${evidenceLevels[i].detail}`,
+  ),
   "",
-  "The catalog combines [Playbook](https://github.com/ChamberTechFPS/Playbook/tree/dc42205f176bbd24033012e12439ea95b829db65) and [GameOptimizer](https://github.com/ChamberTechFPS/GameOptimizer/tree/b545e8719572d82b19a6312f84648dc86e89614f) by ChamberTechFPS. Each entry identifies the source of its settings. Availability varies with Windows, drivers and permissions.",
+  "**Caution** marks an entry that can break something you use, lose data or make games run worse. It needs an extra confirmation. Presets never pick a Caution or unproven entry, but you can still choose one yourself.",
+  "",
+  "**Admin** applies to every account. **Guide only** entries have no Apply button. Change one group at a time and run the benchmark before and after, so you can tell what helped. Recovery puts saved values back, but it cannot restore lost work or data that Windows removed.",
+  "",
+  "The catalog combines [Playbook](https://github.com/ChamberTechFPS/Playbook/tree/dc42205f176bbd24033012e12439ea95b829db65) and [GameOptimizer](https://github.com/ChamberTechFPS/GameOptimizer/tree/b545e8719572d82b19a6312f84648dc86e89614f) by ChamberTechFPS. Each entry names the project its values come from. Availability varies with Windows, drivers and permissions.",
 ];
+const evidenceCell = ({ evidence: id, evidenceNote, evidenceSource }) => {
+  const { label } = evidenceLevels.find((level) => level.id === id);
+  // Parentheses in a link target end the Markdown link early.
+  const url = evidenceSource?.replaceAll("(", "%28").replaceAll(")", "%29");
+  return `**${label}.** ${evidenceNote}${url ? ` [Source](${url})` : ""}`;
+};
 for (const category of new Set(list.map((x) => x.category))) {
   summary.push(
     "",
     "## " + category,
     "",
-    "| Setting | Benefit | Risk or limitation | Scope and timing | Source |",
-    "| --- | --- | --- | --- | --- |",
+    "| Setting | Evidence | What it does | Trade-off | Scope and timing | From |",
+    "| --- | --- | --- | --- | --- | --- |",
   );
-  for (const d of list.filter((x) => x.category === category)) {
+  for (const d of list
+    .filter((x) => x.category === category)
+    .sort(byEvidence)) {
     const scope =
       d.impact === "Guide"
         ? "Guide only"
         : (d.admin ? "Admin" : "Your account") + " · " + d.when;
     const label = d.name + (d.impact === "Caution" ? " **△ Caution**" : "");
     summary.push(
-      "| " + [label, d.why, d.risk, scope, d.source].join(" | ") + " |",
+      "| " +
+        [label, evidenceCell(d), d.why, d.risk, scope, d.source].join(" | ") +
+        " |",
     );
   }
   for (const d of list.filter(

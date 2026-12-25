@@ -29,8 +29,8 @@
 }
 .trusted [aria-pressed="true"] {
   border-color: var(--accent);
-  color: #eadfff;
-  background: #34294c;
+  color: var(--fg);
+  background: var(--tint);
 }
 .trusted table {
   width: 100%;

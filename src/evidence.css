@@ -1,0 +1,76 @@
+.evidence {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 450;
+}
+.evidenceIcon {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.evidenceIcon.proven {
+  color: var(--good);
+}
+.evidenceIcon.unproven {
+  color: var(--warn);
+}
+.evidenceCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+}
+.evidenceBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  padding: 6px 0 16px;
+}
+.evidenceFilter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-left: -10px;
+}
+.evidenceFilter button {
+  gap: 7px;
+  padding: 6px 10px;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  scroll-margin: calc(var(--nav-height) + 90px) 0 24px;
+}
+.evidenceFilter button:hover:enabled {
+  color: var(--fg);
+}
+.evidenceFilter button[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--fg);
+}
+.evidenceFilter button span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.evidenceHint {
+  margin: 0;
+  font-size: 13px;
+}
+.evidenceHint:empty {
+  display: none;
+}
+@media (max-width: 1140px) {
+  .evidenceFilter button {
+    padding-inline: 8px;
+  }
+  .evidenceBar {
+    column-gap: 0;
+  }
+  .evidenceHint.general {
+    display: none;
+  }
+}

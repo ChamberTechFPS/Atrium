@@ -1,0 +1,225 @@
+import { useState } from "react";
+import { acceptSecurity } from "../model.mjs";
+import { AppearanceStudio, type AppearanceState } from "../Studio";
+import { hardwareParts } from "./hardware";
+import { Modal } from "./Modal";
+import { Privacy } from "./Privacy";
+import { ProfilesDialog } from "./ProfilesDialog";
+import { ReviewDialog } from "./ReviewDialog";
+import { windowsCatalog } from "./settingText";
+import { SourcesDialog } from "./SourcesDialog";
+import type { ImportedProfile, UndoTarget } from "./types";
+import type { Atrium } from "./useAtrium";
+
+/** Whichever dialog is open. */
+export function Dialogs({
+  app,
+  appearance,
+}: {
+  app: Atrium;
+  appearance: AppearanceState;
+}) {
+  const { dialog, closeDialog } = app;
+  switch (dialog?.kind) {
+    case "review":
+      return (
+        <ReviewDialog
+          app={app}
+          scope={dialog.scope}
+          resetsOnly={dialog.resetsOnly}
+        />
+      );
+    case "undo":
+      return <UndoDialog app={app} target={dialog.target} />;
+    case "profiles":
+      return <ProfilesDialog app={app} />;
+    case "new-profile":
+      return <NewProfileDialog app={app} />;
+    case "import":
+      return <ImportDialog app={app} profile={dialog.profile} />;
+    case "hardware":
+      return <HardwareDialog app={app} />;
+    case "studio":
+      return (
+        <Modal
+          title="Appearance Studio"
+          className="utility studio"
+          close={closeDialog}
+        >
+          <AppearanceStudio {...appearance} />
+        </Modal>
+      );
+    case "sources":
+      return <SourcesDialog app={app} />;
+    case "privacy":
+      return (
+        <Modal title="Privacy policy" close={closeDialog}>
+          <Privacy />
+        </Modal>
+      );
+  }
+}
+
+function UndoDialog({ app, target }: { app: Atrium; target: UndoTarget }) {
+  const names = app.undoSubjects(target).map(({ name }) => name);
+  const subject =
+    target === "session"
+      ? "last session"
+      : target === "originals"
+        ? "original settings"
+        : names[0];
+  const listed = names.slice(0, 6).join(", ");
+  return (
+    <Modal title={`Restore ${subject}?`} close={app.closeDialog}>
+      {names.length > 1 && (
+        <p>
+          This covers {listed}
+          {names.length > 6 && ` and ${names.length - 6} more`}.
+        </p>
+      )}
+      <p>
+        Close your games first. Atrium keeps any value that something else has
+        changed since, and tells you which.
+      </p>
+      <button className="primary" onClick={() => app.undo(target)}>
+        Restore
+      </button>
+    </Modal>
+  );
+}
+
+function NewProfileDialog({ app }: { app: Atrium }) {
+  const [name, setName] = useState("");
+  const { active } = app.profiles;
+  return (
+    <Modal title="New profile" close={app.closeDialog}>
+      <p>
+        Starts as a copy of {active.name}. Then change Windows and each game
+        separately.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          app.addProfile({ name: name.trim(), rules: { ...active.rules } });
+        }}
+      >
+        <input
+          data-autofocus
+          maxLength={50}
+          placeholder="Profile name"
+          aria-label="Profile name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button className="primary" disabled={!name.trim()}>
+          Create profile
+        </button>
+      </form>
+    </Modal>
+  );
+}
+
+function ImportDialog({
+  app,
+  profile: { security, ...profile },
+}: {
+  app: Atrium;
+  profile: ImportedProfile;
+}) {
+  const [accepted, setAccepted] = useState<string[]>([]);
+  return (
+    <Modal title={`Import ${profile.name}?`} close={app.closeDialog}>
+      <p>
+        Automatic choices adapt to this PC and protected settings stay
+        untouched. Settings this version doesn’t know are ignored. Review the
+        changes before you apply them.
+      </p>
+      {security.length > 0 && (
+        <fieldset className="importSecurity">
+          <legend>This profile also asks to change Windows security</legend>
+          <p>
+            Only allow what you understand and trust the sender with. Anything
+            you leave clear stays as it is.
+          </p>
+          {security.map((id) => (
+            <label key={id}>
+              <input
+                type="checkbox"
+                checked={accepted.includes(id)}
+                onChange={(e) =>
+                  setAccepted(
+                    e.target.checked
+                      ? [...accepted, id]
+                      : accepted.filter((other) => other !== id),
+                  )
+                }
+              />
+              <span>
+                <strong>{windowsCatalog[id]?.name ?? id}</strong>
+                <small>{windowsCatalog[id]?.why}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <button
+        className="primary"
+        onClick={() =>
+          app.addProfile({
+            ...profile,
+            rules: acceptSecurity(profile.rules, accepted),
+          })
+        }
+      >
+        Import profile
+      </button>
+    </Modal>
+  );
+}
+
+function HardwareDialog({ app }: { app: Atrium }) {
+  if (!app.data) return null;
+  const { hw } = app.data;
+  const details = [
+    ["Windows", hw.os],
+    ["Build", hw.osVersion],
+    [
+      "Device type",
+      { laptop: "Laptop", desktop: "Desktop" }[hw.device ?? ""] ?? "Unknown",
+    ],
+    ["Motherboard", hw.board],
+    ...hw.gpus
+      .slice(1)
+      .map((gpu) => [
+        gpu.name,
+        gpu.driver ? "Driver " + gpu.driver : "Unknown driver",
+      ]),
+  ];
+  return (
+    <Modal
+      title="System details"
+      className="utility hardware"
+      close={app.closeDialog}
+    >
+      <p>Scanned {app.scannedAt}. Rescan after a hardware or driver change.</p>
+      <dl className="facts">
+        {hardwareParts(hw).map(({ label, value, detail }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              {value || "Unavailable"}
+              {detail && <small>{detail}</small>}
+            </dd>
+          </div>
+        ))}
+        {details.map(([name, value], i) => (
+          <div key={i}>
+            <dt>{name}</dt>
+            <dd>{value || "Unknown"}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>The display shows the resolution and refresh rate Windows uses now.</p>
+    </Modal>
+  );
+}

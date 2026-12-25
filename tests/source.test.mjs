@@ -10,6 +10,7 @@ import {
   parseProfile,
   setRule,
 } from "../src/model.mjs";
+import { evidenceLevels } from "../src/evidence.mjs";
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const choices = Object.values(definitions);
 const fields = choices.flatMap((d) => d.fields);
@@ -39,6 +40,43 @@ test("catalog and offline guide regenerate from pinned inputs", () => {
     assert.equal(!d.fields.length, d.impact === "Guide");
     assert.ok(d.fields.every((f) => d.admin === (f.hive === "HKLM")));
   }
+});
+test("every entry says how much is known about it in one short sentence", () => {
+  const levels = evidenceLevels.map((level) => level.id);
+  assert.deepEqual(levels, ["proven", "situational", "preference", "unproven"]);
+  for (const d of choices) {
+    assert.ok(levels.includes(d.evidence), d.id);
+    assert.match(d.evidenceNote, /^[A-Z].*\.$/, d.id);
+    assert.doesNotMatch(d.evidenceNote, /[.!?]\s/, d.id);
+    assert.ok(d.evidenceNote.length <= 110, d.id);
+    assert.ok(
+      d.evidenceSource === null || d.evidenceSource.startsWith("https://"),
+      d.id,
+    );
+    assert.ok(d.evidence !== "proven" || d.evidenceSource, d.id);
+    assert.doesNotMatch(d.why + d.risk + d.evidenceNote, /[–—]/, d.id);
+  }
+});
+test("entries that can lose work, break an input method or slow games down ask for consent", () => {
+  for (const id of [
+    "app-timeout",
+    "end-tasks",
+    "service-timeout",
+    "recall",
+    "service-tabletinputservice",
+    "service-xblgamesave",
+    "access-sticky",
+    "access-toggle",
+    "access-filter",
+    "capture-policy",
+    "power-processor",
+    "power-throttling",
+    "network-throttle-off",
+    "kernel-memory",
+    "vbs-on",
+    "memory-integrity-on",
+  ])
+    assert.equal(definitions[id].impact, "Caution", id);
 });
 test("all ten GameOptimizer entries match exactly once, even when split by permission", () => {
   const go = JSON.parse(read("tweaks.json")).tweaks;

@@ -16,6 +16,11 @@ export function setRule(rules, key, mode) {
   }
   return next;
 }
+const isSecurity = (key) =>
+  key.startsWith("windows/") &&
+  definitions[key.slice(8)]?.category === "Windows security";
+// A shared profile can ask to switch a Windows protection. Only the person importing it can agree,
+// so those rules arrive protected and `security` lists their ids for the import dialog.
 export function parseProfile(obj) {
   if (
     obj?.format !== 1 ||
@@ -25,7 +30,10 @@ export function parseProfile(obj) {
     obj.rules.length > 500
   )
     throw Error("Choose an Atrium profile file.");
+  /** @type {Record<string, string>} */
   const rules = {};
+  /** @type {string[]} */
+  const security = [];
   for (const [key, value] of obj.rules) {
     if (
       typeof key !== "string" ||
@@ -35,14 +43,24 @@ export function parseProfile(obj) {
       value.length > 128
     )
       throw Error("Invalid profile rule.");
-    rules[key] = value;
+    const held = isSecurity(key) && value !== "protect";
+    rules[key] = held ? "protect" : value;
+    if (held) security.push(key.slice(8));
   }
   if (
     rules["windows/power-display"] === "auto" &&
     rules["windows/power-oled"] === "auto"
   )
     throw Error("This profile contains conflicting display timeouts.");
-  return { name: obj.name.slice(0, 50), rules };
+  return { name: obj.name.slice(0, 50), rules, security };
+}
+/** Adds the security settings the person agreed to in the import dialog. */
+export function acceptSecurity(rules, ids) {
+  const accepted = ids
+    .map((id) => "windows/" + id)
+    .filter(isSecurity)
+    .map((key) => [key, "auto"]);
+  return { ...rules, ...Object.fromEntries(accepted) };
 }
 // Local preferences always take precedence over portable profile choices.
 export const featureRules = [
@@ -80,11 +98,12 @@ export const featureRules = [
     id: "access",
     name: "Accessibility & touch",
     detail:
-      "Keep keyboard shortcuts, on-screen input and current pointer acceleration.",
+      "Keep keyboard shortcuts, visual cues, touch input and your pointer acceleration.",
     settings: [
       "access-sticky",
       "access-toggle",
       "access-filter",
+      "visual-effects",
       "service-tabletinputservice",
       "mouse-accel-off",
     ],

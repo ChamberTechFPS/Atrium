@@ -1,0 +1,489 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  parseProfile,
+  picks,
+  plan,
+  protectedBy,
+  readProtections,
+} from "../model.mjs";
+import type { SetupResult } from "../Setup";
+import { findDestination } from "./navigation.mjs";
+import { applyOutcome, countChanges, undoOutcome } from "./outcome.mjs";
+import {
+  describeIssue,
+  describeProblem,
+  errorText,
+  ReadableError,
+} from "./problems.mjs";
+import { countSettings, windowsCatalog } from "./settingText";
+import { stored } from "./storage.mjs";
+import type {
+  Data,
+  Dialog,
+  Game,
+  Item,
+  Notice,
+  Outcome,
+  Profile,
+  Route,
+  Scope,
+  UndoTarget,
+} from "./types";
+import { useAwakeSession, useInventory } from "./useBackend";
+import { useProfiles } from "./useProfiles";
+import { usePolling, useWindowInFront } from "./useWindowActivity";
+
+type Action = Parameters<typeof describeProblem>[1];
+export type Atrium = ReturnType<typeof useAtrium>;
+
+const native = isTauri();
+const sameList = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((value, i) => value === b[i]);
+const readBytes = async (file: File) =>
+  Array.from(new Uint8Array(await file.arrayBuffer()));
+
+/** State that is saved every time it changes. */
+function useStored<T>(entry: { read: () => T; write: (value: T) => boolean }) {
+  const [value, setValue] = useState(entry.read);
+  function update(next: T) {
+    setValue(next);
+    entry.write(next);
+  }
+  return [value, update] as const;
+}
+
+/** The app's state and everything its pages can do with it. */
+export function useAtrium() {
+  const [data, setData] = useState<Data>();
+  const [scannedAt, setScannedAt] = useState("");
+  const [running, setRunning] = useState<string[]>([]);
+  const [setup, setSetup] = useState<"first" | "again" | null>(
+    stored.setupComplete.read() ? null : "first",
+  );
+  const [route, setRoute] = useState<Route>({ page: "home" });
+  // Counts page openings. Pages use it as a key, so opening one always starts it fresh.
+  const [visit, setVisit] = useState(0);
+  const [dialog, setDialog] = useState<Dialog>();
+  const [notice, setNotice] = useState<Notice>();
+  // What a scan had to say about the engine itself. It stays until someone dismisses it.
+  const [scanNotice, setScanNotice] = useState<Notice>();
+  const [outcome, setOutcome] = useState<Outcome>();
+  const [progress, setProgress] = useState<{ title: string; detail: string }>();
+  const [busy, setBusy] = useState(false);
+  const [remindLater, setRemindLater] = useState(false);
+  const [practice, setPractice] = useState<{ game?: string; done: string[] }>({
+    done: [],
+  });
+  const [protections, setProtections] = useState<string[]>(readProtections);
+  const [selectedGame, setSelectedGame] = useStored(stored.selectedGame);
+  const [pinnedGames, setPinnedGames] = useStored(stored.pinnedGames);
+  const [detectGames, setDetectGames] = useStored(stored.detectGames);
+  const profiles = useProfiles(data?.hw, () =>
+    setNotice({
+      message:
+        "Atrium couldn’t save your profiles because its local storage is full. Export a profile to keep it.",
+    }),
+  );
+  const { inventory, failed: inventoryFailed } = useInventory(data);
+  const session = useAwakeSession(!!data);
+  const inFront = useWindowInFront();
+
+  const { rules } = profiles.active;
+  const windows = useMemo<Item[]>(
+    () =>
+      plan(
+        (data?.windows ?? []).map((row) => ({
+          ...row,
+          ...windowsCatalog[row.id],
+          issue: row.supported ? undefined : describeIssue(row.issue),
+        })),
+        rules,
+        "windows",
+        protections,
+      ),
+    [data, rules, protections],
+  );
+  const gamePlans = useMemo(
+    () =>
+      new Map<string, Item[]>(
+        data?.games.map((game) => [
+          game.slug,
+          plan(game.rows, rules, game.slug, protections),
+        ]),
+      ),
+    [data, rules, protections],
+  );
+
+  const games = data?.games ?? [];
+  const game =
+    games.find((g) => g.slug === selectedGame) ??
+    games.find((g) => g.found) ??
+    games[0];
+  const isRunning = (g: Game) => running.includes(g.slug);
+  const canEdit = (g: Game) => !isRunning(g) && !g.issue && !g.manual.length;
+  const planFor = (g: Game) => gamePlans.get(g.slug) ?? [];
+
+  /** What an apply would change now. */
+  function pendingItems(scope: Scope, resetsOnly = false): Item[] {
+    const target =
+      scope !== "windows" && games.find((g) => g.slug === scope.game);
+    const items =
+      scope === "windows"
+        ? windows
+        : target && canEdit(target)
+          ? planFor(target)
+          : [];
+    return items.filter((r) => r.ready && (!resetsOnly || r.reset));
+  }
+  const windowsResets = pendingItems("windows", true).length;
+  const gameResets = games
+    .filter((g) => g.found)
+    .map((g) => ({
+      game: g,
+      count: pendingItems({ game: g.slug }, true).length,
+    }))
+    .filter(({ count }) => count > 0);
+
+  function gameStatus(g: Game) {
+    if (isRunning(g)) return "Running";
+    if (!g.found) return "Not detected";
+    if (g.manual.length) return "Manual guide";
+    if (g.issue) return "Review needed";
+    const pending = planFor(g).filter((r) => r.ready);
+    const resets = pending.filter((r) => r.reset).length;
+    if (resets) return countSettings(resets) + " changed back";
+    if (pending.length) return countChanges(pending.length) + " to review";
+    return "No pending changes";
+  }
+
+  function navigate(next: Route) {
+    setNotice(undefined);
+    setOutcome(undefined);
+    setRoute(next);
+    setVisit((count) => count + 1);
+    window.scrollTo(0, 0);
+  }
+  const open = (target: Route | Dialog) =>
+    "page" in target ? navigate(target) : setDialog(target);
+  /** Opens a page, topic, older name or Windows setting that another page refers to by name. */
+  function openNamed(target: string) {
+    const destination = findDestination(target);
+    if (destination) open(destination.open);
+    else
+      navigate({
+        page: "windows",
+        search: windowsCatalog[target]?.name ?? target,
+      });
+  }
+  function openGame(g: Game) {
+    setSelectedGame(g.slug);
+    navigate({ page: "games", game: g.slug });
+  }
+
+  async function scan(): Promise<Data> {
+    if (!native)
+      throw new ReadableError({
+        message:
+          "Open Atrium.exe to scan your PC. This browser has no access to Windows settings.",
+      });
+    const result = await invoke<Data>("scan");
+    // Always a new object, so everything derived from the scan is worked out again.
+    setData({ ...result });
+    if (result.notice) setScanNotice({ message: result.notice });
+    setRemindLater(false);
+    setScannedAt(
+      new Date().toLocaleTimeString(undefined, {
+        hour: "numeric",
+        minute: "2-digit",
+      }),
+    );
+    setRunning(result.games.filter((g) => g.running).map((g) => g.slug));
+    return result;
+  }
+
+  // A scan during an apply would show half-written values, so jobs never overlap.
+  const jobRunning = useRef(false);
+  async function exclusively<T>(job: () => Promise<T>): Promise<T> {
+    if (jobRunning.current)
+      throw new ReadableError({
+        message: "Atrium is still working. Try again when it finishes.",
+      });
+    jobRunning.current = true;
+    setBusy(true);
+    try {
+      return await job();
+    } finally {
+      jobRunning.current = false;
+      setBusy(false);
+      setProgress(undefined);
+    }
+  }
+  /** Runs a job and shows its failure as a notice. */
+  async function run(action: Action, job: () => Promise<unknown>) {
+    if (jobRunning.current) return;
+    setNotice(undefined);
+    setOutcome(undefined);
+    await exclusively(job).catch((error) =>
+      setNotice(describeProblem(error, action)),
+    );
+  }
+  /** Rescans for a page that shows failures itself. Rejects with text that is safe to print. */
+  async function rescan() {
+    try {
+      await exclusively(scan);
+    } catch (error) {
+      throw new ReadableError(describeProblem(error, "scan"));
+    }
+  }
+  const rescanWithNotice = () =>
+    run("scan", async () => {
+      await scan();
+      setNotice({ message: "Scan complete." });
+    });
+
+  async function apply(scope: Scope, items: Item[]) {
+    if (!data || !items.length || jobRunning.current) return;
+    setDialog(undefined);
+    const forWindows = scope === "windows";
+    const current = readProtections();
+    if (forWindows && items.some((r) => protectedBy(r.id, current).length)) {
+      setProtections(current);
+      setNotice({
+        message: "A protected feature changed. Review the updated plan.",
+      });
+      return;
+    }
+    const lastSession = data.history[0]?.at;
+    await run("apply", async () => {
+      setProgress({
+        title: "Applying " + countChanges(items.length),
+        detail: items.some((r) => r.admin)
+          ? "Approve the Windows permission prompt. Atrium then reads every value back."
+          : "Atrium reads every value back to check it.",
+      });
+      let warnings: string[] = [];
+      let failure: unknown;
+      try {
+        warnings = await invoke<string[]>("apply", {
+          slug: forWindows ? "" : scope.game,
+          windows: forWindows ? picks(items) : [],
+          game: forWindows ? [] : picks(items),
+          version: data.version,
+        });
+      } catch (error) {
+        failure = error ?? "";
+        warnings = [errorText(error)];
+      }
+      // Rescan after a failure too. Some values may have been written before it.
+      const fresh = await scan().catch((error) => {
+        throw failure ?? error;
+      });
+      const newest = fresh.history[0];
+      const session = newest?.at === lastSession ? undefined : newest;
+      if (failure !== undefined && !session) throw failure;
+      setOutcome(applyOutcome({ items, session, warnings }));
+    });
+  }
+
+  /** The settings and games an undo puts back. */
+  function undoSubjects(target: UndoTarget) {
+    const lastSession = data?.history[0]?.changes.map((change) => change.id);
+    const ids =
+      typeof target === "object"
+        ? [target.setting]
+        : ((target === "originals" ? data?.original : lastSession) ?? []);
+    return ids.map((id) => {
+      const setting = windowsCatalog[id];
+      if (setting) return { name: setting.name!, when: setting.when };
+      const [slug, ...key] = id.split("/");
+      const saved = games.find((g) => g.slug === slug);
+      const row = saved?.rows.find((r) => r.id === key.join("/"));
+      return {
+        name: row?.name ?? (saved?.name ?? "Game") + " settings",
+        when: undefined,
+      };
+    });
+  }
+  async function undo(target: UndoTarget) {
+    const restored = undoSubjects(target);
+    setDialog(undefined);
+    await run("undo", async () => {
+      setProgress({
+        title: "Restoring previous settings",
+        detail:
+          "Windows may ask for permission to restore settings that affect all users.",
+      });
+      let notes: string[] | null;
+      try {
+        notes = await invoke<string[] | null>("undo", {
+          original: target === "originals",
+          only: typeof target === "object" ? target.setting : null,
+        });
+      } catch (error) {
+        // An undo can stop partway, so show what is set now next to the reason.
+        await scan().catch(() => {});
+        throw error;
+      }
+      await scan();
+      setOutcome(undoOutcome({ restored, notes }));
+    });
+  }
+
+  function setMode(key: string, mode: string) {
+    const copy = profiles.setMode(key, mode);
+    if (copy)
+      setNotice({
+        message: `Saved your changes to ${copy}. The Esports preset stays available.`,
+      });
+  }
+  function addProfile(profile: Profile) {
+    const name = profiles.add(profile);
+    setDialog(undefined);
+    setNotice({
+      message: `${name} is now the active profile. Nothing changes on this PC until you review and apply it.`,
+    });
+  }
+  const readProfile = (file: File) =>
+    run("profile", async () => {
+      if (file.size > 100_000)
+        throw new ReadableError({
+          message:
+            "That file is too large to be an Atrium profile. Choose one exported from Atrium.",
+        });
+      const profile = parseProfile(JSON.parse(await file.text()));
+      setDialog({ kind: "import", profile });
+    });
+  const installCatalog = (files: File[]) =>
+    run("catalog", async () => {
+      const content = files.find((file) => file.name.endsWith(".json"));
+      const signature = files.find((file) => file.name.endsWith(".sig"));
+      if (
+        !content ||
+        !signature ||
+        content.size > 1_900_000 ||
+        signature.size !== 512
+      )
+        throw new ReadableError({
+          message: "Choose catalog.json and its matching .sig file together.",
+        });
+      const message = await invoke<string>("install", {
+        content: await readBytes(content),
+        signature: await readBytes(signature),
+      });
+      await scan();
+      setNotice({ message });
+    });
+
+  function startSetup() {
+    if (jobRunning.current) return;
+    setDialog(undefined);
+    setSetup("again");
+    window.scrollTo(0, 0);
+  }
+  function finishSetup(result: SetupResult) {
+    profiles.saveSetup(result);
+    setDetectGames(result.detect);
+    stored.setupComplete.write(true);
+    setSetup(null);
+    navigate({ page: result.review ? "windows" : "home" });
+    if (result.review) setDialog({ kind: "review", scope: "windows" });
+  }
+  function goHome() {
+    setSetup(null);
+    // Before the first scan there is no Home yet, only the scan's progress or its problem.
+    if (data) navigate({ page: "home" });
+  }
+
+  useEffect(() => {
+    if (!setup && !data) void run("scan", scan);
+  }, [setup]);
+  useEffect(() => {
+    const reload = () => setProtections(readProtections());
+    window.addEventListener("atrium-protection", reload);
+    return () => window.removeEventListener("atrium-protection", reload);
+  }, []);
+  usePolling(
+    native && inFront && detectGames && !setup && !!data,
+    7000,
+    () => invoke<string[]>("running"),
+    (found) =>
+      found && setRunning((old) => (sameList(old, found) ? old : found)),
+  );
+
+  return {
+    data,
+    scannedAt,
+    busy,
+    progress,
+    notice,
+    scanNotice,
+    outcome,
+    dismissNotice: () => setNotice(undefined),
+    dismissScanNotice: () => setScanNotice(undefined),
+    dismissOutcome: () => setOutcome(undefined),
+
+    route,
+    visit,
+    navigate,
+    open,
+    openNamed,
+    openGame,
+    goHome,
+    dialog,
+    closeDialog: () => setDialog(undefined),
+
+    profiles,
+    setMode,
+    addProfile,
+    readProfile,
+    protections,
+
+    windows,
+    planFor,
+    pendingItems,
+    windowsResets,
+    gameResets,
+    resetCount: gameResets.reduce(
+      (total, { count }) => total + count,
+      windowsResets,
+    ),
+    remindLater,
+    setRemindLater,
+
+    games,
+    game,
+    isRunning,
+    canEdit,
+    gameStatus,
+    selectGame: (g: Game) => setSelectedGame(g.slug),
+    pinnedGames,
+    togglePin: (g: Game) =>
+      setPinnedGames(
+        pinnedGames.includes(g.slug)
+          ? pinnedGames.filter((slug) => slug !== g.slug)
+          : [g.slug, ...pinnedGames],
+      ),
+    detectGames,
+    setDetectGames,
+    practiceDone: practice.game === game?.slug ? practice.done : [],
+    setPracticeDone: (done: string[]) =>
+      setPractice({ game: game?.slug, done }),
+
+    inventory,
+    inventoryFailed,
+    session,
+
+    rescan,
+    rescanWithNotice,
+    apply,
+    undo,
+    undoSubjects,
+    installCatalog,
+
+    setup,
+    startSetup,
+    cancelSetup: () => setSetup(null),
+    finishSetup,
+  };
+}

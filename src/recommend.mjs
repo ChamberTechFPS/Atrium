@@ -1,17 +1,130 @@
 import { definitions, plan } from "./model.mjs";
+import { countEvidence } from "./evidence.mjs";
 
 const controls = Object.values(definitions).filter((d) => d.fields.length);
 export const playbook = controls.filter((d) => d.source.includes("Playbook"));
+
+// The one place that decides what the presets may pick. To make Esports select every Playbook
+// control again, as it did before 0.8, add "unproven" to evidence, set caution to true and empty
+// leaveToYou.
+export const presetPolicy = {
+  evidence: ["proven", "situational", "preference"],
+  caution: false,
+  // These depend on the graphics card, fix problems Atrium cannot see or keep the PC from resting.
+  leaveToYou: [
+    "gpu-scheduling",
+    "power-usb",
+    "power-pcie",
+    "power-disk",
+    "fast-start",
+    "power-standby",
+    "power-display",
+  ],
+};
+const allowed = (definition, policy) =>
+  policy.evidence.includes(definition.evidence) &&
+  (policy.caution || definition.impact !== "Caution");
+
+// Setup asks about these. Answering "no" switches the listed settings; any other answer leaves
+// them alone.
+export const features = [
+  {
+    key: "xbox",
+    title: "Xbox or PC Game Pass",
+    hint: "No stops the controller’s Xbox button from opening Game Bar.",
+    settings: ["controller-bar"],
+  },
+  {
+    key: "capture",
+    title: "Recording or streaming",
+    hint: "No turns off Game Bar recording.",
+    settings: ["game-capture-off"],
+  },
+  {
+    key: "edge",
+    title: "Microsoft Edge",
+    hint: "No stops Edge from running in the background.",
+    settings: ["edge-start", "edge-run"],
+  },
+  {
+    key: "tips",
+    title: "Tips and app suggestions",
+    hint: "No hides promotions in Windows and turns off your advertising ID.",
+    settings: [
+      "tips",
+      "suggested-apps",
+      "start-suggest",
+      "spotlight",
+      "ads-id",
+    ],
+  },
+  {
+    key: "effects",
+    title: "Animations and transparency",
+    hint: "No makes menus and windows appear at once.",
+    settings: ["menu-delay-off", "min-animate", "transparency"],
+  },
+  {
+    key: "mouse",
+    title: "Mouse acceleration",
+    hint: "No turns off Enhance pointer precision in Windows.",
+    settings: ["mouse-accel-off"],
+  },
+];
+// Problems a scan cannot see, each with the setting that can fix it.
+export const symptoms = [
+  {
+    key: "usb",
+    title: "A USB device cuts out",
+    hint: "Keeps USB devices awake on AC power.",
+    settings: ["power-usb"],
+  },
+  {
+    key: "audio",
+    title: "Audio crackles",
+    hint: "Keeps PCI Express links awake on AC power.",
+    settings: ["power-pcie"],
+  },
+  {
+    key: "drive",
+    title: "Games pause while a hard drive wakes up",
+    hint: "Keeps hard drives spinning on AC power.",
+    settings: ["power-disk"],
+  },
+  {
+    key: "restart",
+    title: "Only a restart fixes some problems",
+    hint: "Turns off Fast Startup, so Shut down clears them too.",
+    settings: ["fast-start"],
+  },
+];
+
 const key = (id) => "windows/" + id;
 const rulesFor = (chosen) =>
   Object.fromEntries(
     controls.map((d) => [key(d.id), chosen.has(d.id) ? "auto" : "protect"]),
   );
+// RTX 4050 to 5090. The older Quadro RTX 4000 and 5000 do not match.
+const makesFrames = (hw) =>
+  !!hw.gpus?.some(
+    (gpu) => gpu.driver && /\bRTX\s*[45]0[5-9]0(?!\d)/i.test(gpu.name),
+  );
+// Only one of the two chiplets has the extra cache, and Windows uses Game Bar to pick it.
+const needsGameBar = (hw) => /x3d/i.test(hw.cpu ?? "") && hw.cores > 8;
 
-// Derive the built-in template from the same allowlist as the native engine.
-// Keep both timeout branches out until the display type is confirmed.
-export function esportsRules(oled) {
-  const chosen = new Set(playbook.map((d) => d.id));
+/** What the Esports preset does, in one sentence. */
+export const esportsSummary = (hw = {}) =>
+  `Turns off ${needsGameBar(hw) ? "" : "Game Bar recording, "}Windows promotions, background reports and most desktop effects.`;
+
+export function esportsRules(oled, hw = {}, policy = presetPolicy) {
+  const chosen = new Set(
+    playbook
+      .filter((d) => allowed(d, policy) && !policy.leaveToYou.includes(d.id))
+      .map((d) => d.id),
+  );
+  if (makesFrames(hw)) chosen.add("gpu-scheduling");
+  if (needsGameBar(hw)) chosen.delete("game-capture-off");
+  // The two screen timeouts exclude each other, so both stay out until the display type is known.
   if (oled !== "yes") {
     chosen.delete("power-oled");
     chosen.delete("oled-bar");
@@ -41,120 +154,44 @@ export function withEsports(profiles) {
 }
 
 export function recommend(hw, answers, rows) {
+  const supported = new Set(
+    rows.filter((row) => row.supported).map((row) => row.id),
+  );
   const selected = new Set();
-  /** @type {string[]} */
-  const reasons = [];
-  const desktop =
-    answers.device === "desktop" ||
-    (!answers.device && hw.device === "desktop");
-  const competitive = answers.goal !== "efficient";
-  const x3d = /x3d/i.test(hw.cpu ?? "") && hw.cores > 8;
-  const focused = answers.capture === "no" && answers.work === "no";
-  const ok = new Set(rows.filter((r) => r.supported).map((r) => r.id));
   const include = (...ids) => {
     for (const id of ids) {
-      const d = definitions[id];
-      if (!d?.fields.length || d.impact === "Caution")
+      const definition = definitions[id];
+      if (!definition?.fields.length || !allowed(definition, presetPolicy))
         throw Error("Invalid recommendation " + id);
-      if (ok.has(id)) selected.add(id);
+      if (supported.has(id)) selected.add(id);
     }
   };
-  include("game-mode-on", "auto-game-mode", "tips", "suggested-apps", "ads-id");
-  const graphics = hw.gpus?.find((g) => g.name && g.driver);
-  if (/^Windows 11\b/i.test(hw.os ?? "") && graphics) include("windowed-games");
+  include("game-mode-on");
   if (
-    competitive &&
     /^Windows 11\b/i.test(hw.os ?? "") &&
-    graphics &&
-    hw.gpus.some((g) => g.driver && /\bRTX\s*\d{4}\b/i.test(g.name)) &&
-    answers.capture === "no"
+    hw.gpus?.some((gpu) => gpu.name && gpu.driver)
   )
-    include("gpu-scheduling");
-  if (selected.has("game-mode-on"))
-    reasons.push(
-      "Game Mode asks Windows to prioritize play." +
-        (selected.has("tips") ? " Fewer tips can cut distractions." : ""),
-    );
+    include("windowed-games");
+  for (const { key, settings } of features)
+    if (answers[key] === "no") include(...settings);
+  for (const { key, settings } of symptoms)
+    if (answers[key] === "yes") include(...settings);
+  if (answers.oled === "yes") include("power-oled", "oled-bar");
+  // Recording tools can misbehave with GPU scheduling, so only suggest it when none are used.
+  if (makesFrames(hw) && answers.capture === "no") include("gpu-scheduling");
+  if (needsGameBar(hw)) selected.delete("game-capture-off");
+
+  /** @type {string[]} */
+  const notes = [];
   if (selected.has("gpu-scheduling"))
-    reasons.push(
-      "Your RTX graphics card can take on scheduling. Check for stutter after restarting.",
+    notes.push(
+      "Your graphics card supports DLSS Frame Generation, which needs GPU scheduling.",
     );
-  else if (selected.has("windowed-games"))
-    reasons.push(
-      "On Windows 11, windowed optimizations can reduce delay in supported games.",
+  if (needsGameBar(hw))
+    notes.push(
+      "Your processor needs Game Mode and Game Bar to pick the right cores, so Game Bar recording stays as it is.",
     );
-  if (competitive && focused && hw.cpu && hw.cores >= 4) {
-    include("game-priority", "foreground-boost");
-  }
-  if (competitive && desktop) {
-    include("power-usb", "power-pcie");
-    if (focused && hw.cpu && hw.cores >= 6 && !x3d && hw.ramGb >= 8)
-      include("power-processor");
-  }
-  if (selected.has("power-processor"))
-    reasons.push(
-      "On this desktop, the CPU can stay at full performance on AC. Expect more heat and fan noise.",
-    );
-  else if (x3d)
-    reasons.push(
-      "This X3D processor has more than eight cores. Windows keeps control of core parking.",
-    );
-  else if (!desktop || !competitive)
-    reasons.push("Your power plan keeps its CPU and device power savings.");
-  else if (selected.has("power-usb") || selected.has("power-pcie"))
-    reasons.push(
-      "On AC power, devices can stay awake between inputs. This uses more power.",
-    );
-  if (answers.oled === "yes") {
-    include("power-oled", "oled-bar");
-    if (selected.has("power-oled"))
-      reasons.push(
-        "A five-minute screen timeout limits static images on your OLED display.",
-      );
-    else if (selected.has("oled-bar"))
-      reasons.push(
-        "Auto-hiding the taskbar reduces static content on your OLED display.",
-      );
-  }
-  if (answers.capture === "no" && answers.xbox === "no")
-    include("game-capture-off");
-  if (
-    answers.controller === "no" &&
-    answers.xbox === "no" &&
-    answers.capture === "no"
-  )
-    include("controller-bar");
-  if (answers.mouse === "no") include("mouse-accel-off");
-  if (answers.work === "no") {
-    include("menu-delay-off", "min-animate", "transparency", "edge-start");
-    if (competitive && focused && hw.ramGb > 0 && hw.ramGb <= 16)
-      include("search-priority");
-  }
-  if (selected.has("game-capture-off"))
-    reasons.push(
-      "You don’t use Game Bar clips, so background recording can be turned off.",
-    );
-  else if (answers.xbox !== "no" || answers.capture !== "no")
-    reasons.push("Your Xbox and Game Bar recording settings stay as they are.");
-  if (answers.capture !== "no" || answers.work !== "no")
-    reasons.push(
-      "Background apps keep their CPU priority for recording, calls and multitasking.",
-    );
-  if (answers.controller !== "no" && answers.mouse !== "no")
-    reasons.push(
-      "Controller shortcuts and mouse acceleration stay as they are.",
-    );
-  else if (selected.has("mouse-accel-off"))
-    reasons.push(
-      "Turning off acceleration makes Windows pointer movement more predictable.",
-    );
-  else if (answers.controller !== "no")
-    reasons.push("The controller’s Game Bar shortcut stays as it is.");
-  if (selected.has("search-priority"))
-    reasons.push(
-      "On this dedicated gaming PC with up to 16 GB of RAM, search indexing gets lower priority.",
-    );
-  return { rules: rulesFor(selected), reasons };
+  return { rules: rulesFor(selected), notes };
 }
 
 export function summarize(rows, rules) {
@@ -173,5 +210,6 @@ export function summarize(rows, rules) {
     skipped,
     admin: ready.some((r) => r.admin),
     cautions: ready.filter((r) => r.impact === "Caution").length,
+    evidence: countEvidence(ready),
   };
 }

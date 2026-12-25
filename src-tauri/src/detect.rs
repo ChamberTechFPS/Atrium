@@ -1,5 +1,5 @@
 //! What's installed and where: Steam, Epic, the Windows uninstall list, known folders,
-//! the primary monitor, and running processes. Read-only. Other platforms get an empty PC
+//! the primary screen, CPU cores, and running processes. Read-only. Other platforms get an empty PC
 //! so the engine tests run on macOS.
 
 use crate::catalog::{Game, Vars};
@@ -69,30 +69,11 @@ impl Pc {
     pub fn process_running(&self, process: &[String]) -> bool {
         process.iter().any(|p| self.running.contains(&exe_key(p)))
     }
-
-    /// One block per game whose exe is running. The message is what apply returns.
-    pub fn apply_blocks(&self, games: &[Game]) -> Vec<ApplyBlock> {
-        games.iter().filter_map(|g| self.apply_block(g)).collect()
-    }
-
-    pub fn apply_block(&self, game: &Game) -> Option<ApplyBlock> {
-        self.is_running(game).then(|| ApplyBlock {
-            slug: game.slug.clone(),
-            message: close_before_applying(&game.name),
-        })
-    }
 }
 
-/// A game the UI must not apply while its exe is open.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ApplyBlock {
-    pub slug: String,
-    pub message: String,
-}
-
-/// Shown on the Apply button and returned by apply, so both say the same thing.
+/// Why a running game's settings file can't be written, and what to do about it.
 pub fn close_before_applying(name: &str) -> String {
-    format!("Close {name} before applying — the config can't be applied while the game is running.")
+    format!("Close {name} first. Its settings can't change while the game is running.")
 }
 
 /// Lowercase exe name, the form `running_exes` stores.
@@ -112,43 +93,115 @@ pub fn running_exes() -> HashSet<String> {
     }
 }
 
-/// The primary monitor's mode and the CPU's core counts, without the game-install probes.
-pub fn hardware() -> Vars {
-    #[cfg(windows)]
-    {
-        windows::hardware()
+/// The primary screen: its mode now, the best it can do, and the graphics adapter behind it.
+#[derive(Debug, Clone, Default)]
+pub struct Screen {
+    pub width: u32,
+    pub height: u32,
+    /// Whole hertz the way monitors are sold: 143.98 reads as 144.
+    pub refresh: Option<u32>,
+    /// The fastest rate Windows lists at this resolution. None unless a real graphics card drives
+    /// the screen: virtual displays (Parsec, game streaming) list rates no monitor shows.
+    pub max_refresh: Option<u32>,
+    /// Part of the PC, like a laptop's panel, so no cable to plug in elsewhere.
+    pub built_in: bool,
+    pub adapter: Adapter,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Adapter {
+    pub name: String,
+    /// Hardware id, e.g. `PCI\VEN_10DE&DEV_2786`.
+    pub id: String,
+}
+
+impl Adapter {
+    /// True for a card on the PCI bus, from a company that makes them, running that company's
+    /// driver. Remote sessions, virtual displays and hypervisors all report something else.
+    pub fn is_graphics_card(&self) -> bool {
+        let id = self.id.to_ascii_uppercase();
+        !self.is_basic_display()
+            && ["10DE", "1002", "8086"] // NVIDIA, AMD, Intel
+                .iter()
+                .any(|vendor| id.starts_with(&format!("PCI\\VEN_{vendor}&")))
     }
-    #[cfg(not(windows))]
-    {
-        Vars::default()
+
+    /// Windows' own fallback, in use when the graphics card has no driver.
+    pub fn is_basic_display(&self) -> bool {
+        self.name.starts_with("Microsoft Basic Display")
     }
 }
 
-/// Install folder of a game inside one of the player's library folders: the shallowest folder
-/// up to four levels down that holds `exe`. Four levels covers a folder per launcher with that
-/// launcher's own layout inside, e.g. D:\Games\Steam\steamapps\common\<game> and
-/// D:\Games\Epic Games\<game>.
-// ponytail: lists every folder to that depth on each scan (a few hundred on a typical games
-// drive). Cache the folder list per scan if a big drive makes scans slow.
-pub fn find_in_libraries(libs: &[PathBuf], exe: &str) -> Option<PathBuf> {
-    let children = |dir: &PathBuf| -> Vec<PathBuf> {
-        std::fs::read_dir(dir)
-            .map(|it| {
-                it.flatten()
-                    .map(|e| e.path())
-                    .filter(|p| p.is_dir())
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let mut level = libs.to_vec();
-    for _ in 0..4 {
-        level = level.iter().flat_map(children).collect();
-        if let Some(hit) = level.iter().find(|dir| dir.join(exe).is_file()) {
-            return Some(hit.clone());
+/// The CPU's core counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cores {
+    pub physical: u32,
+    pub logical: u32,
+    /// The P-cores on Intel hybrid CPUs, every core elsewhere.
+    pub performance: u32,
+}
+
+/// The primary screen, or None when Windows reports no active one.
+pub fn screen() -> Option<Screen> {
+    #[cfg(windows)]
+    {
+        windows::screen()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+pub fn cores() -> Option<Cores> {
+    #[cfg(windows)]
+    {
+        windows::cores()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// What game settings are filled in with.
+fn vars(screen: Option<Screen>, cores: Option<Cores>) -> Vars {
+    let mut vars = Vars::default();
+    if let Some(screen) = screen {
+        vars.width = screen.width;
+        vars.height = screen.height;
+        // The monitor's best rate, not the desktop's current one. The catalog promises "your
+        // monitor's full refresh rate", and a game capped at 60 because the desktop was set wrong
+        // would stay capped after the desktop is fixed.
+        if let Some(hz) = screen.max_refresh.or(screen.refresh) {
+            vars.refresh = hz;
         }
     }
-    None
+    if let Some(cores) = cores {
+        vars.cores = cores.physical;
+        vars.threads = cores.logical;
+        vars.pcores = cores.performance;
+    }
+    vars
+}
+
+/// Windows lists whole hertz and drops the fraction, so 143.98 arrives as 143 and 59.94 as 59.
+/// Monitors are sold in multiples of 5 or 12, so a rate one short of a multiple is that multiple.
+fn marketed_rate(hz: u32) -> u32 {
+    let sold = |hz: u32| hz.is_multiple_of(5) || hz.is_multiple_of(12);
+    if !sold(hz) && sold(hz + 1) {
+        hz + 1
+    } else {
+        hz
+    }
+}
+
+/// How many cores are full performance cores, from the efficiency class of each. Intel's E-cores
+/// are a slower design. AMD's compact cores are the same design at lower clocks, and leaving them
+/// out would treat a six-core Ryzen with two large cores as a dual core.
+fn performance_cores(classes: &[u8], amd: bool) -> u32 {
+    let top = classes.iter().max();
+    classes.iter().filter(|c| amd || Some(*c) == top).count() as u32
 }
 
 /// The quoted values on a VDF line, e.g. `"path"  "D:\\SteamLibrary"` -> ["path", "D:\SteamLibrary"].
@@ -225,17 +278,25 @@ mod windows {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::core::GUID;
+    use windows_sys::Win32::Devices::Display::{
+        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
+        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_MODE_INFO,
+        DISPLAYCONFIG_MODE_INFO_TYPE_TARGET, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED, DISPLAYCONFIG_PATH_INFO,
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS, QDC_VIRTUAL_REFRESH_RATE_AWARE,
+    };
+    use windows_sys::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
+    use windows_sys::Win32::Graphics::Gdi::{
+        EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW,
+    };
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     use winreg::RegKey;
-
-    pub(super) fn hardware() -> Vars {
-        cpu_vars(display_vars())
-    }
 
     impl Pc {
         pub fn probe() -> Pc {
             let mut pc = Pc {
-                vars: hardware(),
+                vars: vars(screen(), cores()),
                 running: running_processes(),
                 ..Pc::default()
             };
@@ -360,44 +421,182 @@ mod windows {
         out
     }
 
-    fn display_vars() -> Vars {
-        use windows_sys::Win32::Graphics::Gdi::{
-            EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS,
+    /// UTF-16 up to the first NUL.
+    fn text(wide: &[u16]) -> String {
+        let len = wide.iter().position(|&c| c == 0).unwrap_or(wide.len());
+        String::from_utf16_lossy(&wide[..len])
+    }
+
+    pub(super) fn screen() -> Option<Screen> {
+        use windows_sys::Win32::Graphics::Gdi::{DM_INTERLACED, ENUM_CURRENT_SETTINGS};
+        let device = primary_device()?;
+        let now = mode(&device.DeviceName, ENUM_CURRENT_SETTINGS)?;
+        let adapter = Adapter {
+            name: text(&device.DeviceString),
+            id: text(&device.DeviceID),
         };
-        // SAFETY: zeroed DEVMODEW with dmSize set is the documented way to call this.
+        // 0 and 1 mean "the hardware's default rate".
+        let listed_rate = |hz: u32| (hz > 1).then(|| marketed_rate(hz));
+        let signals = signals(&device.DeviceName);
+        // Duplicated screens share one desktop. The fastest is the one to compare.
+        let refresh = signals
+            .iter()
+            .map(|signal| signal.rate)
+            .max()
+            .or(listed_rate(now.dmDisplayFrequency));
+        let size = |m: &DEVMODEW| (m.dmPelsWidth, m.dmPelsHeight, m.dmBitsPerPel);
+        let max_refresh = adapter
+            .is_graphics_card()
+            .then(|| {
+                (0..MOST_MODES)
+                    .map_while(|i| mode(&device.DeviceName, i))
+                    .filter(|m| size(m) == size(&now))
+                    // SAFETY: display modes use the display flags half of this union.
+                    .filter(|m| unsafe { m.Anonymous2.dmDisplayFlags } & DM_INTERLACED == 0)
+                    .filter_map(|m| listed_rate(m.dmDisplayFrequency))
+                    .max()
+            })
+            .flatten()
+            .map(|fastest| fastest.max(refresh.unwrap_or(0)));
+        Some(Screen {
+            width: now.dmPelsWidth,
+            height: now.dmPelsHeight,
+            refresh,
+            max_refresh,
+            built_in: !signals.is_empty() && signals.iter().all(|signal| signal.built_in),
+            adapter,
+        })
+    }
+
+    /// Far more than any driver lists; stops the walk if one never says "no more".
+    const MOST_MODES: u32 = 8192;
+
+    fn primary_device() -> Option<DISPLAY_DEVICEW> {
+        use windows_sys::Win32::Graphics::Gdi::DISPLAY_DEVICE_PRIMARY_DEVICE;
+        (0..)
+            .map_while(|i| {
+                // SAFETY: a zeroed DISPLAY_DEVICEW with cb set is the documented way to call this.
+                unsafe {
+                    let mut device: DISPLAY_DEVICEW = std::mem::zeroed();
+                    device.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
+                    (EnumDisplayDevicesW(std::ptr::null(), i, &mut device, 0) != 0)
+                        .then_some(device)
+                }
+            })
+            .find(|device| device.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0)
+    }
+
+    fn mode(device: &[u16; 32], index: u32) -> Option<DEVMODEW> {
+        // SAFETY: a zeroed DEVMODEW with dmSize set is the documented way to call this.
         unsafe {
             let mut mode: DEVMODEW = std::mem::zeroed();
             mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
-            if EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut mode) != 0 {
-                // 0 or 1 means "hardware default"; treat anything that low as 60 Hz.
-                let refresh = if mode.dmDisplayFrequency < 30 {
-                    60
-                } else {
-                    mode.dmDisplayFrequency
-                };
-                return Vars {
-                    refresh,
-                    width: mode.dmPelsWidth,
-                    height: mode.dmPelsHeight,
-                    ..Vars::default()
-                };
-            }
+            (EnumDisplaySettingsW(device.as_ptr(), index, &mut mode) != 0).then_some(mode)
         }
-        Vars::default()
     }
 
-    /// Physical cores, logical processors, and performance cores from the CPU's own topology.
-    fn cpu_vars(vars: Vars) -> Vars {
+    /// What a screen is really sent.
+    struct Signal {
+        rate: u32,
+        built_in: bool,
+    }
+
+    /// The signal to each screen that shows this desktop. DEVMODE drops the fraction, and on
+    /// laptops with dynamic refresh rate it gives the lower rate Windows tells apps.
+    fn signals(device: &[u16; 32]) -> Vec<Signal> {
+        // Windows 10 rejects the second flag, so ask again without it.
+        let layout = display_paths(QDC_ONLY_ACTIVE_PATHS | QDC_VIRTUAL_REFRESH_RATE_AWARE)
+            .or_else(|| display_paths(QDC_ONLY_ACTIVE_PATHS));
+        let Some((paths, modes)) = layout else {
+            return Vec::new();
+        };
+        paths
+            .iter()
+            .filter(|path| source_name(path).is_some_and(|name| text(&name) == text(device)))
+            .filter_map(|path| {
+                // SAFETY: infoType says which half of each union Windows filled in.
+                let rate = unsafe {
+                    let mode = modes.get(path.targetInfo.Anonymous.modeInfoIdx as usize)?;
+                    (mode.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_TARGET)
+                        .then(|| mode.Anonymous.targetMode.targetVideoSignalInfo.vSyncFreq)?
+                };
+                (rate.Numerator > 0 && rate.Denominator > 0).then(|| Signal {
+                    rate: (f64::from(rate.Numerator) / f64::from(rate.Denominator)).round() as u32,
+                    built_in: matches!(
+                        path.targetInfo.outputTechnology,
+                        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL
+                            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS
+                            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
+                            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED
+                    ),
+                })
+            })
+            .collect()
+    }
+
+    fn display_paths(
+        flags: u32,
+    ) -> Option<(Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>)> {
+        // The layout can change between the two calls, which Windows reports as a short buffer.
+        for _ in 0..3 {
+            let (mut path_count, mut mode_count) = (0, 0);
+            // SAFETY: both arrays hold as many zeroed plain structs as the counts say.
+            unsafe {
+                if GetDisplayConfigBufferSizes(flags, &mut path_count, &mut mode_count) != 0 {
+                    return None;
+                }
+                let mut paths = vec![std::mem::zeroed(); path_count as usize];
+                let mut modes = vec![std::mem::zeroed(); mode_count as usize];
+                match QueryDisplayConfig(
+                    flags,
+                    &mut path_count,
+                    paths.as_mut_ptr(),
+                    &mut mode_count,
+                    modes.as_mut_ptr(),
+                    std::ptr::null_mut(),
+                ) {
+                    0 => {
+                        paths.truncate(path_count as usize);
+                        modes.truncate(mode_count as usize);
+                        return Some((paths, modes));
+                    }
+                    ERROR_INSUFFICIENT_BUFFER => {}
+                    _ => return None,
+                }
+            }
+        }
+        None
+    }
+
+    /// The `\\.\DISPLAY1` name behind a display path.
+    fn source_name(path: &DISPLAYCONFIG_PATH_INFO) -> Option<[u16; 32]> {
+        // SAFETY: a zeroed request with its header filled in is the documented way to call this.
+        unsafe {
+            let mut request: DISPLAYCONFIG_SOURCE_DEVICE_NAME = std::mem::zeroed();
+            request.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            request.header.size = std::mem::size_of_val(&request) as u32;
+            request.header.adapterId = path.sourceInfo.adapterId;
+            request.header.id = path.sourceInfo.id;
+            (DisplayConfigGetDeviceInfo(&mut request.header) == 0)
+                .then_some(request.viewGdiDeviceName)
+        }
+    }
+
+    /// Physical cores, logical processors and performance cores from the CPU's own topology.
+    pub(super) fn cores() -> Option<Cores> {
         use windows_sys::Win32::System::SystemInformation::{
             GetLogicalProcessorInformationEx, RelationProcessorCore,
             SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
         };
         let mut len = 0u32;
-        // SAFETY: the first call only reports the buffer size; the second fills a buffer that
-        // big, and each record is read within it using the size Windows wrote into it.
+        let mut classes = Vec::new();
+        let mut logical = 0;
+        // SAFETY: the first call only reports the buffer size; the second fills an aligned buffer
+        // that big. Fields are read through raw pointers because a core's record is shorter than
+        // the union it sits in.
         unsafe {
             GetLogicalProcessorInformationEx(RelationProcessorCore, std::ptr::null_mut(), &mut len);
-            let mut buf = vec![0u8; len as usize];
+            let mut buf = vec![0u64; (len as usize).div_ceil(8)];
             if len == 0
                 || GetLogicalProcessorInformationEx(
                     RelationProcessorCore,
@@ -405,35 +604,34 @@ mod windows {
                     &mut len,
                 ) == 0
             {
-                return vars;
+                return None;
             }
-            // (efficiency class, logical processors) per physical core
-            let mut cores: Vec<(u8, u32)> = Vec::new();
             let mut at = 0usize;
             while at < len as usize {
-                let rec =
-                    &*(buf.as_ptr().add(at) as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX);
-                let p = &rec.Anonymous.Processor;
-                let masks =
-                    std::slice::from_raw_parts(p.GroupMask.as_ptr(), p.GroupCount.max(1) as usize);
-                cores.push((
-                    p.EfficiencyClass,
-                    masks.iter().map(|m| m.Mask.count_ones()).sum(),
-                ));
-                at += rec.Size as usize;
-            }
-            // Hybrid CPUs give P-cores a higher efficiency class; everything else reports 0.
-            let top = cores.iter().map(|c| c.0).max().unwrap_or(0);
-            match cores.len() as u32 {
-                0 => vars,
-                n => Vars {
-                    cores: n,
-                    threads: cores.iter().map(|c| c.1).sum(),
-                    pcores: cores.iter().filter(|c| c.0 == top).count() as u32,
-                    ..vars
-                },
+                let record = buf.as_ptr().cast::<u8>().add(at)
+                    as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX;
+                let core = std::ptr::addr_of!((*record).Anonymous.Processor);
+                classes.push((*core).EfficiencyClass);
+                // A core always belongs to one processor group, so one mask covers it.
+                logical += (*core).GroupMask[0].Mask.count_ones();
+                match (*record).Size {
+                    0 => return None, // would never advance
+                    size => at += size as usize,
+                }
             }
         }
+        Some(Cores {
+            physical: classes.len() as u32,
+            logical,
+            performance: performance_cores(&classes, is_amd()),
+        })
+    }
+
+    fn is_amd() -> bool {
+        RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0")
+            .and_then(|cpu| cpu.get_value::<String, _>("VendorIdentifier"))
+            .is_ok_and(|vendor| vendor == "AuthenticAMD")
     }
 
     pub(super) fn running_processes() -> HashSet<String> {
@@ -505,31 +703,6 @@ mod tests {
     }
 
     #[test]
-    fn library_folders_find_games_in_each_launchers_layout() {
-        let lib = temp("library");
-        let exe = "Binaries/Win64/Game.exe";
-        let place = |game: &str| {
-            std::fs::create_dir_all(lib.join(game).join("Binaries/Win64")).unwrap();
-            std::fs::write(lib.join(game).join(exe), "").unwrap();
-        };
-        let libs = vec![lib.join("missing"), lib.clone()];
-        assert_eq!(find_in_libraries(&libs, exe), None);
-        place("Steam/steamapps/common/Rocket League");
-        assert_eq!(
-            find_in_libraries(&libs, exe),
-            Some(lib.join("Steam/steamapps/common/Rocket League"))
-        );
-        place("Epic Games/Rocket League"); // the shallowest copy wins
-        assert_eq!(
-            find_in_libraries(&libs, exe),
-            Some(lib.join("Epic Games/Rocket League"))
-        );
-        place("a/b/c/d/Too Deep");
-        assert_eq!(find_in_libraries(&libs, "Other.exe"), None);
-        std::fs::remove_dir_all(lib).unwrap();
-    }
-
-    #[test]
     fn steam_userdata_follows_the_most_recent_login() {
         let steam = temp("users");
         for id in ["11111111", "22222222"] {
@@ -561,7 +734,7 @@ mod tests {
     }
 
     #[test]
-    fn a_running_exe_blocks_only_the_game_that_lists_it() {
+    fn a_running_exe_matches_only_the_game_that_lists_it() {
         let cs = game("cs2", "Counter-Strike 2", &["cs2.exe"]);
         let fortnite = game(
             "fortnite",
@@ -569,11 +742,7 @@ mod tests {
             &["FortniteClient-Win64-Shipping.exe"],
         );
         let quiet = game("quiet", "Quiet", &[]);
-        let idle = Pc::default();
-        assert!(!idle.is_running(&cs));
-        assert!(idle
-            .apply_blocks(&[cs.clone(), fortnite.clone()])
-            .is_empty());
+        assert!(!Pc::default().is_running(&cs));
 
         // Snapshot names are lowercase. Catalog names keep the casing from games/*.json.
         let pc = Pc {
@@ -581,18 +750,11 @@ mod tests {
             ..Pc::default()
         };
         assert!(pc.is_running(&cs));
-        assert!(
-            !pc.is_running(&fortnite),
-            "a different game's exe does not count"
-        );
+        assert!(!pc.is_running(&fortnite), "another game's exe");
         assert!(!pc.is_running(&quiet), "no process list never matches");
-        let blocks = pc.apply_blocks(&[cs.clone(), fortnite.clone(), quiet]);
-        assert_eq!(
-            blocks,
-            vec![ApplyBlock {
-                slug: "cs2".into(),
-                message: "Close Counter-Strike 2 before applying — the config can't be applied while the game is running.".into(),
-            }]
+        assert!(
+            !pc.process_running(&["cs2_helper.exe".into()]),
+            "names have to match the whole exe"
         );
 
         let either = game(
@@ -600,23 +762,126 @@ mod tests {
             "Call of Duty",
             &["cod.exe", "ModernWarfare.exe"],
         );
-        let helper = Pc {
+        let second = Pc {
             running: HashSet::from(["modernwarfare.exe".into()]),
             ..Pc::default()
         };
-        assert!(helper.is_running(&either), "any listed exe blocks the game");
-        assert!(!helper.is_running(&cs));
-        assert!(
-            !pc.process_running(&["cs2_helper.exe".into()]),
-            "names have to match the whole exe"
+        assert!(second.is_running(&either), "any listed exe counts");
+    }
+
+    #[test]
+    fn close_before_applying_says_what_to_do_and_why() {
+        assert_eq!(
+            close_before_applying("Overwatch 2"),
+            "Close Overwatch 2 first. Its settings can't change while the game is running."
         );
     }
 
     #[test]
-    fn close_before_applying_names_the_game() {
+    fn fractional_rates_read_the_way_monitors_are_sold() {
+        for (listed, sold) in [
+            (23, 24),
+            (59, 60),
+            (74, 75),
+            (119, 120),
+            (143, 144),
+            (164, 165),
+            (239, 240),
+            (359, 360),
+            (539, 540),
+        ] {
+            assert_eq!(marketed_rate(listed), sold);
+            assert_eq!(marketed_rate(sold), sold, "{sold} is already whole");
+        }
+        assert_eq!(marketed_rate(121), 121, "a custom rate stays as it is");
+    }
+
+    fn screen_at(refresh: u32, max_refresh: Option<u32>) -> Screen {
+        Screen {
+            width: 2560,
+            height: 1440,
+            refresh: Some(refresh),
+            max_refresh,
+            ..Screen::default()
+        }
+    }
+
+    #[test]
+    fn games_get_the_monitors_best_rate_not_the_desktops() {
+        let filled = |screen| crate::catalog::fill("{refresh}.000", &vars(Some(screen), None));
+        assert_eq!(filled(screen_at(60, Some(240))), "240.000");
+        assert_eq!(filled(screen_at(144, Some(144))), "144.000");
+        assert_eq!(filled(screen_at(60, None)), "60.000", "a virtual display");
+        let vars = vars(Some(screen_at(60, Some(240))), None);
         assert_eq!(
-            close_before_applying("Overwatch 2"),
-            "Close Overwatch 2 before applying — the config can't be applied while the game is running."
+            crate::catalog::fill("{width}x{height}", &vars),
+            "2560x1440",
+            "the rate is the best one at the resolution in use"
         );
+    }
+
+    #[test]
+    fn only_a_real_graphics_card_has_a_trusted_mode_list() {
+        let card = |id: &str| {
+            Adapter {
+                id: id.into(),
+                ..Adapter::default()
+            }
+            .is_graphics_card()
+        };
+        assert!(card("PCI\\VEN_10DE&DEV_2786&SUBSYS_1&REV_A1"));
+        assert!(card("PCI\\VEN_1002&DEV_747E"));
+        assert!(card("pci\\ven_8086&dev_56a5"));
+        for other in [
+            "",
+            "Root\\Parsec\\VDA",
+            "ROOT\\DISPLAY\\0000",
+            "ROOT\\BasicDisplay",
+            "SWD\\REMOTEDISPLAYENUM\\RdpIdd",
+            "USB\\VID_17E9&PID_6000",
+            "PCI\\VEN_15AD&DEV_0405", // VMware
+            "PCI\\VEN_80EE&DEV_BEEF", // VirtualBox
+        ] {
+            assert!(!card(other), "{other:?}");
+        }
+        let undriven = Adapter {
+            name: "Microsoft Basic Display Adapter".into(),
+            id: "PCI\\VEN_10DE&DEV_2786".into(),
+        };
+        assert!(undriven.is_basic_display() && !undriven.is_graphics_card());
+    }
+
+    #[test]
+    fn compact_amd_cores_count_but_intel_e_cores_do_not() {
+        assert_eq!(performance_cores(&[0; 8], true), 8);
+        assert_eq!(performance_cores(&[0; 8], false), 8);
+        // Two Zen 4 and four Zen 4c cores.
+        assert_eq!(performance_cores(&[1, 1, 0, 0, 0, 0], true), 6);
+        // A 13600K: six P-cores and eight E-cores.
+        let i5 = [vec![1; 6], vec![0; 8]].concat();
+        assert_eq!(performance_cores(&i5, false), 6);
+        assert_eq!(performance_cores(&[], false), 0);
+    }
+
+    #[test]
+    fn a_small_ryzen_gets_more_than_one_render_worker() {
+        let workers = |amd| {
+            let cores = Cores {
+                physical: 6,
+                logical: 12,
+                performance: performance_cores(&[1, 1, 0, 0, 0, 0], amd),
+            };
+            crate::catalog::fill("{pcores-1,max=7}", &vars(None, Some(cores)))
+        };
+        assert_eq!(workers(true), "5");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "reads this PC"]
+    fn probe() {
+        println!("screen: {:#?}", screen());
+        println!("cores: {:?}", cores());
+        println!("filled into games: {:?}", vars(screen(), cores()));
     }
 }

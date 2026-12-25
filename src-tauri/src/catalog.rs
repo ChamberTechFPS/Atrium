@@ -110,8 +110,8 @@ pub enum Format {
 #[serde(deny_unknown_fields)]
 pub struct FileTarget {
     pub path: String,
-    /// More places the same file can be, such as another launcher's folder. Every copy found
-    /// gets the same settings.
+    /// More places the same file can be, such as another launcher's folder. When several exist,
+    /// the player picks the one Atrium edits.
     #[serde(default)]
     pub also: Vec<String>,
     pub format: Format,
@@ -153,6 +153,8 @@ pub struct Proof {
 /// Values filled in at apply time from the primary monitor and the CPU.
 #[derive(Debug, Clone, Copy)]
 pub struct Vars {
+    /// The fastest rate the monitor supports at its current resolution, not the desktop's current
+    /// one: a config that names a rate promises the monitor's best.
     pub refresh: u32,
     pub width: u32,
     pub height: u32,

@@ -1,0 +1,45 @@
+/* The one place colours are defined. Studio.tsx sets --bg, --accent and --secondary for the theme
+   and the room; everything else is mixed from those, so every theme stays in tune. */
+@property --bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #141a19;
+}
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ebcd97;
+}
+@property --secondary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #916c45;
+}
+body {
+  --fg: color-mix(in srgb, var(--accent) 7%, #f7f6f3);
+  --soft: color-mix(in srgb, var(--fg) 84%, var(--bg));
+  --muted: color-mix(in srgb, var(--fg) 76%, var(--bg));
+  --surface: color-mix(in srgb, var(--bg) 96%, var(--fg));
+  --raised: color-mix(in srgb, var(--bg) 93.5%, var(--fg));
+  --hover: color-mix(in srgb, var(--bg) 89%, var(--fg));
+  --border: color-mix(in srgb, var(--bg) 88%, var(--fg));
+  --line: color-mix(in srgb, var(--bg) 79%, var(--fg));
+  /* Accent as a fill, as an outline, as text, and the text on top of it. */
+  --tint: color-mix(in srgb, var(--accent) 13%, var(--bg));
+  --tint-line: color-mix(in srgb, var(--accent) 38%, var(--bg));
+  --ink: color-mix(in srgb, var(--accent) 72%, white);
+  --on-accent: color-mix(in srgb, var(--bg) 88%, black);
+  /* Meanings. They stay the same in every theme and never appear without an icon or a word. */
+  --good: #a3d9ba;
+  --warn: #f2ab7c;
+  --bad: #ec9da6;
+  --info: #a9c8ef;
+  --display: Georgia, "Times New Roman", serif;
+  --card: color-mix(in srgb, var(--surface), transparent var(--glass, 0%));
+  color: var(--fg);
+  /* Walking into another room changes the light, slowly. */
+  transition:
+    --bg 0.6s ease,
+    --accent 0.6s ease,
+    --secondary 0.6s ease;
+}

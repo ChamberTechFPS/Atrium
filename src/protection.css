@@ -1,88 +1,91 @@
 .featureGuard {
-  margin: 24px 0;
+  max-width: 860px;
 }
-.guardTitle,
-.guardTitle h2,
-.guardGrid button,
-.guardGrid details div,
-.guardGrid summary,
-.guardHint {
+.guardTitle {
   display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.guardTitle,
-.guardGrid button,
-.guardGrid details div {
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 40px;
+}
+.guardTitle p {
+  margin: 0;
 }
 .guardTitle button {
   flex: none;
 }
-.guardTitle h2 {
-  margin: 0;
+.guardStatus {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 26px 0 14px;
+  color: var(--fg);
 }
-.guardTitle svg,
-.guardGrid summary {
-  color: var(--accent);
+.guardStatus svg {
+  color: var(--good);
 }
-.featureGuard p {
-  line-height: 1.55;
-  color: var(--muted);
-  max-width: 78ch;
+.guardRow {
+  padding: 20px 0 18px;
+  border-top: 1px solid var(--border);
+}
+.guardRow > button {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+.guardRow > button:hover {
+  background: none;
+}
+.guardRow > button strong {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 450;
+}
+.guardRow > button:hover strong {
+  color: var(--ink);
+}
+.guardRow > p {
+  max-width: 62ch;
+  margin: 4px 0 10px;
   font-size: 14px;
 }
-.featureGuard p[aria-live] {
-  color: #a5ebda;
-}
-.guardGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
-  gap: 14px;
-  align-items: start;
-}
-.guardGrid article {
-  padding: 18px 20px;
-}
-.guardGrid button {
-  width: 100%;
-  text-align: left;
-  padding: 6px 0;
-  background: none;
-  border: none;
-  font-size: 16px;
-}
-.guardGrid button span {
+.guardRow summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
   color: var(--muted);
-  background: #292834;
-  border-radius: 20px;
-  padding: 6px 12px;
   font-size: 13px;
+  list-style: none;
 }
-.guardGrid button[aria-checked="true"] span {
-  color: #a5ebda;
-  background: #19352f;
+.guardRow summary:hover {
+  color: var(--fg);
 }
-.guardGrid button:hover span {
-  box-shadow: 0 0 0 1px var(--accent);
+.guardRow summary svg {
+  width: 14px;
+  height: 14px;
 }
-.guardGrid summary {
-  gap: 5px;
+.guardRow details[open] summary svg {
+  rotate: 180deg;
 }
-.guardGrid details[open] svg {
-  transform: rotate(180deg);
-}
-.guardGrid details div {
-  padding-top: 10px;
+.guardRow ul {
+  columns: 2;
+  column-gap: 40px;
+  margin: 12px 0 0;
+  padding: 0;
+  color: var(--soft);
   font-size: 13px;
+  list-style: none;
 }
-.guardGrid details small {
+.guardRow li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  break-inside: avoid;
+}
+.guardRow li small {
   flex: none;
-  color: var(--accent);
-}
-.pcCard .guardHint {
-  color: #a5ebda;
-}
-.guardHint svg {
-  flex: none;
+  color: var(--ink);
 }

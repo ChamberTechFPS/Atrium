@@ -1,66 +1,16 @@
-// PresentMon 1.x uses MsBetweenPresents. 2.x uses FrameTime.
-export function measure(csv, exe) {
-  const lines = csv.trim().split(/\r?\n/);
-  const cells = (line) =>
-    line.split(",").map((x) => x.trim().replace(/^"|"$/g, ""));
-  const header = lines.findIndex(
-    (l) => l.includes("Application,") || l.includes('"Application",'),
-  );
-  if (header < 0)
-    throw Error(
-      "No frame data. Check the game executable and keep the game running during capture.",
-    );
-  const fields = cells(lines[header]);
-  const app = fields.indexOf("Application"),
-    pid = fields.indexOf("ProcessID"),
-    chain = fields.indexOf("SwapChainAddress");
-  const ms = fields.findIndex((f) =>
-    ["MsBetweenPresents", "FrameTime", "CPUFrameTime"].includes(f),
-  );
-  if (ms < 0) throw Error("This CSV needs a PresentMon frame time column.");
-  const groups = new Map();
-  for (const line of lines.slice(header + 1)) {
-    const r = cells(line),
-      t = Number(r[ms]);
-    if (
-      r[app]?.toLowerCase() !== exe.toLowerCase() ||
-      !Number.isFinite(t) ||
-      t <= 0
-    )
-      continue;
-    const key = r[pid] + "/" + r[chain];
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(t);
-  }
-  const frames = [...groups.values()].sort((a, b) => b.length - a.length)[0];
-  if (!frames || frames.length < 100)
-    throw Error(
-      "Need at least 100 frames from " +
-        exe +
-        ". Check the selected executable and try again.",
-    );
-  const avg = (a) => a.reduce((s, t) => s + t, 0) / a.length;
-  const time = avg(frames);
-  // Store peaks in chronological order so a single long frame stays visible.
-  const stride = Math.ceil(frames.length / 256);
-  const peaks = [];
-  for (let i = 0; i < frames.length; i += stride)
-    peaks.push(+Math.max(...frames.slice(i, i + stride)).toFixed(3));
-  frames.sort((a, b) => b - a);
-  return {
-    fps: 1000 / time,
-    low: 1000 / avg(frames.slice(0, Math.ceil(frames.length / 100))),
-    tail:
-      frames.length >= 1000
-        ? 1000 / avg(frames.slice(0, Math.ceil(frames.length / 1000)))
-        : null,
-    peaks,
-    stride,
-    metric: fields[ms],
-    time,
-    count: frames.length,
-  };
-}
+// Turns a PresentMon capture into one benchmark run.
+//
+// Average FPS counts the frames the game sent, like an in-game counter does. Slow frames are
+// timed at the screen instead, because a frame that is late, dropped or part of a burst only
+// matters once the player can see it.
+
+/** Interval columns by PresentMon version, best first. 1.x writes "ms", 2.x writes "Ms". */
+const SENT = ["msbetweenpresents", "frametime", "cpuframetime"];
+const SHOWN = ["msbetweendisplaychange", "displayedtime"];
+const FEWEST_FRAMES = 100;
+const SLICES = 240;
+
+const sum = (values) => values.reduce((total, value) => total + value, 0);
 
 export function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -68,41 +18,159 @@ export function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-export function verdict(before, after) {
-  if (!before.length || !after.length)
-    return "Add runs on both sides to compare.";
-  const runs = [...before, ...after];
-  if (
-    new Set(runs.map((r) => r.conditions)).size > 1 ||
-    new Set(runs.map((r) => r.metric)).size > 1
-  )
-    return "Conditions or metrics differ. Review selected runs before drawing conclusions.";
-  const durations = runs.map((r) => r.count * r.time);
-  if (Math.max(...durations) > 1.2 * Math.min(...durations))
-    return "Capture lengths differ by over 20%. Retest the same segment.";
-  if (Math.min(before.length, after.length) < 3)
-    return "Preliminary comparison. Aim for three runs per side.";
-  if (!runs.every((r) => r.scenario?.trim()))
-    return "No scene recorded. Confirm test conditions before comparing.";
-  const trend = (key) => {
-    const l = before.map((r) => r[key]),
-      r = after.map((r) => r[key]);
-    return Math.max(...l) < Math.min(...r)
-      ? 1
-      : Math.min(...l) > Math.max(...r)
-        ? -1
-        : 0;
+/** The text of a CSV file. PowerShell's ">" saves UTF-16, so the byte order mark decides. */
+export function decode(buffer) {
+  const [first, second] = new Uint8Array(buffer.slice(0, 2));
+  const encoding =
+    first === 0xff && second === 0xfe
+      ? "utf-16le"
+      : first === 0xfe && second === 0xff
+        ? "utf-16be"
+        : "utf-8";
+  return new TextDecoder(encoding).decode(buffer);
+}
+
+/** One line as cells. Quoted cells may contain the delimiter or doubled quotes. */
+function cells(line, delimiter) {
+  if (!line.includes('"')) return line.split(delimiter);
+  const row = [];
+  let cell = "",
+    quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"' && quoted && line[i + 1] === '"') cell += line[++i];
+    else if (char === '"') quoted = !quoted;
+    else if (char === delimiter && !quoted) {
+      row.push(cell);
+      cell = "";
+    } else cell += char;
+  }
+  return [...row, cell];
+}
+
+/** Milliseconds, or NaN for "NA", blanks and dropped frames. Accepts decimal commas. */
+function duration(text = "") {
+  const value = Number(text.trim().replace(",", "."));
+  return value > 0 && value < Infinity ? value : NaN;
+}
+
+/**
+ * The swap chain that shows the game. Menus and overlays can have their own, so take the
+ * chains that span the capture and pick the busiest.
+ */
+function mainChain(chains) {
+  const spans = chains.map((chain) => ({
+    ...chain,
+    // The first interval started before the capture did.
+    span: sum(chain.sent) - (chain.sent[0] ?? 0),
+  }));
+  const longest = Math.max(...spans.map((chain) => chain.span));
+  return spans
+    .filter((chain) => chain.span >= 0.9 * longest)
+    .sort((a, b) => b.sent.length - a.sent.length)[0];
+}
+
+/** Every frame interval of one program, as sent by the game and as shown on screen. */
+function readFrames(csv, exe) {
+  const header = /^.*?\bApplication"?([,;\t]).*$/im.exec(csv);
+  if (!header)
+    throw Error(
+      "No frame data found. Keep the game running while you record, or choose a CSV file saved by PresentMon.",
+    );
+  const [line, delimiter] = header;
+  const names = cells(line, delimiter).map((name) => name.trim());
+  const find = (options) =>
+    options
+      .map((option) => names.findIndex((name) => name.toLowerCase() === option))
+      .find((index) => index >= 0) ?? -1;
+  const application = find(["application"]),
+    process = find(["processid"]),
+    swapChain = find(["swapchainaddress"]),
+    sent = find(SENT),
+    shown = find(SHOWN);
+  if (sent < 0)
+    throw Error(
+      "This CSV has no frame times Atrium can read. Save it again with PresentMon’s default columns.",
+    );
+
+  const wanted = exe.toLowerCase();
+  const chains = new Map();
+  const others = new Set();
+  for (let at = header.index + line.length; at < csv.length;) {
+    let end = csv.indexOf("\n", at);
+    if (end < 0) end = csv.length;
+    const row = cells(csv.slice(at, end), delimiter);
+    at = end + 1;
+    const program = row[application]?.trim();
+    if (program?.toLowerCase() !== wanted) {
+      if (program) others.add(program);
+      continue;
+    }
+    const interval = duration(row[sent]);
+    if (!interval) continue;
+    const key = row[process] + "/" + row[swapChain];
+    if (!chains.has(key)) chains.set(key, { sent: [], shown: [] });
+    const chain = chains.get(key);
+    chain.sent.push(interval);
+    const visible = duration(row[shown]);
+    if (visible) chain.shown.push(visible);
+  }
+  if (!chains.size && others.size)
+    throw Error(
+      `This file holds frames from ${[...others].slice(0, 3).join(", ")}, not from ${exe}. Choose that program as the game, then import the file again.`,
+    );
+  const { sent: sentFrames, shown: shownFrames } = chains.size
+    ? mainChain([...chains.values()])
+    : { sent: [], shown: [] };
+  if (sentFrames.length < FEWEST_FRAMES)
+    throw Error(
+      `Only ${sentFrames.length} frames from ${exe}, and a run needs at least ${FEWEST_FRAMES}. Check the selected game and keep it in front.`,
+    );
+  return { sent: sentFrames, shown: shownFrames, column: names[sent] };
+}
+
+/** Usual and longest frame time in equal slices of the run, for the chart. */
+function trace(intervals) {
+  const slices = Array.from({ length: SLICES }, () => []);
+  const total = sum(intervals);
+  let at = 0;
+  for (const interval of intervals) {
+    const first = Math.floor((at / total) * SLICES);
+    at += interval;
+    // A freeze also fills every slice it covers, so it looks as long as it was.
+    const next = Math.floor((at / total) * SLICES);
+    for (let i = first; i < Math.max(next, first + 1); i++)
+      slices[i].push(interval);
+  }
+  const round = (value) => +value.toFixed(2);
+  return {
+    usual: slices.map((slice) => round(median(slice))),
+    longest: slices.map((slice) => round(Math.max(...slice))),
   };
-  const fps = trend("fps"),
-    low = trend("low");
-  if (!fps && !low) return "No clear change. Both FPS ranges overlap.";
-  const direction = (value) =>
-    value > 0 ? "higher" : value < 0 ? "lower" : "inconclusive";
-  return (
-    "Average FPS " +
-    direction(fps) +
-    " · 1% low " +
-    direction(low) +
-    ". Compare the individual runs below."
-  );
+}
+
+/** Speed and smoothness of one program in a PresentMon CSV. */
+export function measure(csv, exe) {
+  const { sent, shown, column } = readFrames(csv, exe);
+  const total = sum(sent);
+  // Files saved without display tracking still give sound numbers from the game's side.
+  const screen = sum(shown) >= 0.9 * total;
+  const intervals = screen ? shown : sent;
+  const slowest = [...intervals]
+    .sort((a, b) => b - a)
+    .slice(0, Math.ceil(intervals.length / 100));
+  return {
+    fps: (1000 * sent.length) / total,
+    /** 1% low: average speed of the slowest 1% of frames. */
+    low: (1000 * slowest.length) / sum(slowest),
+    basis: screen ? "screen" : "game",
+    metric: column,
+    count: sent.length,
+    seconds: total / 1000,
+    usual: median(intervals),
+    longest: slowest[0],
+    /** Share of frames that reached the screen. */
+    shown: screen ? Math.min(1, shown.length / sent.length) : undefined,
+    trace: trace(intervals),
+  };
 }

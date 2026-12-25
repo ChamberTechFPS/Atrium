@@ -1,38 +1,38 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useState } from "react";
 import { Network } from "lucide-react";
+import { useState } from "react";
+import { NoticeText } from "./app/Notices";
+import { describeProblem } from "./app/problems.mjs";
+import type { Notice } from "./app/types";
+
+type GatewayResult = { address: string; times: number[] };
+
+function summarize(times: number[]) {
+  if (!times.length)
+    return "No replies. Some routers ignore these tests, so this alone doesn’t mean a problem.";
+  const average = times.reduce((sum, time) => sum + time, 0) / times.length;
+  return `${times.length} of 10 replies · ${Math.min(...times)}–${Math.max(...times)} ms · average ${average.toFixed(1)} ms`;
+}
+
+/** Finds the router first. Nothing is sent until the user confirms its address. */
 export function Gateway() {
-  const [address, set] = useState(""),
-    [message, say] = useState(""),
-    [busy, wait] = useState(false);
-  async function test() {
-    wait(true);
-    say("");
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice>();
+  async function check() {
+    setBusy(true);
+    setNotice(undefined);
     try {
-      const result = await invoke<{ address: string; times: number[] }>(
-        "gateway",
-        { confirm: address || null },
-      );
-      const t = result.times;
-      if (!address) set(result.address);
-      else
-        say(
-          t.length
-            ? t.length +
-                "/10 replies · " +
-                Math.min(...t) +
-                "–" +
-                Math.max(...t) +
-                " ms · mean " +
-                (t.reduce((a, b) => a + b, 0) / t.length).toFixed(1) +
-                " ms"
-            : "No replies. Your gateway may filter ICMP.",
-        );
-    } catch (e) {
-      set("");
-      say(String(e));
+      const result = await invoke<GatewayResult>("gateway", {
+        confirm: address || null,
+      });
+      if (address) setNotice({ message: summarize(result.times) });
+      else setAddress(result.address);
+    } catch (error) {
+      setAddress("");
+      setNotice(describeProblem(error, "gateway"));
     } finally {
-      wait(false);
+      setBusy(false);
     }
   }
   return (
@@ -42,14 +42,14 @@ export function Gateway() {
         Local network check
       </div>
       <p>
-        Find the private IPv4 gateway, then send ten ICMP probes to that
-        address. Missing replies alone cannot establish game packet loss or
-        server ping.
+        Finds your router, then sends it ten small test packets. This checks the
+        link between this PC and your router. It can’t measure ping or packet
+        loss to a game server.
       </p>
-      <button disabled={busy} onClick={test}>
-        {busy ? "Checking…" : address ? "Test " + address : "Find gateway"}
+      <button disabled={busy} onClick={check}>
+        {busy ? "Checking…" : address ? "Test " + address : "Find router"}
       </button>
-      <p role="status">{message}</p>
+      <div role="status">{notice && <NoticeText notice={notice} />}</div>
     </section>
   );
 }

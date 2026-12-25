@@ -1,61 +1,525 @@
-.lab7 {
+/* The recorder, and the parts of a result it shares with Replay. */
+.lab7,
+.replayDetail {
   container-type: inline-size;
+  --before: var(--muted);
+  --after: var(--accent);
+  --slow: var(--warn);
+  --gain: var(--good);
+  --loss: var(--warn);
 }
-.lab7 .conditions {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-  padding: 11px;
+.lab7 {
+  display: grid;
+  gap: 44px;
 }
-.lab7 .labHistory {
-  margin: 20px 0;
-  padding: 22px;
+.labBench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 40px clamp(32px, 5cqi, 64px);
+  align-items: start;
 }
-.labHistory h2 {
-  margin: 0 auto 0 0;
+.labRecorder {
+  padding: 26px 28px;
 }
-.labHistory .benchRow {
+.lab7 h2,
+.labFrames h2 {
   margin: 0;
+  font-size: 18px;
+  font-weight: 560;
+  letter-spacing: -0.015em;
 }
-.lab7 .trace {
+.lab7 :is(p, small, li),
+.labFrames p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.lab7 p,
+.labFrames p {
+  max-width: 68ch;
+  margin: 8px 0 0;
+  text-wrap: pretty;
+}
+.lab7 p:empty {
+  display: none;
+}
+.lab7 small {
+  display: block;
+  font-size: 13px;
+}
+.labActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+.labPick {
+  position: relative;
+}
+.labPick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.labVerdict {
+  grid-column: 1 / -1;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--border);
+}
+.labVerdict h2 svg {
+  width: 24px;
+  height: 24px;
+  margin-left: 14px;
+  stroke-width: 1.5;
+  color: var(--tone, var(--ink));
+}
+[data-tone="good"] {
+  --tone: var(--good);
+}
+:is([data-tone="bad"], [data-tone="mixed"], [data-tone="warn"]) {
+  --tone: var(--warn);
+}
+.lab7 .labVerdict h2 {
+  font: 400 32px/1.25 var(--display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.labVerdict h2 span {
+  display: block;
+  margin-top: 6px;
+  font:
+    400 16px/1.5 Inter,
+    system-ui;
+  letter-spacing: 0;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.labVerdict small {
+  margin-top: 8px;
+}
+.labProblems {
+  display: grid;
+  gap: 14px;
+  max-width: 72ch;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.labProblems :is(strong, span) {
+  display: block;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.labProblems strong {
+  color: var(--fg);
+  font-weight: 560;
+}
+.labSteps {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.labSteps li {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  counter-increment: step;
+}
+.labSteps li:before {
+  content: counter(step);
+  min-width: 1ch;
+  font: 400 17px/1.35 var(--display);
+  color: var(--ink);
+}
+
+.labRecorder fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px 10px;
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+}
+.labRecorder fieldset > :not(.labField:first-child, .labPick) {
+  grid-column: 1 / -1;
+}
+.labRecorder fieldset p {
+  margin: -6px 0 0;
+  font-size: 13px;
+}
+.labRecorder .labField {
+  display: grid;
+  justify-content: stretch;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: 0;
+  font-size: 13px;
+  color: var(--soft);
+  cursor: default;
+}
+.labField :is(input, select) {
+  width: 100%;
+  min-height: 43px;
+  padding: 10px 13px;
+  font-size: 14px;
+  color: var(--fg);
+}
+.labField input {
+  cursor: text;
+}
+.labField input::placeholder {
+  color: var(--muted);
+}
+.labSides {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  border-top: 1px solid var(--border);
-  padding: 15px 0;
-  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
 }
-.trace svg {
-  height: 76px;
-  width: 100%;
-  display: block;
-  background: #14141b;
-  border-radius: 8px;
-}
-.trace label {
-  gap: 8px;
-  padding: 6px 10px;
-  margin-right: 12px;
-}
-.trace label input {
-  appearance: auto;
-  accent-color: #bc9afc;
-}
-.trace small {
-  display: block;
+.labSides button {
+  border-color: transparent;
+  background: transparent;
   color: var(--muted);
+}
+.labSides [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+  color: var(--ink);
+}
+.labRecorder [role="status"]:not(strong) {
+  color: var(--ink);
+}
+.labRecorder > small {
+  margin-top: 18px;
+}
+.labProgress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 18px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.labProgress strong,
+.labProgress b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.labProgress b {
+  font-variant-numeric: tabular-nums;
+}
+.labProgress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.labGuide {
+  margin-top: 18px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--loss) 8%, transparent);
+}
+.labGuide h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.labGuide ol {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+  padding-left: 20px;
+}
+.labGuide code {
+  display: block;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
   overflow-wrap: anywhere;
-  margin-top: 6px;
+  user-select: all;
 }
-.lab7 .bench > * {
-  min-width: 0;
+
+.labNumbers {
+  padding-top: 26px;
 }
-@container (max-width:800px) {
-  .lab7 .bench,
-  .lab7 .trace {
-    grid-template-columns: 1fr;
+.labMethod summary {
+  width: fit-content;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.labMethod details {
+  margin-top: 12px;
+}
+.labMethod p {
+  margin: 0;
+  font-size: 14px;
+}
+.labMethod ul {
+  display: grid;
+  gap: 8px;
+  max-width: 72ch;
+  margin: 12px 0 0;
+  padding-left: 18px;
+}
+.labMethod li {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.labSpread {
+  margin: 20px 0 24px;
+}
+.labSpread h3 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 14px;
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.labSpread h3 span {
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--muted);
+}
+.labSpread [data-call="up"] {
+  color: var(--gain);
+}
+.labSpread [data-call="down"] {
+  color: var(--loss);
+}
+.labRow {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 16px;
+  min-height: 28px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.labRow > div {
+  position: relative;
+  height: 1px;
+  background: color-mix(in srgb, currentColor 32%, transparent);
+}
+.labRow i {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--before);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+[data-side="After"] i {
+  background: var(--after);
+}
+.labRow b {
+  text-align: right;
+  font-size: 15px;
+  font-weight: 450;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.labMarks {
+  min-height: 16px;
+}
+.labMarks > div {
+  height: 16px;
+  background: none;
+}
+.labMarks > div span {
+  position: absolute;
+  translate: -50% 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.labMarks b {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.labFrames,
+.labHistory {
+  padding-top: 30px;
+  border-top: 1px solid var(--border);
+}
+.labFrames > p > span {
+  white-space: nowrap;
+}
+.labFrames > p i {
+  display: inline-block;
+  width: 3px;
+  height: 13px;
+  margin: 0 5px -2px 0;
+  border-radius: 1px;
+  background: var(--slow);
+}
+.labFrames > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 22px 34px;
+  margin-top: 18px;
+}
+.labFrames h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.labTrace {
+  margin: 0 0 16px;
+}
+.labTrace figcaption {
+  margin-bottom: 7px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.labPlot {
+  position: relative;
+  height: 92px;
+  margin-left: 30px;
+}
+.labPlot > span {
+  position: absolute;
+  inset-inline: 0;
+  height: 0;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  line-height: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-indent: -30px;
+}
+.labPlot svg {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+}
+.labPlot path {
+  vector-effect: non-scaling-stroke;
+}
+.labPlot .pace {
+  stroke: var(--muted);
+  stroke-opacity: 0.38;
+  stroke-width: 1.5;
+}
+.labPlot .usual {
+  stroke: var(--soft);
+  stroke-width: 1.5;
+}
+.labPlot .slow {
+  stroke: var(--slow);
+  stroke-width: 2;
+}
+.labPlot em {
+  position: absolute;
+  top: 2px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--fg);
+}
+.labPlot > i {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--soft);
+  pointer-events: none;
+}
+.labTime {
+  position: relative;
+  height: 16px;
+  margin: -8px 0 0 30px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.labTime span {
+  position: absolute;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+.labTime span:first-child {
+  translate: none;
+}
+.labTime span:last-child:not(:first-child) {
+  translate: -100% 0;
+}
+
+.labHistory {
+  scroll-margin-top: 80px;
+}
+.labHistory header {
+  gap: 10px;
+  margin: 0;
+}
+.labHistory h2 {
+  margin-right: auto;
+}
+.labRun {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.labRun label {
+  justify-content: flex-start;
+  padding: 7px 0;
+  border-color: transparent;
+  background: none;
+}
+.labRun input {
+  accent-color: var(--accent);
+}
+.labRun strong {
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.labRun small {
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.labRun small:empty {
+  display: none;
+}
+
+@container (max-width: 800px) {
+  .labBench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .labNumbers {
+    padding-top: 0;
   }
 }
-.lab7 .labRange {
-  display: block;
+@container (max-width: 600px) {
+  .labFrames > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

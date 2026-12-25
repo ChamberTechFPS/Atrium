@@ -1,0 +1,414 @@
+{
+  "sources": [
+    {
+      "id": "nvidia-reflex-cs2",
+      "topic": "latency",
+      "kind": "vendor",
+      "publisher": "NVIDIA",
+      "title": "Counter-Strike 2 with NVIDIA Reflex and GeForce RTX 40 Series GPUs",
+      "url": "https://www.nvidia.com/en-us/geforce/news/counter-strike-2-released-featuring-nvidia-reflex/",
+      "shows": "NVIDIA measured up to 35% less system latency in Counter-Strike 2 with Reflex on.",
+      "limits": "The maker’s best case; it helps most when the graphics card is the limit, and Boost can cost a little frame rate."
+    },
+    {
+      "id": "nvidia-reflex-fortnite",
+      "topic": "latency",
+      "kind": "vendor",
+      "publisher": "NVIDIA",
+      "title": "NVIDIA Reflex: Reducing PC Latency in Apex Legends: From The Rift, VALORANT Episode 9 Act III, Fortnite Ch. 2 Remix & More",
+      "url": "https://www.nvidia.com/en-us/geforce/news/reflex-low-latency-apex-legends-valorant-fortnite-cs2/",
+      "shows": "NVIDIA reports up to 46% less PC latency in Fortnite with Reflex on an RTX 40 graphics card.",
+      "limits": "The maker’s own best case, not what every PC will see."
+    },
+    {
+      "id": "pcgamer-reflex",
+      "topic": "latency",
+      "kind": "independent",
+      "publisher": "PC Gamer",
+      "title": "Hands on with Nvidia’s latency-slashing Reflex technology",
+      "url": "https://www.pcgamer.com/nvidia-reflex-latency-analyzer-tested-benchmarks/",
+      "shows": "Fortnite and VALORANT consistently responded faster with Reflex on.",
+      "limits": "Adding Boost made a negligible difference on the test PC, and Apex Legends gave mixed results."
+    },
+    {
+      "id": "amd-anti-lag-2",
+      "topic": "latency",
+      "kind": "vendor",
+      "publisher": "AMD",
+      "title": "AMD Software: Adrenalin Edition 24.5.1 for Anti-Lag 2 Technical Preview Release Notes",
+      "url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-24-5-1-AL2-TECH-PREVIEW.html",
+      "shows": "AMD measured up to an average of 37% less latency in Counter-Strike 2 with Anti-Lag 2.",
+      "limits": "AMD’s own test of a 2024 preview driver on five Radeon graphics chips."
+    },
+    {
+      "id": "nvidia-latency-guide",
+      "topic": "latency",
+      "kind": "vendor",
+      "publisher": "NVIDIA",
+      "title": "How To Reduce Lag - A Guide To Better System Latency",
+      "url": "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide/",
+      "shows": "NVIDIA advises exclusive fullscreen, V-Sync off and a high mouse polling rate for the least delay.",
+      "limits": "With G-SYNC it suggests V-Sync plus Reflex if you don’t want tearing, for slightly more delay."
+    },
+    {
+      "id": "valve-cs2-video",
+      "topic": "display",
+      "kind": "vendor",
+      "publisher": "Valve",
+      "title": "CS2 - Video Settings Recommendations",
+      "url": "https://help.steampowered.com/en/faqs/view/418E-7A04-B0DA-9032",
+      "shows": "Valve explains that V-Sync adds input delay, because the game sleeps before it reads your mouse.",
+      "limits": "If you have G-SYNC and Reflex, Valve recommends turning V-Sync on together with both."
+    },
+    {
+      "id": "pcgamer-graphics-options",
+      "topic": "display",
+      "kind": "independent",
+      "publisher": "PC Gamer",
+      "title": "PC graphics options explained",
+      "url": "https://www.pcgamer.com/pc-graphics-options-explained/",
+      "shows": "V-Sync stops tearing, but adds input delay and can stutter when the frame rate drops below the refresh rate.",
+      "limits": "An explanation, not a measurement."
+    },
+    {
+      "id": "microsoft-windowed-games",
+      "topic": "display",
+      "kind": "vendor",
+      "publisher": "Microsoft",
+      "title": "Updates in Graphics and Gaming",
+      "url": "https://devblogs.microsoft.com/directx/updates-in-graphics-and-gaming/",
+      "shows": "Microsoft says the newer way of showing windowed games generally lowers latency.",
+      "limits": "Only for DirectX 10 and 11 games in a window or borderless, and it gives no measurements."
+    },
+    {
+      "id": "microsoft-fullscreen-optimizations",
+      "topic": "display",
+      "kind": "vendor",
+      "publisher": "Microsoft",
+      "title": "Demystifying Fullscreen Optimizations",
+      "url": "https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/",
+      "shows": "Microsoft’s data shows optimized fullscreen performing as well as exclusive fullscreen on average, or better.",
+      "limits": "Microsoft judged its own feature, and individual games can differ."
+    },
+    {
+      "id": "nvidia-refresh-rate",
+      "topic": "display",
+      "kind": "vendor",
+      "publisher": "NVIDIA Research",
+      "title": "Esports Arms Race: Latency and Refresh Rate for Competitive Gaming Tasks",
+      "url": "https://research.nvidia.com/publication/2019-09_esports-arms-race-latency-and-refresh-rate-competitive-gaming-tasks",
+      "shows": "Players hit moving targets better at 120 Hz than at 60 Hz, and better again at 240 Hz.",
+      "limits": "A simple clicking task instead of a real match, by a company that sells graphics cards."
+    },
+    {
+      "id": "limerick-refresh-rate",
+      "topic": "display",
+      "kind": "independent",
+      "publisher": "University of Limerick and NVIDIA",
+      "title": "Monitor refresh rate impacts FPS video gamers’ perceptions of display ‘smoothness’ and target acquisition performance",
+      "url": "https://research.nvidia.com/publication/2026-06_monitor-refresh-rate-impacts-fps-video-gamers-perceptions-display-smoothness",
+      "shows": "101 players aimed better above 60 Hz.",
+      "limits": "It found no significant difference between 144 and 360 Hz, and NVIDIA took part in the study."
+    },
+    {
+      "id": "pcgamer-game-mode",
+      "topic": "windows",
+      "kind": "independent",
+      "publisher": "PC Gamer",
+      "title": "Windows 10 Game Mode tested: good for minimum fps, bad for multitasking",
+      "url": "https://www.pcgamer.com/windows-10-game-mode-tested-good-for-minimum-fps-bad-for-multitasking/",
+      "shows": "With a video playing, Game Mode raised minimum frame rates by 20 to 30% in some games on a budget PC.",
+      "limits": "A faster PC barely changed and the video stuttered; this was Windows 10 in 2017."
+    },
+    {
+      "id": "tomshardware-x3d",
+      "topic": "windows",
+      "kind": "independent",
+      "publisher": "Tom’s Hardware",
+      "title": "AMD Ryzen 9 7950X3D Review",
+      "url": "https://www.tomshardware.com/reviews/amd-ryzen-9-7950x3d-cpu-review",
+      "shows": "This processor needs Game Mode and Xbox Game Bar to put a game on the cores with the large cache.",
+      "limits": "Only matters on Ryzen processors with two core groups, where one has the extra cache."
+    },
+    {
+      "id": "gamersnexus-gpu-scheduling",
+      "topic": "windows",
+      "kind": "independent",
+      "publisher": "Gamers Nexus",
+      "title": "Windows 10 Hardware-Accelerated GPU Scheduling Benchmarks",
+      "url": "https://gamersnexus.net/guides/3599-windows-10-hardware-accelerated-gpu-scheduling-benchmarks",
+      "shows": "GPU scheduling brought no significant gain in frame rate or consistency in any game tested.",
+      "limits": "Tested at its launch in 2020, and it says the feature was built for future uses, not to speed up games directly."
+    },
+    {
+      "id": "tomshardware-gpu-scheduling",
+      "topic": "windows",
+      "kind": "independent",
+      "publisher": "Tom’s Hardware",
+      "title": "Tested: Nvidia GPU Hardware Scheduling with AMD and Intel CPUs",
+      "url": "https://www.tomshardware.com/news/gpu-hardware-scheduling-tested",
+      "shows": "Across five games, GPU scheduling changed frame rates by less than 1% on average.",
+      "limits": "Tested in 2020 with two graphics cards; single results went both ways, up to about 5%."
+    },
+    {
+      "id": "tomshardware-vbs",
+      "topic": "windows",
+      "kind": "independent",
+      "publisher": "Tom’s Hardware",
+      "title": "Tested: Default Windows VBS Setting Slows Games Up to 10%, Even on RTX 4090",
+      "url": "https://www.tomshardware.com/news/windows-vbs-harms-performance-rtx-4090",
+      "shows": "Turning VBS off raised the average frame rate by up to 5% across 15 games.",
+      "limits": "Only 2% at 4K ultra, on one fast PC, and turning it off gives up a Windows security feature."
+    },
+    {
+      "id": "riot-memory-integrity",
+      "topic": "windows",
+      "kind": "vendor",
+      "publisher": "Riot Games",
+      "title": "Enable Memory Integrity (HVCI/VBS)",
+      "url": "https://support.riotgames.com/en-us/riot/support-tools/enabling-memory-integrity",
+      "shows": "Riot shows how to turn on Memory Integrity when its anti-cheat asks for it.",
+      "limits": "It’s about being allowed to play, not about speed."
+    },
+    {
+      "id": "tomshardware-bitlocker",
+      "topic": "windows",
+      "kind": "independent",
+      "publisher": "Tom’s Hardware",
+      "title": "Tested: Windows 11 Pro’s On-By-Default Encryption Slows SSDs Up to 45%",
+      "url": "https://www.tomshardware.com/news/windows-software-bitlocker-slows-performance",
+      "shows": "Software encryption slowed some tests of one fast SSD by up to 45%.",
+      "limits": "These were storage tests, not frame rates, and other results were much closer."
+    },
+    {
+      "id": "microsoft-game-priority",
+      "topic": "windows",
+      "kind": "vendor",
+      "publisher": "Microsoft Learn",
+      "title": "Multimedia Class Scheduler Service",
+      "url": "https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service",
+      "shows": "Microsoft documents that two values in this popular tweak, GPU Priority and SFIO Priority, aren’t used.",
+      "limits": "The other values only reach programs that register with this service."
+    },
+    {
+      "id": "microsoft-network-throttling",
+      "topic": "windows",
+      "kind": "vendor",
+      "publisher": "Microsoft",
+      "title": "Vista Multimedia Playback and Network Throughput",
+      "url": "https://learn.microsoft.com/en-us/archive/blogs/markrussinovich/vista-multimedia-playback-and-network-throughput",
+      "shows": "A Microsoft engineer explains that this network limit slows local file copies, not internet traffic.",
+      "limits": "Written for Windows Vista in 2007. The limit it describes, about 15 MB/s, is below many internet connections today."
+    },
+    {
+      "id": "microsoft-usb-suspend",
+      "topic": "windows",
+      "kind": "vendor",
+      "publisher": "Microsoft Learn",
+      "title": "USB Selective Suspend",
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/usb-selective-suspend",
+      "shows": "Microsoft strongly recommends leaving USB selective suspend on.",
+      "limits": "It’s about saving power, and doesn’t cover a device that drops out."
+    },
+    {
+      "id": "pcgamer-sysmain",
+      "topic": "windows",
+      "kind": "independent",
+      "publisher": "PC Gamer",
+      "title": "What is Windows Service Host SuperFetch and how do you fix it?",
+      "url": "https://www.pcgamer.com/what-is-windows-service-host-superfetch-and-how-do-you-fix-it/",
+      "shows": "SuperFetch, now called SysMain, helps apps load from hard drives and does little on an SSD.",
+      "limits": "It has no game tests, and says turning it off is unlikely to help a PC that already runs fine."
+    },
+    {
+      "id": "gamersnexus-power-plan",
+      "topic": "windows",
+      "kind": "independent",
+      "publisher": "Gamers Nexus",
+      "title": "Ryzen Power Plan Update: Min. Frequency 90%, Disables Core Parking",
+      "url": "https://gamersnexus.net/news-pc/2870-ryzen-power-plan-update-min-frequency-90-pct",
+      "shows": "On the first Ryzen processors, High performance beat the Balanced plan by about 5% at most.",
+      "limits": "From 2017, about the old Balanced plan. AMD’s own chart for its new plan shows gains of up to 22% over that one."
+    },
+    {
+      "id": "microsoft-mouse-input",
+      "topic": "mouse",
+      "kind": "vendor",
+      "publisher": "Microsoft Learn",
+      "title": "Taking Advantage of High-Definition Mouse Movement",
+      "url": "https://learn.microsoft.com/en-us/windows/win32/dxtecharts/taking-advantage-of-high-dpi-mouse-movement",
+      "shows": "Windows adds pointer acceleration to normal mouse input, but not to the raw input many games use.",
+      "limits": "It explains how input works; it doesn’t test aim."
+    },
+    {
+      "id": "tomshardware-polling-rate",
+      "topic": "mouse",
+      "kind": "independent",
+      "publisher": "Tom’s Hardware",
+      "title": "Do you need a mouse with an 8K polling rate?",
+      "url": "https://www.tomshardware.com/peripherals/gaming-mice/do-you-need-a-mouse-with-an-8k-polling-rate",
+      "shows": "Going from 1,000 to 8,000 Hz saves at most 0.875 ms and can slow down a weaker processor.",
+      "limits": "The saving is calculated and the slowdown isn’t measured."
+    },
+    {
+      "id": "techpowerup-memory",
+      "topic": "mouse",
+      "kind": "independent",
+      "publisher": "TechPowerUp",
+      "title": "DDR5 Memory Performance Scaling with AMD Zen 5",
+      "url": "https://www.techpowerup.com/review/ddr5-memory-performance-scaling-with-amd-zen-5/22.html",
+      "shows": "On a Ryzen 9 9950X, standard-speed DDR5 fell well behind faster memory in some tests.",
+      "limits": "Other tests barely changed, and the reviewer notes that X3D processors rely less on memory."
+    },
+    {
+      "id": "amd-expo",
+      "topic": "mouse",
+      "kind": "vendor",
+      "publisher": "AMD",
+      "title": "AMD Extended Profiles for Overclocking (EXPO)",
+      "url": "https://www.amd.com/en/products/processors/technologies/expo.html",
+      "shows": "AMD says faster memory profiles can give higher and smoother frame rates.",
+      "limits": "AMD also says that running memory beyond its published specifications voids any AMD product warranty."
+    },
+    {
+      "id": "pcgamer-fortnite",
+      "topic": "graphics",
+      "kind": "independent",
+      "publisher": "PC Gamer",
+      "title": "Fortnite PC Battle Royale performance and settings guide",
+      "url": "https://www.pcgamer.com/fortnite-system-requirements-and-settings/",
+      "shows": "Lowered, shadows gave 80% more FPS; effects and post processing 15%; view distance, anti-aliasing and motion blur 3 to 5%; textures 1 to 2%.",
+      "limits": "Tested in 2018. Fortnite has since moved to a new engine, so expect different numbers."
+    },
+    {
+      "id": "pcgamer-call-of-duty",
+      "topic": "graphics",
+      "kind": "independent",
+      "publisher": "PC Gamer",
+      "title": "I’ve tested every graphics setting in Call of Duty: Modern Warfare 4—tweak these four options for the best performance",
+      "url": "https://www.pcgamer.com/games/call-of-duty/ive-tested-every-graphics-setting-in-call-of-duty-modern-warfare-4-tweak-these-four-options-for-the-best-performance/",
+      "shows": "Lowering shadow, shadow filtering, detail and terrain quality took one PC from 107 to 124 FPS.",
+      "limits": "The four were lowered together, and the gain was much smaller with upscaling on."
+    },
+    {
+      "id": "nvidia-call-of-duty",
+      "topic": "graphics",
+      "kind": "vendor",
+      "publisher": "NVIDIA",
+      "title": "Call of Duty: Modern Warfare PC Graphics and Performance Guide",
+      "url": "https://www.nvidia.com/en-us/geforce/guides/call-of-duty-modern-warfare-pc-graphics-and-performance-guide/",
+      "shows": "Screen space reflections were among the costliest effects; maximum textures cost less than 2 FPS.",
+      "limits": "NVIDIA tested the 2019 game on its own hardware, so later games can differ."
+    },
+    {
+      "id": "digitaltrends-cs2",
+      "topic": "graphics",
+      "kind": "independent",
+      "publisher": "Digital Trends",
+      "title": "Counter-Strike 2 performance guide: best settings, fps boost, and more",
+      "url": "https://www.digitaltrends.com/computing/cs-go-2-performance-guide/",
+      "shows": "Shadow quality affects performance quite a lot, and FSR can raise frame rates.",
+      "limits": "It doesn’t measure either setting on its own, and prefers high shadows because they reveal enemies."
+    },
+    {
+      "id": "presentmon",
+      "topic": "measuring",
+      "kind": "method",
+      "publisher": "Intel and contributors",
+      "title": "PresentMon: console application",
+      "url": "https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md",
+      "shows": "Describes how PresentMon times each frame until it appears on the screen.",
+      "limits": "It defines the measurements, but doesn’t explain why a frame was late."
+    },
+    {
+      "id": "gamersnexus-reliability",
+      "topic": "measuring",
+      "kind": "method",
+      "publisher": "Gamers Nexus",
+      "title": "Bench Theory: How Reliable Are Benchmarks?",
+      "url": "https://gamersnexus.net/guides/3240-bench-theory-reliability-standard-deviation-game-benchmarks",
+      "shows": "Results vary from run to run, so several short runs often tell more than one long run.",
+      "limits": "1% lows vary more than averages, because they come from fewer frames."
+    },
+    {
+      "id": "gamersnexus-animation-error",
+      "topic": "measuring",
+      "kind": "method",
+      "publisher": "Gamers Nexus",
+      "title": "The Problem with GPU Benchmarks",
+      "url": "https://gamersnexus.net/gpus-gn-extras-cpus/problem-gpu-benchmarks-reality-vs-numbers-animation-error-methodology-white",
+      "shows": "1% lows average the slowest frames, so they reveal stutter that average FPS hides.",
+      "limits": "They’re still averages, so even these figures can smooth over a problem."
+    }
+  ],
+  "settings": {
+    "cs2/setting.r_low_latency": ["nvidia-reflex-cs2", "valve-cs2-video"],
+    "fortnite/LatencyTweak2": ["nvidia-reflex-fortnite", "pcgamer-reflex"],
+    "valorant/NVIDIA Reflex Low Latency": ["pcgamer-reflex"],
+    "cs2/setting.mat_vsync": ["valve-cs2-video", "pcgamer-graphics-options"],
+    "fortnite/bUseVSync": ["pcgamer-graphics-options", "nvidia-latency-guide"],
+    "call-of-duty/VSync@0": [
+      "pcgamer-graphics-options",
+      "nvidia-latency-guide"
+    ],
+    "valorant/V-Sync": ["pcgamer-graphics-options", "nvidia-latency-guide"],
+    "call-of-duty/DisplayMode@0": [
+      "nvidia-latency-guide",
+      "microsoft-fullscreen-optimizations"
+    ],
+    "call-of-duty/PreferredDisplayMode@0": [
+      "nvidia-latency-guide",
+      "microsoft-fullscreen-optimizations"
+    ],
+    "valorant/Display mode": [
+      "nvidia-latency-guide",
+      "microsoft-fullscreen-optimizations"
+    ],
+    "call-of-duty/RefreshRate@0": [
+      "limerick-refresh-rate",
+      "nvidia-refresh-rate"
+    ],
+    "windows/windowed-games": ["microsoft-windowed-games"],
+    "windows/game-mode-on": ["pcgamer-game-mode", "tomshardware-x3d"],
+    "windows/xbox-apps": ["tomshardware-x3d"],
+    "windows/gpu-scheduling": [
+      "gamersnexus-gpu-scheduling",
+      "tomshardware-gpu-scheduling"
+    ],
+    "windows/disable-vbs": ["tomshardware-vbs", "riot-memory-integrity"],
+    "windows/vbs-on": ["tomshardware-vbs", "riot-memory-integrity"],
+    "windows/memory-integrity-on": [
+      "tomshardware-vbs",
+      "riot-memory-integrity"
+    ],
+    "windows/encryption": ["tomshardware-bitlocker"],
+    "windows/game-priority": ["microsoft-game-priority"],
+    "windows/network-throttle-off": ["microsoft-network-throttling"],
+    "windows/power-usb": ["microsoft-usb-suspend"],
+    "windows/usb-global": ["microsoft-usb-suspend"],
+    "windows/service-sysmain": ["pcgamer-sysmain"],
+    "windows/power-processor": ["gamersnexus-power-plan"],
+    "windows/scheme": ["gamersnexus-power-plan"],
+    "windows/mouse-accel-off": ["microsoft-mouse-input"],
+    "fortnite/sg.ShadowQuality": ["pcgamer-fortnite"],
+    "fortnite/sg.EffectsQuality": ["pcgamer-fortnite"],
+    "fortnite/sg.PostProcessQuality": ["pcgamer-fortnite"],
+    "fortnite/sg.TextureQuality": ["pcgamer-fortnite"],
+    "fortnite/sg.ViewDistanceQuality": ["pcgamer-fortnite"],
+    "fortnite/sg.AntiAliasingQuality": ["pcgamer-fortnite"],
+    "fortnite/bMotionBlur": ["pcgamer-fortnite"],
+    "call-of-duty/ShadowQuality@0": ["pcgamer-call-of-duty"],
+    "call-of-duty/ShadowFilteringQuality@0": ["pcgamer-call-of-duty"],
+    "call-of-duty/ModelQuality@0": ["pcgamer-call-of-duty"],
+    "call-of-duty/TerrainQuality@0": ["pcgamer-call-of-duty"],
+    "call-of-duty/SSRQuality@0": ["nvidia-call-of-duty"],
+    "call-of-duty/SSRQuality@1": ["nvidia-call-of-duty"],
+    "call-of-duty/TextureQuality@0": ["nvidia-call-of-duty"],
+    "call-of-duty/TextureFilter@0": ["nvidia-call-of-duty"],
+    "call-of-duty/Tessellation@0": ["nvidia-call-of-duty"],
+    "call-of-duty/ParticleQuality@0": ["nvidia-call-of-duty"],
+    "cs2/setting.videocfg_shadow_quality": ["digitaltrends-cs2"],
+    "cs2/setting.videocfg_fsr_detail": ["digitaltrends-cs2"]
+  },
+  "videos": []
+}

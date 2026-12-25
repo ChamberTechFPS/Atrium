@@ -1,11 +1,61 @@
 //! This allowlist is part of the executable. Profiles can only opt in by ID.
+mod helper;
 mod native;
-use crate::{digest, err, specs, Change, History, Pick, R};
+mod vault;
+use crate::{
+    err,
+    history::{Change, History, Outcome, Undone},
+    specs::{self, Specs},
+    Pick, R,
+};
+pub use helper::run as helper;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{collections::HashSet, path::Path, sync::LazyLock};
-use winreg::{enums::*, RegKey};
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::Path,
+    sync::LazyLock,
+};
+use vault::Vault;
+
 type State = Option<String>;
+/// Why changes were refused, by setting ID.
+type Refusals = BTreeMap<String, String>;
+
+const UNFAMILIAR: &str =
+    "Windows stores this setting in a form Atrium doesn't recognize, so it was left alone.";
+const OLD_BACKUP: &str = "The backup of this setting doesn't match this version of Atrium.";
+
+/// Everything a change does to Windows. Tests swap in a PC that only exists in memory.
+trait Windows {
+    fn read(&self, d: &Definition) -> R<State>;
+    fn write(&self, d: &Definition, from: &State, to: &State) -> R<()>;
+    /// Make machine-wide changes with administrator rights and return why any were refused. An
+    /// error means nothing was changed.
+    fn elevated(&self, undo: bool, changes: &[&Change]) -> R<Refusals>;
+}
+
+struct ThisPc;
+
+impl Windows for ThisPc {
+    fn read(&self, d: &Definition) -> R<State> {
+        d.pack(d.fields.iter().map(Field::read).collect::<R<_>>()?)
+    }
+    fn write(&self, d: &Definition, from: &State, to: &State) -> R<()> {
+        transaction(
+            &d.unpack(from)?,
+            &d.unpack(to)?,
+            |i| d.fields[i].read(),
+            |i, v| d.fields[i].write(v),
+        )
+    }
+    fn elevated(&self, undo: bool, changes: &[&Change]) -> R<Refusals> {
+        if changes.is_empty() {
+            return Ok(Refusals::new());
+        }
+        helper::elevate(undo, changes)
+    }
+}
 
 #[derive(Deserialize)]
 struct Field {
@@ -32,10 +82,27 @@ fn lookup(id: &str) -> R<&'static Definition> {
     OPTIONS
         .iter()
         .find(|d| d.id == id && !d.fields.is_empty())
-        .ok_or_else(|| "Unknown or reference-only PC setting".into())
+        .ok_or_else(|| "This version of Atrium can't change this setting.".into())
+}
+impl Field {
+    /// The part of a value that belongs to Atrium. Windows keeps every DirectX preference in one
+    /// value, so there it's a single flag.
+    fn own<'v>(&self, value: &'v State) -> Option<&'v str> {
+        match (self.kind.as_str(), value) {
+            ("merge", Some(preferences)) => {
+                let name = self.set.as_deref()?.split_once('=')?.0;
+                preferences
+                    .split(';')
+                    .filter_map(|p| p.split_once('='))
+                    .find(|(k, _)| k.trim().eq_ignore_ascii_case(name))
+                    .map(|(_, v)| v.trim())
+            }
+            _ => value.as_deref(),
+        }
+    }
 }
 fn merge(old: &str, flag: &str) -> R<String> {
-    let name = flag.split_once('=').ok_or("Missing flag")?.0;
+    let name = flag.split_once('=').ok_or(UNFAMILIAR)?.0;
     let mut found = false;
     let mut parts = vec![];
     for piece in old.split_inclusive(';') {
@@ -43,7 +110,7 @@ fn merge(old: &str, flag: &str) -> R<String> {
         if let Some((k, v)) = item.split_once('=') {
             if k.trim().eq_ignore_ascii_case(name) {
                 if found || !matches!(v.trim(), "1" | "0") {
-                    return Err("Unrecognized DirectX preference".into());
+                    return Err(UNFAMILIAR.into());
                 }
                 found = true;
                 if v.trim() == "1" {
@@ -57,7 +124,7 @@ fn merge(old: &str, flag: &str) -> R<String> {
                 continue;
             }
         } else if !item.is_empty() {
-            return Err("Unknown DirectX format".into());
+            return Err(UNFAMILIAR.into());
         }
         parts.push(piece)
     }
@@ -71,10 +138,23 @@ fn merge(old: &str, flag: &str) -> R<String> {
     }
     Ok(out)
 }
+/// Give one flag its old value back, or drop it when there was none.
+fn unmerge(preferences: &str, flag: &str, old: Option<&str>) -> String {
+    let name = flag.split_once('=').map_or(flag, |(name, _)| name);
+    preferences
+        .split_inclusive(';')
+        .filter_map(|piece| match piece.split_once('=') {
+            Some((k, _)) if k.trim().eq_ignore_ascii_case(name) => {
+                old.map(|value| format!("{name}={value};"))
+            }
+            _ => Some(piece.into()),
+        })
+        .collect()
+}
 impl Definition {
-    fn compatible(&self, hw: &specs::Specs) -> R<()> {
+    fn compatible(&self, hw: &Specs) -> R<()> {
         if self.id == "kernel-memory" && hw.ram_gb.unwrap_or_default() < 8 {
-            return Err("Requires at least 8 GB of RAM".into());
+            return Err("This needs at least 8 GB of memory.".into());
         }
         if self.id == "power-processor"
             && (hw.cores == 0
@@ -85,7 +165,7 @@ impl Definition {
                         .as_ref()
                         .is_some_and(|s| s.to_ascii_uppercase().contains("X3D")))
         {
-            return Err("Keeping the CPU’s core parking policy for this processor".into());
+            return Err("Atrium leaves core parking alone on this processor.".into());
         }
         Ok(())
     }
@@ -95,7 +175,7 @@ impl Definition {
     }
     fn pack(&self, values: Vec<State>) -> R<State> {
         if values.len() != self.fields.len() || values.is_empty() {
-            return Err("Incomplete PC setting".into());
+            return Err(UNFAMILIAR.into());
         }
         if self.simple() {
             Ok(values.into_iter().next().unwrap())
@@ -108,18 +188,15 @@ impl Definition {
             return Ok(vec![s.clone()]);
         }
         let values: Vec<State> =
-            serde_json::from_str(s.as_deref().ok_or("Missing backup")?).map_err(err)?;
+            serde_json::from_str(s.as_deref().ok_or(OLD_BACKUP)?).map_err(|_| OLD_BACKUP)?;
         if values.len() != self.fields.len() {
-            return Err("Backup format changed".into());
+            return Err(OLD_BACKUP.into());
         }
         Ok(values)
     }
-    fn read(&self) -> R<State> {
-        self.pack(self.fields.iter().map(Field::read).collect::<R<_>>()?)
-    }
     fn desired(&self, before: &State) -> R<String> {
         if self.id == "classic-menu" && before.as_ref().is_some_and(|s| !s.is_empty()) {
-            return Err("A custom menu handler is installed. Keeping it in place.".into());
+            return Err("Another program customized this menu, so Atrium leaves it alone.".into());
         }
         let mut values = self.unpack(before)?;
         let mut scheme = None;
@@ -129,20 +206,18 @@ impl Definition {
             *old = match f.kind.as_str() {
                 "merge" => Some(merge(v, set)?),
                 "power" => {
-                    let id = v.split_once('|').ok_or("Missing active power plan")?.0;
+                    let id = v.split_once('|').ok_or(UNFAMILIAR)?.0;
                     if scheme.replace(id.to_owned()).is_some_and(|s| s != id) {
-                        return Err("Power plan changed during scan".into());
+                        return Err("The power plan changed during the scan. Scan again.".into());
                     }
                     Some(format!("{id}|{set}"))
                 }
-                "shell" => Some((v.parse::<u32>().map_err(err)? | 1).to_string()),
-                "binary" if old.is_some() && v.len() != set.len() => {
-                    return Err("Unexpected visual preferences format".into())
-                }
+                "shell" => Some((v.parse::<u32>().map_err(|_| UNFAMILIAR)? | 1).to_string()),
+                "binary" if old.is_some() && v.len() != set.len() => return Err(UNFAMILIAR.into()),
                 _ => f.set.clone(),
             }
         }
-        self.pack(values)?.ok_or_else(|| "No target".into())
+        self.pack(values)?.ok_or_else(|| UNFAMILIAR.into())
     }
     fn describe(&self, before: &State) -> String {
         let Ok(values) = self.unpack(before) else {
@@ -249,31 +324,40 @@ impl Definition {
             },
         }
     }
-    // A crash or denied write can leave a mix of original and applied values.
-    // Preserve any other value as an external change, including a switched plan.
-    fn check_restore(&self, original: &State, current: &State) -> R<()> {
-        let start = self.unpack(original)?;
-        let wanted = self.unpack(&Some(self.desired(original)?))?;
-        let now = self.unpack(current)?;
-        if now
+    /// True when every value comes from one of the `known` states. A crash or a denied write can
+    /// leave a mix of old and applied values. Anything else was changed outside Atrium.
+    fn is_mix_of(&self, current: &State, known: &[&State]) -> bool {
+        let unpacked: R<Vec<_>> = known.iter().map(|s| self.unpack(s)).collect();
+        let (Ok(now), Ok(known)) = (self.unpack(current), unpacked) else {
+            return false;
+        };
+        self.fields
             .iter()
             .enumerate()
-            .any(|(i, x)| x != &start[i] && x != &wanted[i])
-        {
-            return Err(format!(
-                "{} changed outside Atrium. Kept your newer settings.",
-                self.name
-            ));
-        }
-        Ok(())
+            .all(|(i, f)| known.iter().any(|k| f.own(&k[i]) == f.own(&now[i])))
     }
-    fn commit(&self, from: &State, to: &State) -> R<()> {
-        transaction(
-            &self.unpack(from)?,
-            &self.unpack(to)?,
-            |i| self.fields[i].read(),
-            |i, v| self.fields[i].write(v),
-        )
+    /// What undo writes: the original. Of the DirectX preferences only Atrium's own flag goes
+    /// back once another one has changed.
+    fn rolled_back(&self, original: &State, now: &State) -> R<State> {
+        let mut values = self.unpack(original)?;
+        for ((f, old), now) in self.fields.iter().zip(&mut values).zip(self.unpack(now)?) {
+            let (Some(flag), Some(preferences)) = (&f.set, now) else {
+                continue;
+            };
+            let before = old.as_deref().unwrap_or_default();
+            if f.kind == "merge" && merge(before, flag)? != preferences {
+                *old = Some(unmerge(&preferences, flag, f.own(old)));
+            }
+        }
+        self.pack(values)
+    }
+    /// The power plan a value belongs to. None for anything but power settings.
+    fn plan(&self, state: &State) -> Option<String> {
+        let first = self.unpack(state).ok()?.into_iter().next()??;
+        let (plan, _) = first
+            .split_once('|')
+            .filter(|_| self.fields[0].kind == "power")?;
+        Some(plan.into())
     }
 }
 
@@ -289,7 +373,7 @@ fn transaction(
     let attempt = (|| {
         for i in 0..from.len() {
             if read(i)? != from[i] {
-                return Err("Windows changed during review. Scan again.".into());
+                return Err("This setting changed after the scan. Scan again.".into());
             }
             if from[i] != to[i] {
                 touched.push(i);
@@ -298,7 +382,7 @@ fn transaction(
         }
         for (i, expected) in to.iter().enumerate() {
             if read(i)? != *expected {
-                return Err("Windows did not keep this choice".into());
+                return Err("Windows accepted this change but didn't keep it.".into());
             }
         }
         Ok(())
@@ -320,31 +404,21 @@ fn alternate(id: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-fn eligible(d: &Definition, hw: &specs::Specs, h: &History, now: &State) -> R<()> {
+fn eligible(d: &Definition, hw: &Specs, h: &History, now: &State) -> R<()> {
     d.compatible(hw)?;
-    if let Some(other) = alternate(&d.id).and_then(|id| h.original.get(id)) {
-        if other.before.as_ref() != Some(&other.after) && !other.after.is_empty() {
-            return Err("Restore the previous display timeout before switching".into());
-        }
+    if alternate(&d.id).is_some_and(|other| h.original.contains_key(other)) {
+        return Err("Undo the other display timeout first.".into());
     }
-    if d.fields[0].kind == "power" {
-        if let Some(original) = h.original.get(&d.id) {
-            let scheme = |s: &State| -> R<String> {
-                Ok(d.unpack(s)?[0]
-                    .as_deref()
-                    .and_then(|s| s.split_once('|'))
-                    .ok_or("Unknown power plan")?
-                    .0
-                    .into())
-            };
-            if scheme(&original.before)? != scheme(now)? {
-                return Err("Switch back to the power plan used for the original backup".into());
-            }
+    if let Some(original) = h.original.get(&d.id) {
+        if d.plan(&original.before) != d.plan(now) {
+            return Err(
+                "Atrium changed this in another power plan. Switch back to that plan first.".into(),
+            );
         }
     }
     Ok(())
 }
-pub fn scan(hw: &specs::Specs, h: &History) -> Vec<Value> {
+pub fn scan(hw: &Specs, h: &History) -> Vec<Value> {
     OPTIONS
         .iter()
         .map(|d| {
@@ -354,11 +428,11 @@ pub fn scan(hw: &specs::Specs, h: &History) -> Vec<Value> {
         })
         .collect()
 }
-fn scan_one(d: &Definition, hw: &specs::Specs, h: &History) -> R<Value> {
+fn scan_one(d: &Definition, hw: &Specs, h: &History) -> R<Value> {
     if d.fields.is_empty() {
         return Err("Guide only".into());
     }
-    let now = d.read()?;
+    let now = ThisPc.read(d)?;
     eligible(d, hw, h, &now)?;
     let want = d.desired(&now)?;
     let reset = changed_back(d, h, &now, &want);
@@ -366,293 +440,588 @@ fn scan_one(d: &Definition, hw: &specs::Specs, h: &History) -> R<Value> {
         json!({"id":d.id,"now":now,"want":want,"supported":true,"current":d.describe(&now),"reset":reset}),
     )
 }
-// True when Atrium's last write for this choice was an apply and Windows no longer has it.
-// `after` is the last value Atrium wrote. An apply only records values that meet the target, so
-// the target check also excludes undos recorded before the `restored` flag existed. Comparing
-// with the current target rather than the stored string ignores unrelated edits to a merged
-// value, such as another DirectX preference.
+// True when Atrium still has this choice applied and Windows no longer has it. Comparing with
+// the current target rather than the stored string ignores unrelated edits to a merged value,
+// such as another DirectX preference.
 fn changed_back(d: &Definition, h: &History, now: &State, want: &str) -> bool {
     h.original.get(&d.id).is_some_and(|o| {
         let applied = Some(o.after.clone());
-        !o.restored && now.as_deref() != Some(want) && d.desired(&applied).ok() == applied
+        now.as_deref() != Some(want) && d.desired(&applied).ok() == applied
     })
 }
 
-// A privileged request contains IDs and fingerprints only. Derive writes from
-// a fresh machine read and derive undo from a separately protected snapshot.
-// The per-user history file never supplies values to a privileged write.
-fn fingerprint(id: &str, before: &State) -> String {
-    digest(serde_json::to_string(&(id, before)).unwrap().as_bytes())
+/// Machine-wide changes that can still be undone when the journal is lost.
+pub fn protected_originals() -> Vec<Change> {
+    originals_in(&ThisPc, &Vault::open())
 }
-fn admin_change(d: &Definition, hash: &str, undo: bool, hw: &specs::Specs) -> R<()> {
-    let current = d.read()?;
-    let path = r"SOFTWARE\Atrium\Recovery";
-    let root = RegKey::predef(HKEY_LOCAL_MACHINE);
-    if undo {
-        let prior: String = root
-            .open_subkey_with_flags(path, KEY_QUERY_VALUE)
-            .map_err(err)?
-            .get_value(hash)
-            .map_err(err)?;
-        let original: State = serde_json::from_str(&prior).map_err(err)?;
-        if fingerprint(&d.id, &original) != hash {
-            return Err("Invalid recovery snapshot".into());
+fn originals_in(pc: &impl Windows, vault: &Vault) -> Vec<Change> {
+    let mut found = BTreeMap::new();
+    for (hash, original) in vault.originals() {
+        let owner = OPTIONS
+            .iter()
+            .find(|d| d.admin && helper::fingerprint(&d.id, &original) == hash);
+        let Some(d) = owner else { continue };
+        let wrote = vault
+            .written(&hash)
+            .or_else(|| d.desired(&original).ok().map(Some));
+        let (Ok(now), Some(wrote)) = (pc.read(d), wrote) else {
+            continue;
+        };
+        if now != original && d.is_mix_of(&now, &[&original, &wrote]) {
+            // Windows lists the oldest backup first, and that's the original.
+            found
+                .entry(&d.id)
+                .or_insert_with(|| Change::setting(&d.id, original, wrote.unwrap_or_default()));
         }
-        if original == current {
-            return Ok(());
-        }
-        d.check_restore(&original, &current)?;
-        d.commit(&current, &original)
-    } else {
-        d.compatible(hw)?;
-        if fingerprint(&d.id, &current) != hash {
-            return Err("Machine settings changed".into());
-        }
-        let after = Some(d.desired(&current)?);
-        let (recovery, _) = root
-            .create_subkey_with_flags(path, KEY_SET_VALUE | KEY_QUERY_VALUE)
-            .map_err(err)?;
-        let prior = serde_json::to_string(&current).map_err(err)?;
-        recovery.set_value(hash, &prior).map_err(err)?;
-        if recovery.get_value::<String, _>(hash).map_err(err)? != prior {
-            return Err("Could not verify machine backup".into());
-        }
-        d.commit(&current, &after)
+    }
+    found.into_values().collect()
+}
+
+/// Decide from what Windows holds now, not from what a write reported. `why` only explains it.
+fn judge(before: &State, wanted: &State, now: R<State>, why: Option<String>) -> Outcome {
+    match now {
+        Ok(now) if now == *wanted => Outcome::Verified,
+        Ok(now) if now == *before => Outcome::NotChanged(
+            why.unwrap_or_else(|| "Windows kept the old setting and gave no reason.".into()),
+        ),
+        Ok(_) => Outcome::CheckSettings(
+            "Windows confirmed only part of this change, so undo it in Recovery or check it in Windows."
+                .into(),
+        ),
+        Err(_) => Outcome::CheckSettings(
+            "Atrium couldn't read this setting back, so check it in Windows.".into(),
+        ),
     }
 }
-fn validate<'a>(action: &str, scope: &'a str) -> R<Vec<(&'static Definition, &'a str)>> {
-    if !matches!(action, "apply" | "undo") {
-        return Err("Invalid action".into());
-    }
+
+fn row(d: &Definition, c: &Change, outcome: &Outcome) -> Value {
+    outcome.row(json!({"id":d.id,"label":d.name,"before":d.describe(&c.before),"after":d.target}))
+}
+
+type Planned = (&'static Definition, Change);
+
+/// Check every pick against Windows as it is now.
+fn review(pc: &impl Windows, hw: &Specs, h: &History, picks: &[Pick]) -> R<Vec<Planned>> {
     let mut seen = HashSet::new();
-    scope
-        .split(',')
-        .map(|entry| {
-            let (id, hash) = entry.split_once(':').ok_or("Malformed request")?;
-            let d = lookup(id)?;
-            if !d.admin
-                || hash.len() != 64
-                || !hash.bytes().all(|b| b.is_ascii_hexdigit())
-                || !seen.insert(id)
-                || alternate(id).is_some_and(|s| seen.contains(s))
-            {
-                return Err("Invalid machine selection".into());
-            }
-            Ok((d, hash))
-        })
-        .collect()
-}
-pub fn helper(args: &[String]) -> Option<i32> {
-    if args.get(1).map(String::as_str) != Some("--atrium-windows") {
-        return None;
-    }
-    let [_, _, action, scope] = args else {
-        return Some(1);
-    };
-    let Ok(entries) = validate(action, scope) else {
-        return Some(1);
-    };
-    let hw = specs::read();
-    let mut failed = false;
-    for (d, hash) in entries {
-        failed |= admin_change(d, hash, action == "undo", &hw).is_err();
-    }
-    Some(if failed { 1 } else { 0 })
-}
-fn machine(changes: &[Change], undo: bool) -> R<()> {
-    let keys: Vec<_> = changes
-        .iter()
-        .filter(|c| lookup(&c.id).is_ok_and(|d| d.admin))
-        .map(|c| format!("{}:{}", c.id, fingerprint(&c.id, &c.before)))
-        .collect();
-    if keys.is_empty() {
-        return Ok(());
-    }
-    let scope = keys.join(",");
-    let action = if undo { "undo" } else { "apply" };
-    validate(action, &scope)?;
-    elevate(action, &scope)
-}
-
-// Adapted from GameOptimizer, src-tauri/src/tweaks.rs.
-// The action, allowlisted IDs and pre-change hashes are the only arguments.
-fn elevate(action: &str, scope: &str) -> Result<(), String> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
-    use windows_sys::Win32::System::Threading::{
-        GetExitCodeProcess, WaitForSingleObject, INFINITE,
-    };
-    use windows_sys::Win32::UI::Shell::{
-        ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
-    };
-
-    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
-    let exe = wide(
-        std::env::current_exe()
-            .map_err(|e| e.to_string())?
-            .as_os_str(),
-    );
-    // The complete request has already passed validate().
-    let params = wide(format!("--atrium-windows {action} {scope}").as_ref());
-    let verb = wide("runas".as_ref());
-    // SAFETY: a zeroed SHELLEXECUTEINFOW with cbSize set is the documented call; the three
-    // strings are NUL-terminated and outlive it, and the process handle is closed below.
-    unsafe {
-        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
-        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
-        info.fMask = SEE_MASK_NOCLOSEPROCESS;
-        info.lpVerb = verb.as_ptr();
-        info.lpFile = exe.as_ptr();
-        info.lpParameters = params.as_ptr();
-        if ShellExecuteExW(&mut info) == 0 || info.hProcess.is_null() {
-            return Err(if GetLastError() == ERROR_CANCELLED {
-                "You said no at the Windows permission prompt, so the whole-PC tweaks weren't changed.".into()
-            } else {
-                "Windows couldn't start the step that needs administrator rights.".into()
-            });
-        }
-        WaitForSingleObject(info.hProcess, INFINITE);
-        let mut code = 1u32;
-        GetExitCodeProcess(info.hProcess, &mut code);
-        CloseHandle(info.hProcess);
-        if code != 0 {
-            return Err(
-                "Windows refused some of the changes that need administrator rights.".into(),
-            );
-        }
-    }
-    Ok(())
-}
-
-fn reports(changes: &[Change]) -> R<Vec<Value>> {
-    changes.iter().map(|c|{
-   let d=lookup(&c.id)?;
-   Ok(json!({"id":d.id,"label":d.name,"before":d.describe(&c.before),"after":d.target,"status":"Check settings"}))
- }).collect()
-}
-pub fn apply(dir: &Path, picks: &[Pick]) -> R<Vec<String>> {
-    let old = History::read(dir)?;
-    let hw = specs::read();
-    let mut seen = HashSet::new();
-    let mut changes = vec![];
+    let mut planned = vec![];
     for p in picks {
         let d = lookup(&p.id)?;
         if !seen.insert(p.id.as_str()) || alternate(&p.id).is_some_and(|s| seen.contains(s)) {
-            return Err("Select just one display timeout and remove duplicates.".into());
+            return Err("Choose only one display timeout.".into());
         }
-        let before = d.read()?;
-        eligible(d, &hw, &old, &before)?;
-        if before != p.now || d.desired(&before)? != p.value {
-            return Err(format!("{} changed. Scan again.", d.name));
+        let named = |why: String| format!("{}: {why}", d.name);
+        let before = pc.read(d).map_err(named)?;
+        eligible(d, hw, h, &before).map_err(named)?;
+        if before != p.now || d.desired(&before).map_err(named)? != p.value {
+            return Err(named("This changed after the scan. Scan again.".into()));
         }
         if before.as_ref() != Some(&p.value) {
-            changes.push(Change {
-                id: p.id.clone(),
-                before,
-                after: p.value.clone(),
-                location: String::new(),
-                restored: false,
-            });
+            planned.push((d, Change::setting(&d.id, before, p.value.clone())));
+        }
+    }
+    if planned.is_empty() {
+        return Err("Windows already has these settings. Scan again.".into());
+    }
+    Ok(planned)
+}
+
+/// Apply the chosen settings. An error means nothing changed.
+pub fn apply(dir: &Path, history: History, picks: &[Pick]) -> R<Vec<String>> {
+    apply_on(&ThisPc, &specs::read(), dir, history, picks)
+}
+fn apply_on(
+    pc: &impl Windows,
+    hw: &Specs,
+    dir: &Path,
+    mut history: History,
+    picks: &[Pick],
+) -> R<Vec<String>> {
+    let planned = review(pc, hw, &history, picks)?;
+    // Save every original before the first write, so an interrupted apply can still be undone.
+    let mut pending = history.clone();
+    pending.record(
+        planned.iter().map(|(_, c)| c.clone()).collect(),
+        planned
+            .iter()
+            .map(|(d, c)| row(d, c, &Outcome::interrupted()))
+            .collect(),
+    );
+    pending
+        .save(dir)
+        .map_err(|why| format!("{why} Nothing was changed."))?;
+
+    // Administrator rights come first, because declining them cancels everything.
+    let machine_wide: Vec<_> = planned
+        .iter()
+        .filter(|(d, _)| d.admin)
+        .map(|(_, c)| c)
+        .collect();
+    let mut refusals = match pc.elevated(false, &machine_wide) {
+        Ok(refusals) => refusals,
+        Err(why) => {
+            history.save(dir)?;
+            return Err(why);
+        }
+    };
+    let (mut changes, mut report, mut warnings) = (vec![], vec![], vec![]);
+    for (d, c) in planned {
+        let wanted = Some(c.after.clone());
+        let why = if d.admin {
+            refusals.remove(&c.id)
+        } else {
+            pc.write(d, &c.before, &wanted).err()
+        };
+        let outcome = judge(&c.before, &wanted, pc.read(d), why);
+        report.push(row(d, &c, &outcome));
+        warnings.extend(outcome.detail().map(|why| format!("{}: {why}", d.name)));
+        if !matches!(outcome, Outcome::NotChanged(_)) {
+            changes.push(c);
         }
     }
     if changes.is_empty() {
-        return Err("No applicable changes.".into());
-    }
-    let mut pending = old.clone();
-    pending.record(changes.clone());
-    // Delay eviction of the tenth session until the new write is confirmed.
-    pending
-        .sessions
-        .extend_from_slice(old.sessions.get(9..).unwrap_or_default());
-    pending.sessions[0].report = reports(&changes)?;
-    pending.save(dir)?;
-    let admin_error = machine(&changes, false).err();
-    let mut warnings = vec![];
-    if let Some(message) = &admin_error {
-        warnings.push(message.clone())
-    }
-    let mut retained = vec![];
-    let mut statuses = vec![];
-    for c in changes {
-        let d = lookup(&c.id)?;
-        let desired = Some(c.after.clone());
-        if !d.admin && admin_error.is_none() {
-            if let Err(e) = d.commit(&c.before, &desired) {
-                warnings.push(format!("{} — {e}", d.name))
-            }
-        }
-        let after = d.read();
-        if after.as_ref() == Ok(&c.before) {
-            warnings.push(format!("{} stayed unchanged.", d.name));
-            continue;
-        }
-        if after.as_ref() == Ok(&desired) {
-            statuses.push("Verified")
-        } else {
-            warnings.push(format!(
-                "Check {}. Windows did not confirm all values. The backup was kept.",
-                d.name
-            ));
-            statuses.push("Check settings")
-        }
-        retained.push(c);
-    }
-    let mut history = old;
-    if retained.is_empty() {
         history.save(dir)?;
-        return Err(warnings
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| "Windows kept the previous settings.".into()));
+        return Err(warnings.join(" "));
     }
-    let mut report = reports(&retained)?;
-    for (r, status) in report.iter_mut().zip(statuses) {
-        r["status"] = json!(status)
-    }
-    history.record(retained);
-    history.sessions[0].report = report;
+    history.record(changes, report);
+    history.evict();
     history.save(dir)?;
     Ok(warnings)
 }
 
-pub fn restore(changes: &[Change]) -> R<()> {
-    let mut active = vec![];
-    for c in changes.iter().filter(|c| c.location.is_empty()) {
-        let d = lookup(&c.id)?;
-        if d.fields[0].kind == "power" && c.before.as_ref() == Some(&c.after) {
-            continue;
-        }
-        let now = d.read()?;
-        if now == c.before {
-            continue;
-        }
-        if d.desired(&c.before)? != c.after {
-            return Err(format!(
-                "The saved target for {} changed. Kept the current setting.",
-                d.name
-            ));
-        }
-        d.check_restore(&c.before, &now)?;
-        active.push(c.clone())
+struct Restore {
+    d: &'static Definition,
+    now: State,
+    target: State,
+}
+
+/// Put settings back, each on its own, so one that can't go back doesn't stop the rest. An error
+/// means nothing changed.
+pub fn undo(changes: Vec<Change>) -> R<Vec<(Change, Undone)>> {
+    undo_on(&ThisPc, changes)
+}
+fn undo_on(pc: &impl Windows, changes: Vec<Change>) -> R<Vec<(Change, Undone)>> {
+    let planned: Vec<_> = changes
+        .into_iter()
+        .map(|c| {
+            let plan = plan_undo(pc, &c);
+            (c, plan)
+        })
+        .collect();
+    let machine_wide: Vec<_> = planned
+        .iter()
+        .filter(|(_, plan)| plan.as_ref().is_ok_and(|r| r.d.admin))
+        .map(|(c, _)| c)
+        .collect();
+    let mut refusals = pc.elevated(true, &machine_wide)?;
+    Ok(planned
+        .into_iter()
+        .map(|(c, plan)| {
+            let undone = plan.map_or_else(
+                |settled| settled,
+                |restore| finish_undo(pc, restore, refusals.remove(&c.id)),
+            );
+            (c, undone)
+        })
+        .collect())
+}
+
+/// Look before writing. An error is the final result, because there is nothing to write.
+fn plan_undo(pc: &impl Windows, c: &Change) -> Result<Restore, Undone> {
+    let d = lookup(&c.id).map_err(|_| {
+        let why = "This version of Atrium doesn't know this setting, so it stays as it is.";
+        Undone::Blocked(format!("{}: {why}", c.id))
+    })?;
+    let blocked = |why: String| Undone::Blocked(format!("{}: {why}", d.name));
+    let now = pc.read(d).map_err(blocked)?;
+    if d.plan(&now) != d.plan(&c.before) {
+        let why = "This belongs to another power plan. Switch back to that plan, then undo again.";
+        return Err(blocked(why.into()));
     }
-    machine(&active, true)?;
-    for c in active {
-        let d = lookup(&c.id)?;
-        if !d.admin {
-            let current = d.read()?;
-            d.check_restore(&c.before, &current)?;
-            d.commit(&current, &c.before)?
-        }
-        if d.read()? != c.before {
-            return Err(format!("Could not verify restoration of {}.", d.name));
-        }
+    let target = d.rolled_back(&c.before, &now).map_err(blocked)?;
+    if now == target {
+        return Err(Undone::Restored);
     }
-    Ok(())
+    if !d.is_mix_of(&now, &[&c.before, &Some(c.after.clone())]) {
+        let why = "This changed after Atrium set it, so the newer setting was kept.";
+        return Err(Undone::Kept(format!("{}: {why}", d.name)));
+    }
+    Ok(Restore { d, now, target })
+}
+
+fn finish_undo(pc: &impl Windows, restore: Restore, refusal: Option<String>) -> Undone {
+    let Restore { d, now, target } = restore;
+    let why = if d.admin {
+        refusal
+    } else {
+        pc.write(d, &now, &target).err()
+    };
+    if pc.read(d) == Ok(target) {
+        return Undone::Restored;
+    }
+    let why = why.unwrap_or_else(|| "Windows didn't put this back and gave no reason.".into());
+    Undone::Blocked(format!("{}: {why}", d.name))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{cell::RefCell, fs, path::PathBuf};
+    use vault::tests::TestVault;
+    use windows_sys::Win32::Foundation::ERROR_CANCELLED;
+
+    const DENIED: &str = "Windows denied access to this setting.";
+
+    /// A PC in memory. Its elevated step runs the real helper against a private vault.
+    struct FakePc {
+        dir: PathBuf,
+        vault: TestVault,
+        values: RefCell<BTreeMap<String, State>>,
+        protected: Vec<&'static str>,
+        declines: bool,
+    }
+    impl Windows for FakePc {
+        fn read(&self, d: &Definition) -> R<State> {
+            let value = self.values.borrow().get(&d.id).cloned();
+            value.ok_or_else(|| "This PC doesn't have this setting.".into())
+        }
+        fn write(&self, d: &Definition, from: &State, to: &State) -> R<()> {
+            let saved = self.journal().original;
+            assert!(saved.contains_key(&d.id), "wrote {} without a backup", d.id);
+            assert_eq!(self.read(d).as_ref(), Ok(from));
+            if self.protected.contains(&d.id.as_str()) {
+                return Err(DENIED.into());
+            }
+            self.set(&d.id, to.clone());
+            Ok(())
+        }
+        fn elevated(&self, undo: bool, changes: &[&Change]) -> R<Refusals> {
+            if changes.is_empty() {
+                return Ok(Refusals::new());
+            }
+            if self.declines {
+                return Err(helper::launch_error(ERROR_CANCELLED));
+            }
+            let scope = helper::request(changes);
+            let entries = helper::validate(if undo { "undo" } else { "apply" }, &scope)?;
+            let vault = &self.vault.vault;
+            let refusals = helper::perform(self, vault, &Specs::default(), undo, &entries);
+            vault.refuse(7, &refusals).unwrap();
+            Ok(vault.refusals(7))
+        }
+    }
+    impl FakePc {
+        fn new(name: &str, values: &[(&str, &str)]) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("atrium-system-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            let values = values
+                .iter()
+                .map(|(id, value)| (id.to_string(), some(value)))
+                .collect();
+            Self {
+                dir,
+                vault: TestVault::new(name),
+                values: RefCell::new(values),
+                protected: vec![],
+                declines: false,
+            }
+        }
+        fn set(&self, id: &str, value: State) {
+            self.values.borrow_mut().insert(id.into(), value);
+        }
+        fn get(&self, id: &str) -> State {
+            self.values.borrow()[id].clone()
+        }
+        fn journal(&self) -> History {
+            let (journal, notice) = History::open(&self.dir, Vec::new).unwrap();
+            assert_eq!(notice, None);
+            journal
+        }
+        fn apply(&self, ids: &[&str]) -> R<Vec<String>> {
+            let picks: Vec<_> = ids
+                .iter()
+                .map(|id| Pick {
+                    id: id.to_string(),
+                    now: self.get(id),
+                    value: lookup(id).unwrap().desired(&self.get(id)).unwrap(),
+                })
+                .collect();
+            apply_on(self, &Specs::default(), &self.dir, self.journal(), &picks)
+        }
+        fn undo(&self, original: bool) -> R<Vec<String>> {
+            let mut journal = self.journal();
+            let results = undo_on(self, journal.to_undo(original, None)?)?;
+            let notes = journal.settle(original, results)?;
+            journal.save(&self.dir)?;
+            Ok(notes)
+        }
+    }
+    impl Drop for FakePc {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn some(value: &str) -> State {
+        Some(value.into())
+    }
+    fn statuses(journal: &History) -> Vec<(&str, &str, Option<&str>)> {
+        journal.sessions[0]
+            .report
+            .iter()
+            .map(|row| {
+                (
+                    row["id"].as_str().unwrap(),
+                    row["status"].as_str().unwrap(),
+                    row["detail"].as_str(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn declining_the_prompt_changes_nothing() {
+        let mut pc = FakePc::new(
+            "declined",
+            &[("gpu-scheduling", "1"), ("game-mode-on", "0")],
+        );
+        pc.declines = true;
+        let declined = Err("You declined the Windows prompt. Nothing was changed.".to_string());
+        assert_eq!(pc.apply(&["game-mode-on", "gpu-scheduling"]), declined);
+        assert_eq!(pc.get("game-mode-on"), some("0"));
+        assert!(pc.journal().original.is_empty());
+
+        pc.declines = false;
+        assert_eq!(pc.apply(&["game-mode-on", "gpu-scheduling"]), Ok(vec![]));
+        pc.declines = true;
+        assert_eq!(pc.undo(false).map(|_| vec![]), declined);
+        assert_eq!(pc.get("game-mode-on"), some("1"));
+        assert_eq!(pc.journal().sessions.len(), 1, "still there to undo");
+    }
+
+    #[test]
+    fn a_refused_change_says_why_and_the_rest_still_applies() {
+        let mut pc = FakePc::new(
+            "refused",
+            &[
+                ("gpu-scheduling", "1"),
+                ("game-mode-on", "0"),
+                ("power-display", "plan|900"),
+            ],
+        );
+        pc.protected = vec!["gpu-scheduling"];
+        let name = &lookup("gpu-scheduling").unwrap().name;
+        let warnings = pc.apply(&["gpu-scheduling", "game-mode-on", "power-display"]);
+        assert_eq!(warnings, Ok(vec![format!("{name}: {DENIED}")]));
+        let journal = pc.journal();
+        assert_eq!(
+            statuses(&journal),
+            [
+                ("gpu-scheduling", "Not changed", Some(DENIED)),
+                ("game-mode-on", "Verified", None),
+                ("power-display", "Verified", None),
+            ]
+        );
+        // Only what really changed is there to undo.
+        assert!(!journal.original.contains_key("gpu-scheduling"));
+        assert_eq!(pc.undo(false), Ok(vec![]));
+        assert_eq!(pc.get("power-display"), some("plan|900"));
+        assert!(pc.journal().sessions.is_empty());
+    }
+
+    #[test]
+    fn when_nothing_applies_the_error_gives_every_reason() {
+        let mut pc = FakePc::new("nothing", &[("gpu-scheduling", "1"), ("game-mode-on", "0")]);
+        pc.protected = vec!["gpu-scheduling", "game-mode-on"];
+        let error = pc.apply(&["gpu-scheduling", "game-mode-on"]).unwrap_err();
+        assert_eq!(error.matches(DENIED).count(), 2);
+        assert!(pc.journal().sessions.is_empty());
+        assert!(pc.journal().original.is_empty());
+    }
+
+    #[test]
+    fn results_come_from_reading_windows_again() {
+        let (before, wanted, mixed) = (some("0"), some("1"), some("2"));
+        let judge =
+            |now: R<State>, why: Option<&str>| judge(&before, &wanted, now, why.map(String::from));
+        // A step that reported an error may still have worked, and the other way around.
+        assert_eq!(judge(Ok(wanted.clone()), Some(DENIED)), Outcome::Verified);
+        assert_eq!(
+            judge(Ok(before.clone()), Some(DENIED)),
+            Outcome::NotChanged(DENIED.into())
+        );
+        for outcome in [
+            judge(Ok(before.clone()), None),
+            judge(Ok(mixed.clone()), None),
+            judge(Err(DENIED.into()), None),
+        ] {
+            assert!(
+                outcome.detail().is_some_and(|why| why.ends_with('.')),
+                "{outcome:?}"
+            );
+        }
+        assert!(matches!(judge(Ok(mixed), None), Outcome::CheckSettings(_)));
+    }
+
+    #[test]
+    fn one_newer_setting_does_not_stop_the_rest_of_an_undo() {
+        let pc = FakePc::new(
+            "newer",
+            &[
+                ("game-mode-on", "0"),
+                ("classic-menu", ""),
+                ("power-display", "home|900"),
+                ("gpu-scheduling", "1"),
+            ],
+        );
+        pc.set("classic-menu", None);
+        let all = [
+            "game-mode-on",
+            "classic-menu",
+            "power-display",
+            "gpu-scheduling",
+        ];
+        assert_eq!(pc.apply(&all), Ok(vec![]));
+        // The user picked another value for one setting and another power plan.
+        pc.set("game-mode-on", some("5"));
+        pc.set("power-display", some("travel|60"));
+
+        let notes = pc.undo(true).unwrap();
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        let note = |id: &str| {
+            let name = &lookup(id).unwrap().name;
+            notes.iter().find(|n| n.starts_with(name.as_str())).unwrap()
+        };
+        assert!(note("game-mode-on").contains("the newer setting was kept"));
+        assert!(note("power-display").contains("Switch back to that plan"));
+        assert_eq!(pc.get("game-mode-on"), some("5"));
+        assert_eq!(pc.get("power-display"), some("travel|60"));
+        assert_eq!(pc.get("classic-menu"), None);
+        assert_eq!(pc.get("gpu-scheduling"), some("1"));
+
+        // The power plan's setting can still be undone once that plan is back.
+        assert_eq!(
+            pc.journal().original.keys().collect::<Vec<_>>(),
+            ["power-display"]
+        );
+        assert!(pc.undo(true).is_err());
+        pc.set("power-display", some("home|0"));
+        assert_eq!(pc.undo(true), Ok(vec![]));
+        assert_eq!(pc.get("power-display"), some("home|900"));
+        assert!(pc.journal().original.is_empty());
+    }
+
+    #[test]
+    fn a_refused_undo_says_why_and_can_be_tried_again() {
+        let mut pc = FakePc::new("stuck", &[("gpu-scheduling", "1"), ("game-mode-on", "0")]);
+        pc.apply(&["gpu-scheduling", "game-mode-on"]).unwrap();
+        pc.protected = vec!["gpu-scheduling"];
+        let notes = pc.undo(false).unwrap();
+        assert_eq!(notes.len(), 1);
+        assert!(notes[0].ends_with(DENIED));
+        assert_eq!(pc.get("game-mode-on"), some("0"));
+        pc.protected.clear();
+        assert_eq!(pc.undo(false), Ok(vec![]));
+        assert_eq!(pc.get("gpu-scheduling"), some("1"));
+    }
+
+    #[test]
+    fn the_helper_trusts_only_fresh_reads_and_its_own_backups() {
+        let pc = FakePc::new("helper", &[("gpu-scheduling", "1")]);
+        let vault = &pc.vault.vault;
+        let hw = Specs::default();
+        let run = |undo: bool, hash: &str| {
+            let d = lookup("gpu-scheduling").unwrap();
+            helper::perform(&pc, vault, &hw, undo, &[(d, hash)]).remove("gpu-scheduling")
+        };
+        let hash = helper::fingerprint("gpu-scheduling", &some("1"));
+        // Nothing to go back to, and a request made for another state.
+        assert!(run(true, &hash).is_some());
+        assert!(run(false, &helper::fingerprint("gpu-scheduling", &some("9"))).is_some());
+        // A backup that belongs to another setting.
+        let foreign = "a".repeat(64);
+        vault.save(&foreign, &some("7"), &some("2")).unwrap();
+        assert!(run(true, &foreign).is_some());
+        assert_eq!(pc.get("gpu-scheduling"), some("1"));
+
+        // A value the catalog would no longer choose can still be undone.
+        vault.save(&hash, &some("1"), &some("8")).unwrap();
+        let mut pending = pc.journal();
+        pending.record(
+            vec![Change::setting("gpu-scheduling", some("1"), "8".into())],
+            vec![],
+        );
+        pending.save(&pc.dir).unwrap();
+        pc.set("gpu-scheduling", some("8"));
+        assert_eq!(run(true, &hash), None);
+        assert_eq!(pc.get("gpu-scheduling"), some("1"));
+        // Anything else was chosen by someone else.
+        pc.set("gpu-scheduling", some("5"));
+        assert!(run(true, &hash).is_some());
+        assert_eq!(pc.get("gpu-scheduling"), some("5"));
+    }
+
+    #[test]
+    fn machine_wide_originals_survive_a_lost_journal() {
+        let pc = FakePc::new(
+            "lost",
+            &[("gpu-scheduling", "1"), ("power-display", "plan|900")],
+        );
+        pc.apply(&["gpu-scheduling", "power-display"]).unwrap();
+        pc.set("power-display", some("plan|60"));
+        fs::write(pc.dir.join("history.json"), "damaged").unwrap();
+
+        let recovered = || originals_in(&pc, &pc.vault.vault);
+        let (journal, notice) = History::open(&pc.dir, recovered).unwrap();
+        // The other one was changed since, so there is nothing of Atrium's left to undo.
+        assert_eq!(
+            journal.original.keys().collect::<Vec<_>>(),
+            ["gpu-scheduling"]
+        );
+        assert!(notice.unwrap().contains("1 machine-wide change"));
+        assert_eq!(pc.undo(true), Ok(vec![]));
+        assert_eq!(pc.get("gpu-scheduling"), some("1"));
+    }
+
+    #[test]
+    fn undo_gives_back_only_its_own_directx_flag() {
+        let undo = |original: State, now: &str| {
+            let pc = FakePc::new("directx", &[("windowed-games", now)]);
+            let wrote = lookup("windowed-games")
+                .unwrap()
+                .desired(&original)
+                .unwrap();
+            let mut journal = pc.journal();
+            journal.record(
+                vec![Change::setting("windowed-games", original, wrote)],
+                vec![],
+            );
+            journal.save(&pc.dir).unwrap();
+            pc.undo(false)
+                .map(|notes| (pc.get("windowed-games"), notes.len()))
+        };
+        // Nothing else changed: the exact original comes back.
+        assert_eq!(undo(None, "SwapEffectUpgradeEnable=1;"), Ok((None, 0)));
+        // The user turned off variable refresh rate in the meantime.
+        assert_eq!(
+            undo(some("VRR=1;"), "VRR=0;SwapEffectUpgradeEnable=1;"),
+            Ok((some("VRR=0;"), 0))
+        );
+        assert_eq!(
+            undo(
+                some("SwapEffectUpgradeEnable=0;VRR=1;"),
+                "SwapEffectUpgradeEnable=1;VRR=0;"
+            ),
+            Ok((some("SwapEffectUpgradeEnable=0;VRR=0;"), 0))
+        );
+        // The user turned Atrium's own flag off.
+        assert_eq!(
+            undo(some("VRR=1;"), "VRR=1;SwapEffectUpgradeEnable=0;"),
+            Ok((some("VRR=1;SwapEffectUpgradeEnable=0;"), 1))
+        );
+    }
+
     #[test]
     fn catalog_scope_and_recovery() {
         for d in OPTIONS.iter().filter(|d| !d.fields.is_empty()) {
@@ -674,17 +1043,18 @@ mod tests {
             assert_eq!(d.unpack(&before).unwrap(), values);
             let after = d.desired(&before).unwrap();
             assert_eq!(d.desired(&Some(after.clone())).unwrap(), after);
-            let scope = format!("{}:{}", d.id, fingerprint(&d.id, &before));
-            assert_eq!(validate("apply", &scope).is_ok(), d.admin)
+            let change = Change::setting(&d.id, before, after);
+            let scope = helper::request(&[&change]);
+            assert_eq!(helper::validate("apply", &scope).is_ok(), d.admin)
         }
-        assert!(validate("apply", "disable-vbs:x").is_err());
-        assert!(validate("undo", "gpu-scheduling:bad").is_err());
+        assert!(helper::validate("apply", "disable-vbs:x").is_err());
+        assert!(helper::validate("undo", "gpu-scheduling:bad").is_err());
         let key = format!("gpu-scheduling:{}", "a".repeat(64));
-        assert!(validate("apply", &format!("{key},{key}")).is_err());
-        assert!(validate("run", &key).is_err());
+        assert!(helper::validate("apply", &format!("{key},{key}")).is_err());
+        assert!(helper::validate("run", &key).is_err());
         assert!(lookup("power-processor")
             .unwrap()
-            .compatible(&specs::Specs {
+            .compatible(&Specs {
                 cpu: Some("Ryzen 9 9950X3D".into()),
                 cores: 16,
                 ..Default::default()
@@ -695,14 +1065,11 @@ mod tests {
     fn interrupted_groups_allow_safe_retry() {
         let d = lookup("game-capture-off").unwrap();
         let original = d.pack(vec![Some("1".into()), None]).unwrap();
+        let wrote = Some(d.desired(&original).unwrap());
         let partial = d.pack(vec![Some("0".into()), None]).unwrap();
         let external = d.pack(vec![Some("0".into()), Some("7".into())]).unwrap();
-        assert!(d.check_restore(&original, &partial).is_ok());
-        assert!(d.check_restore(&original, &external).is_err());
-        let power = lookup("power-display").unwrap();
-        assert!(power
-            .check_restore(&Some("planA|30".into()), &Some("planB|0".into()))
-            .is_err());
+        assert!(d.is_mix_of(&partial, &[&original, &wrote]));
+        assert!(!d.is_mix_of(&external, &[&original, &wrote]));
     }
     #[test]
     fn preserves_graphics_preferences() {
@@ -719,59 +1086,31 @@ mod tests {
     }
     #[test]
     fn notices_settings_changed_back() {
-        let check = |id: &str, before: State, after: &str, restored: bool, now: State| {
+        let check = |id: &str, before: State, after: &str, now: State| {
             let d = lookup(id).unwrap();
             let mut h = History::default();
-            h.original.insert(
-                id.into(),
-                Change {
-                    id: id.into(),
-                    before,
-                    after: after.into(),
-                    location: String::new(),
-                    restored,
-                },
-            );
+            h.record(vec![Change::setting(id, before, after.into())], vec![]);
             let want = d.desired(&now).unwrap();
             changed_back(d, &h, &now, &want)
         };
-        let on = || Some("1".to_string());
-        let off = || Some("0".to_string());
         // Applied, then Windows put the old value back or removed it.
-        assert!(check("game-mode-on", off(), "1", false, off()));
-        assert!(check("game-mode-on", None, "1", false, None));
+        assert!(check("game-mode-on", some("0"), "1", some("0")));
+        assert!(check("game-mode-on", None, "1", None));
+        assert!(check("classic-menu", None, "", None));
         // Still applied.
-        assert!(!check("game-mode-on", off(), "1", false, on()));
-        // Undone, in this version and in journals written before the restored flag.
-        assert!(!check("game-mode-on", off(), "1", true, off()));
-        assert!(!check("game-mode-on", off(), "0", false, off()));
-        // Undoing a missing value stores "", which is this setting's target.
-        assert!(!check("classic-menu", None, "", true, None));
-        assert!(check("classic-menu", None, "", false, None));
+        assert!(!check("game-mode-on", some("0"), "1", some("1")));
         // Another DirectX preference changed but ours is still set.
-        let dx = |s: &str| Some(s.to_string());
-        let wrote = "VRR=1;SwapEffectUpgradeEnable=1;";
-        assert!(!check(
-            "windowed-games",
-            dx("VRR=1;"),
-            wrote,
-            false,
-            dx("VRR=0;SwapEffectUpgradeEnable=1;")
-        ));
-        assert!(check(
-            "windowed-games",
-            dx("VRR=1;"),
-            wrote,
-            false,
-            dx("VRR=1;SwapEffectUpgradeEnable=0;")
-        ));
-        // Never applied.
+        let (before, wrote) = (some("VRR=1;"), "VRR=1;SwapEffectUpgradeEnable=1;");
+        let now = some("VRR=0;SwapEffectUpgradeEnable=1;");
+        assert!(!check("windowed-games", before.clone(), wrote, now));
+        let now = some("VRR=1;SwapEffectUpgradeEnable=0;");
+        assert!(check("windowed-games", before, wrote, now));
+        // Never applied, or undone.
         let d = lookup("game-mode-on").unwrap();
-        assert!(!changed_back(d, &History::default(), &off(), "1"));
+        assert!(!changed_back(d, &History::default(), &some("0"), "1"));
     }
     #[test]
     fn partial_failure_rolls_back_without_touching_new_edits() {
-        use std::cell::RefCell;
         let from = [None, Some("2".into())];
         let to = [Some("1".into()), Some("1".into())];
         let actual = RefCell::new(from.clone());
