@@ -9,6 +9,7 @@ mod games;
 mod gpu;
 mod history;
 mod patch;
+mod router;
 mod specs;
 mod startup;
 mod station;
