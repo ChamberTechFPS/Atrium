@@ -1,15 +1,21 @@
 //! Only the compiled catalog supplies paths, service names, task names and power settings.
-use super::{Field, R, UNFAMILIAR};
+use super::{tasks, Field, R, UNFAMILIAR};
 use std::{
-    io::{Error, ErrorKind},
-    os::windows::process::CommandExt,
+    io::{Error, ErrorKind, Read},
+    os::windows::{io::AsRawHandle, process::CommandExt},
+    process::{Child, Command, Stdio},
     ptr::{null, null_mut},
+    sync::mpsc,
+    time::{Duration, Instant},
 };
 use windows_sys::{
     core::GUID,
     Win32::{
-        Foundation::LocalFree,
-        System::{Power::*, Services::*, SystemInformation::GetSystemDirectoryW},
+        Foundation::{LocalFree, WAIT_OBJECT_0},
+        System::{
+            Power::*, Services::*, SystemInformation::GetSystemDirectoryW,
+            Threading::WaitForSingleObject,
+        },
         UI::{Shell::*, WindowsAndMessaging::FindWindowW},
     },
 };
@@ -190,16 +196,56 @@ fn set_service(name: &str, start: u32) -> R<()> {
     }
 }
 
-fn system_tool(tool: &str) -> R<std::process::Command> {
+fn system_tool(tool: &str) -> R<Command> {
     let mut buf = [0u16; 1024];
     let n = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
     if n == 0 || n >= buf.len() {
         return Err(refused(Error::last_os_error()));
     }
     let path = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..n])).join(tool);
-    let mut cmd = std::process::Command::new(path);
+    let mut cmd = Command::new(path);
     cmd.creation_flags(0x08000000);
     Ok(cmd)
+}
+
+/// How long a tool that only reads may take. A slow PC can need seconds just after sign-in.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// What a tool that only reads prints, or None when it reports a failure. A tool that hangs is
+/// ended, so never use this for a tool that changes something.
+fn read_tool(cmd: &mut Command, limit: Duration) -> R<Option<Vec<u8>>> {
+    let start = Instant::now();
+    let ended = |child: &Child, limit: Duration| {
+        // SAFETY: the handle stays open as long as `child`.
+        unsafe {
+            WaitForSingleObject(child.as_raw_handle(), limit.as_millis() as u32) == WAIT_OBJECT_0
+        }
+    };
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(refused)?;
+    let mut pipe = child.stdout.take().unwrap();
+    let (send, printed) = mpsc::channel();
+    // Read on another thread, so neither a full pipe nor one that never closes blocks this one.
+    std::thread::spawn(move || {
+        let mut bytes = vec![];
+        let _ = send.send(pipe.read_to_end(&mut bytes).map(|_| bytes));
+    });
+    let printed = printed.recv_timeout(limit);
+    let (Ok(printed), true) = (
+        printed,
+        ended(&child, limit.saturating_sub(start.elapsed())),
+    ) else {
+        let _ = child.kill();
+        ended(&child, Duration::from_secs(1));
+        return Err("Windows took too long to report this setting. Scan again.".into());
+    };
+    let status = child.wait().map_err(refused)?;
+    let printed = printed.map_err(refused)?;
+    Ok(status.success().then_some(printed))
 }
 
 fn tcp_value(name: &str, value: &str) -> R<String> {
@@ -215,7 +261,7 @@ fn tcp_value(name: &str, value: &str) -> R<String> {
         Err(UNFAMILIAR.into())
     }
 }
-fn tcp_state(name: &str, dump: &str) -> R<String> {
+pub(super) fn tcp_state(name: &str, dump: &str) -> R<String> {
     let value = dump
         .lines()
         .map(str::trim)
@@ -230,13 +276,20 @@ fn tcp_state(name: &str, dump: &str) -> R<String> {
         .ok_or("Windows didn't report this network setting.")?;
     tcp_value(name, value)
 }
+/// Every TCP setting as Windows has it now.
+pub(super) fn tcp_dump() -> R<String> {
+    let mut netsh = system_tool("netsh.exe")?;
+    let out = read_tool(netsh.args(["interface", "tcp", "dump"]), PATIENCE)?
+        .ok_or("Windows didn't report its network settings.")?;
+    Ok(String::from_utf8_lossy(&out)
+        .replace('\0', "")
+        .to_lowercase())
+}
 fn tcp(name: &str, set: Option<&str>) -> R<String> {
-    let mut cmd = system_tool("netsh.exe")?;
-    cmd.args(["interface", "tcp"]);
     if let Some(v) = set {
         let v = tcp_value(name, v)?;
-        let output = cmd
-            .args(["set", "global"])
+        let output = system_tool("netsh.exe")?
+            .args(["interface", "tcp", "set", "global"])
             .arg(format!("{name}={v}"))
             .output()
             .map_err(refused)?;
@@ -245,16 +298,7 @@ fn tcp(name: &str, set: Option<&str>) -> R<String> {
         }
         return Ok(v);
     }
-    let out = cmd.arg("dump").output().map_err(refused)?;
-    if !out.status.success() {
-        return Err("Windows didn't report its network settings.".into());
-    }
-    tcp_state(
-        name,
-        &String::from_utf8_lossy(&out.stdout)
-            .replace('\0', "")
-            .to_lowercase(),
-    )
+    tcp_state(name, &tcp_dump()?)
 }
 
 #[test]
@@ -265,9 +309,11 @@ fn tcp_only_accepts_known_global_values() {
     assert!(tcp_value("ecncapability", "malformed").is_err());
 }
 
+const NO_TASK: &str = "This PC doesn't have this scheduled task, or Windows hides it.";
+
 fn task(name: &str, set: Option<&str>) -> R<String> {
     let args = match set {
-        None => ["/Query", "/TN", name, "/XML"],
+        None => return read_task(name),
         Some("0") => ["/Change", "/TN", name, "/Disable"],
         Some("1") => ["/Change", "/TN", name, "/Enable"],
         _ => return Err(UNFAMILIAR.into()),
@@ -277,19 +323,25 @@ fn task(name: &str, set: Option<&str>) -> R<String> {
         .output()
         .map_err(refused)?;
     if !out.status.success() {
-        return Err(match set {
-            None => "This PC doesn't have this scheduled task, or Windows hides it.".into(),
-            Some(_) => "Windows refused to change this scheduled task.".into(),
-        });
+        return Err("Windows refused to change this scheduled task.".into());
     }
-    if let Some(v) = set {
-        return Ok(v.into());
+    Ok(set.unwrap_or_default().into())
+}
+fn read_task(name: &str) -> R<String> {
+    match tasks::xml(name) {
+        Ok(xml) => task_state(&xml.ok_or(NO_TASK)?),
+        // The library didn't start or connect. The command-line tool may still work.
+        Err(_) => query_task(name),
     }
-    // Look only inside task Settings. A Trigger can have its own Enabled flag.
-    let xml = String::from_utf8_lossy(&out.stdout).replace('\0', "");
-    task_state(&xml)
+}
+fn query_task(name: &str) -> R<String> {
+    let mut schtasks = system_tool("schtasks.exe")?;
+    let out =
+        read_tool(schtasks.args(["/Query", "/TN", name, "/XML"]), PATIENCE)?.ok_or(NO_TASK)?;
+    task_state(&String::from_utf8_lossy(&out).replace('\0', ""))
 }
 fn task_state(xml: &str) -> R<String> {
+    // Look only inside task Settings. A Trigger can have its own Enabled flag.
     let settings = xml
         .split_once("<Settings>")
         .and_then(|(_, s)| s.split_once("</Settings>"))
@@ -418,4 +470,51 @@ fn power(name: &str, set: Option<&str>) -> R<String> {
 fn task_settings_not_trigger() {
     assert_eq!(task_state("<Triggers><Enabled>false</Enabled></Triggers><Settings><Enabled>true</Enabled></Settings>").unwrap(),"1");
     assert!(task_state("<Settings></Settings>").is_err());
+    // Windows leaves Enabled out of a task that was never disabled.
+    let stock = "<Settings><Hidden>true</Hidden><IdleSettings><StopOnIdleEnd>true</StopOnIdleEnd></IdleSettings></Settings>";
+    assert_eq!(task_state(stock), Err(UNFAMILIAR.into()));
+}
+
+#[test]
+fn a_missing_task_reads_the_same_either_way() {
+    let missing = r"\Atrium\No such task";
+    assert_eq!(read_task(missing), Err(NO_TASK.into()));
+    assert_eq!(query_task(missing), Err(NO_TASK.into()));
+}
+
+#[test]
+fn a_tool_that_hangs_is_ended() {
+    let run = |tool: &str, args: &str, limit: Duration| {
+        let start = Instant::now();
+        let out = read_tool(system_tool(tool).unwrap().raw_arg(args), limit);
+        (out, start.elapsed())
+    };
+    let (short, long) = (Duration::from_millis(500), Duration::from_secs(60));
+    let flood = "for /L %i in (1,1,3000) do @echo 0123456789012345678901234567890123456789";
+
+    // More than a pipe holds, and the exit code.
+    let (out, _) = run("cmd.exe", &format!("/d /c {flood}"), long);
+    assert_eq!(out.unwrap().unwrap().len(), 3000 * 42);
+    assert_eq!(run("cmd.exe", "/d /c exit 1", long).0, Ok(None));
+
+    // It never answers, or its own child keeps the pipe open, also after filling it.
+    for (tool, args) in [
+        ("ping.exe", "-n 30 127.0.0.1".to_owned()),
+        ("cmd.exe", "/d /c ping -n 6 127.0.0.1".to_owned()),
+        ("cmd.exe", format!("/d /c ({flood}) & ping -n 6 127.0.0.1")),
+    ] {
+        let (out, took) = run(tool, &args, short);
+        assert!(out.unwrap_err().contains("too long"), "{args}");
+        assert!(took < Duration::from_secs(4), "{args} took {took:?}");
+    }
+}
+
+#[test]
+#[ignore = "read-only native compatibility probe"]
+fn both_ways_to_read_tasks_agree() {
+    let fields = super::OPTIONS.iter().flat_map(|d| &d.fields);
+    for name in fields.filter(|f| f.kind == "task").map(|f| &f.name) {
+        assert!(tasks::xml(name).is_ok(), "the library didn't start");
+        assert_eq!(read_task(name), query_task(name), "{name}");
+    }
 }

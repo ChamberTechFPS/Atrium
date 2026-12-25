@@ -1,6 +1,7 @@
 //! This allowlist is part of the executable. Profiles can only opt in by ID.
 mod helper;
 mod native;
+mod tasks;
 mod vault;
 use crate::{
     err,
@@ -12,6 +13,7 @@ pub use helper::run as helper;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
+    cell::LazyCell,
     collections::{BTreeMap, HashSet},
     path::Path,
     sync::LazyLock,
@@ -419,20 +421,38 @@ fn eligible(d: &Definition, hw: &Specs, h: &History, now: &State) -> R<()> {
     Ok(())
 }
 pub fn scan(hw: &Specs, h: &History) -> Vec<Value> {
+    // Starting COM once is quicker than once per task. If it fails, each read copes on its own.
+    let _com = tasks::Com::start();
+    // One answer for every TCP field of this scan only: whatever changes Windows reads it again.
+    let dump = LazyCell::new(native::tcp_dump);
+    scan_with(|f| read_shared(f, &dump), hw, h)
+}
+fn read_shared<F: FnOnce() -> R<String>>(f: &Field, dump: &LazyCell<R<String>, F>) -> R<State> {
+    match f.kind.as_str() {
+        "tcp" => native::tcp_state(&f.name, (**dump).as_ref()?).map(Some),
+        _ => f.read(),
+    }
+}
+fn scan_with(read: impl Fn(&Field) -> R<State>, hw: &Specs, h: &History) -> Vec<Value> {
     OPTIONS
         .iter()
         .map(|d| {
-            scan_one(d, hw, h).unwrap_or_else(
+            scan_one(d, &read, hw, h).unwrap_or_else(
                 |why| json!({"id":d.id,"now":null,"want":"","supported":false,"issue":why}),
             )
         })
         .collect()
 }
-fn scan_one(d: &Definition, hw: &Specs, h: &History) -> R<Value> {
+fn scan_one(
+    d: &Definition,
+    read: impl Fn(&Field) -> R<State>,
+    hw: &Specs,
+    h: &History,
+) -> R<Value> {
     if d.fields.is_empty() {
         return Err("Guide only".into());
     }
-    let now = ThisPc.read(d)?;
+    let now = d.pack(d.fields.iter().map(read).collect::<R<_>>()?)?;
     eligible(d, hw, h, &now)?;
     let want = d.desired(&now)?;
     let reset = changed_back(d, h, &now, &want);
@@ -665,7 +685,11 @@ fn finish_undo(pc: &impl Windows, restore: Restore, refusal: Option<String>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{cell::RefCell, fs, path::PathBuf};
+    use std::{
+        cell::{Cell, RefCell},
+        fs,
+        path::PathBuf,
+    };
     use vault::tests::TestVault;
     use windows_sys::Win32::Foundation::ERROR_CANCELLED;
 
@@ -1127,6 +1151,40 @@ mod tests {
         actual.borrow_mut()[1] = Some("new".into());
         assert!(transaction(&from, &to, read, fail).is_err());
         assert_eq!(*actual.borrow(), [None, Some("new".into())]);
+    }
+    /// Both TCP rows of one scan, and how often it asked netsh.
+    fn tcp_rows(answer: R<String>) -> (Vec<Value>, usize) {
+        let asked = Cell::new(0);
+        let dump = LazyCell::new(|| {
+            asked.set(asked.get() + 1);
+            answer
+        });
+        let tcp_only = |f: &Field| match f.kind.as_str() {
+            "tcp" => read_shared(f, &dump),
+            _ => Err("not in this test".into()),
+        };
+        let is_tcp = |id: &str| lookup(id).is_ok_and(|d| d.fields[0].kind == "tcp");
+        let rows = scan_with(tcp_only, &Specs::default(), &History::default());
+        assert_eq!(rows.len(), OPTIONS.len());
+        let rows = rows
+            .into_iter()
+            .filter(|r| is_tcp(r["id"].as_str().unwrap()));
+        (rows.collect(), asked.get())
+    }
+    #[test]
+    fn one_scan_asks_netsh_once() {
+        let dump = "set global autotuninglevel=restricted ecncapability=enabled";
+        let (rows, asked) = tcp_rows(Ok(dump.into()));
+        let mut now: Vec<_> = rows.iter().map(|r| r["now"].as_str().unwrap()).collect();
+        now.sort_unstable();
+        assert_eq!((now, asked), (vec!["enabled", "restricted"], 1));
+
+        // When it fails, only the settings that need it are unavailable, and they say why.
+        let (rows, asked) = tcp_rows(Err(DENIED.into()));
+        assert!(rows
+            .iter()
+            .all(|r| r["supported"] == false && r["issue"] == DENIED));
+        assert_eq!((rows.len(), asked), (2, 1));
     }
     #[test]
     #[ignore = "read-only native compatibility probe"]
