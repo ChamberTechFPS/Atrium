@@ -328,10 +328,16 @@ fn task(name: &str, set: Option<&str>) -> R<String> {
     Ok(set.unwrap_or_default().into())
 }
 fn read_task(name: &str) -> R<String> {
-    match tasks::xml(name) {
+    from_library(tasks::xml(name), || query_task(name))
+}
+fn from_library(
+    answer: Result<Option<String>, i32>,
+    tool: impl FnOnce() -> R<String>,
+) -> R<String> {
+    match answer {
         Ok(xml) => task_state(&xml.ok_or(NO_TASK)?),
         // The library didn't start or connect. The command-line tool may still work.
-        Err(_) => query_task(name),
+        Err(_) => tool(),
     }
 }
 fn query_task(name: &str) -> R<String> {
@@ -480,6 +486,15 @@ fn a_missing_task_reads_the_same_either_way() {
     let missing = r"\Atrium\No such task";
     assert_eq!(read_task(missing), Err(NO_TASK.into()));
     assert_eq!(query_task(missing), Err(NO_TASK.into()));
+}
+
+#[test]
+fn only_a_library_that_fails_falls_back_to_the_tool() {
+    let off = "<Settings><Enabled>false</Enabled></Settings>".to_owned();
+    let unused = || panic!("the library answered");
+    assert_eq!(from_library(Ok(Some(off)), unused), Ok("0".into()));
+    assert_eq!(from_library(Ok(None), unused), Err(NO_TASK.into()));
+    assert_eq!(from_library(Err(-1), || Ok("1".into())), Ok("1".into()));
 }
 
 #[test]

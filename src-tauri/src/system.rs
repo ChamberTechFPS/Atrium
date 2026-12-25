@@ -1152,6 +1152,28 @@ mod tests {
         assert!(transaction(&from, &to, read, fail).is_err());
         assert_eq!(*actual.borrow(), [None, Some("new".into())]);
     }
+    /// Reading back can time out. Then a change is undone only once Windows shows it is ours.
+    #[test]
+    fn a_read_back_that_times_out_never_writes_blindly() {
+        for (recovers, left) in [(true, "old"), (false, "new")] {
+            let actual = RefCell::new(some("old"));
+            let reads = Cell::new(0);
+            let read = |_: usize| {
+                reads.set(reads.get() + 1);
+                if reads.get() == 1 || (recovers && reads.get() > 2) {
+                    return Ok(actual.borrow().clone());
+                }
+                Err("too long".into())
+            };
+            let write = |_: usize, v: &State| {
+                *actual.borrow_mut() = v.clone();
+                Ok(())
+            };
+            let result = transaction(&[some("old")], &[some("new")], read, write);
+            assert_eq!(result, Err("too long".into()));
+            assert_eq!(*actual.borrow(), some(left));
+        }
+    }
     /// Both TCP rows of one scan, and how often it asked netsh.
     fn tcp_rows(answer: R<String>) -> (Vec<Value>, usize) {
         let asked = Cell::new(0);
