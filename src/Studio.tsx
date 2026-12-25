@@ -287,28 +287,34 @@ export function AppearanceStudio({ appearance, update }: AppearanceState) {
   );
 }
 
-/** A percentage that counts up or down to its new value. */
+/** A percentage that counts to its new value, or jumps to it while another window is in use. */
 export function Percent({ value }: { value?: number | null }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
     const start = parseFloat(el.textContent || "");
+    const end = value == null ? "—" : Math.round(value) + "%";
+    // Writing the same text again would still cost a layout.
+    const show = (text: string) => {
+      if (el.textContent !== text) el.textContent = text;
+    };
     if (
       value == null ||
       !isFinite(start) ||
+      !document.hasFocus() ||
       document.body.dataset.motion === "off" ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
-      el.textContent = value == null ? "—" : Math.round(value) + "%";
+      show(end);
       return;
     }
     let frame = 0;
     const t = performance.now();
     function tick(now: number) {
       const f = Math.min(1, Math.max(0, (now - t) / 340));
-      el.textContent =
-        Math.round(start + (value! - start) * (1 - (1 - f) ** 3)) + "%";
-      if (f < 1) frame = requestAnimationFrame(tick);
+      show(Math.round(start + (value! - start) * (1 - (1 - f) ** 3)) + "%");
+      // The curve never turns back, so nothing changes once the last number is up.
+      if (f < 1 && el.textContent !== end) frame = requestAnimationFrame(tick);
     }
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
