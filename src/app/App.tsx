@@ -11,6 +11,7 @@ import { Replay } from "../Replay";
 import { Setup } from "../Setup";
 import { useAppearance } from "../Studio";
 import { Support } from "../Support";
+import { homeReady } from "./Arrival";
 import { Dialogs } from "./Dialogs";
 import { Finder } from "./Finder";
 import { Games } from "./Games";
@@ -143,6 +144,7 @@ function Shell({
   const [narrowCompact, setNarrowCompact] = useState(true);
   const narrow = useNarrow();
   const compact = narrow ? narrowCompact : wideCompact;
+  useEffect(() => void homeReady(), []);
   return (
     <div className={compact ? "desktop compact" : "desktop"}>
       <Sidebar
