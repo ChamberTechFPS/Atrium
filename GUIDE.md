@@ -30,7 +30,7 @@ Ctrl+K searches pages, games and Windows settings. It also knows everyday words 
 
 The profile strip counts the Windows settings of your active profile: how many are already set, how many were applied by Atrium and still hold, and how many are left to review. Settings that were changed back or are unavailable on this PC appear when there are any. The counts are not a performance score.
 
-**PC check-up** looks for mistakes that cost more than any setting can win back, such as a 240 Hz monitor running at 60 Hz or memory below its rated speed. It only reads. It checks again when you come back from Windows Settings.
+**PC check-up** looks for mistakes that cost more than any setting can win back, such as a 240 Hz monitor running at 60 Hz or memory below its rated speed. It covers every connected monitor, except virtual and duplicated ones. It only reads, and it checks again when you come back from Windows Settings, so a new refresh rate or driver shows up without a rescan.
 
 **Changed back** appears when a Windows or game update, another app or an in-game menu reverses a setting Atrium applied. Each scan compares the values Atrium last wrote with the current ones. **Re-apply** reviews only those settings, separately for Windows and each game. Settings you've taken out of the active profile, undone sessions and running games are left out.
 
@@ -82,15 +82,19 @@ On the **Windows** page, select a setting to see what it does, when it helps, wh
 
 In **Games**, choose **Automatic** to follow the profile, **Keep current** to leave a setting alone, or a value of your own. **Show pending only** hides the rest. Close a game before you edit its settings.
 
+Frame limits, refresh rates and resolutions that follow your monitor need that monitor to be the main screen. Over Parsec, Remote Desktop or a USB display they show as unavailable. Switch to your own monitor and rescan.
+
 **Games → Library folders** accepts up to eight local folders for games a scan misses. Atrium looks up to four levels deep and only reads them. If a game has several settings files, for example one per account, choose yours there. Backups stay tied to the file they came from.
 
 ## Undo changes
 
 After an apply, Atrium reads every value back and shows the result. If a write fails, it puts that group back where it can, keeps the verified changes and tells you about both.
 
-**History → Recovery** lists the last ten sessions with the old and new values. **Undo last session** takes back the newest one. In the newest session, every Windows or game setting also has its own **Undo this change**. **Restore originals** goes back to the values from before Atrium's first change.
+**History → Recovery** lists the last ten sessions with the old and new values. **Undo last session** takes back the newest one. In the newest session, every Windows or game setting also has its own **Undo this change**. In older sessions, **Restore original** puts one Windows setting or one game back to the value from before Atrium's first change. **Restore originals** does that for everything.
 
-Undo keeps any value that something else has changed since, and tells you which. For a game, it only puts back the values Atrium wrote and leaves the rest of the file alone. Values that didn't exist before are removed again, although empty registry keys can remain. Backups can't recover lost work or undo side effects such as lost cloud sync.
+Undo keeps any value that something else has changed since, and tells you which. When a setting holds several values, the others still go back, except where they only make sense together, such as mouse acceleration. For a game, it only puts back the values Atrium wrote and leaves the rest of the file alone. Values that didn't exist before are removed again, although empty registry keys can remain. Backups can't recover lost work or undo side effects such as lost cloud sync.
+
+**Can't be undone right now** appears when a change is stuck, for example because it belongs to another power plan, and gives the reason. **Forget this change** takes it out so you can undo the older ones. It shows the saved values first, because Atrium deletes them. Nothing on the PC changes.
 
 **Trusted sessions** is something else: it saves a scan after a match that felt right, so you can compare later. Rescan before you save one. It records values and can't restore them.
 
@@ -100,10 +104,14 @@ You need three runs before a change and three after it, in the same scene.
 
 1. Start the game, open **Benchmark** and choose the game, or its .exe under **Another game…**. Only the file name is used.
 2. Name the scene. Atrium only compares runs of the same scene. Pick one you can repeat exactly, such as a demo.
-3. Choose **Record before** and switch to the game. You have a minute. Recording starts five seconds after the game is in front. One tone marks the start and another the end, 30 seconds later. If you leave the game in between, the recording stops and nothing is saved.
+3. Choose **Record before** and switch to the game. You have a minute. Recording starts five seconds after the game is in front. One tone marks the start and another the end, 30 seconds later. If you leave the game in between, the recording stops and nothing is saved. Two low tones mean it didn't work.
 4. Record two more runs, change one thing, then record three runs as After.
 
+**Record 3 runs** does a whole side in one go, with 20 seconds after each run to reset the scene. Every run is saved as it finishes, so you can cancel and keep the ones you have. A button at the top shows the recording and its result on every page.
+
 Atrium shows average FPS and the 1% low, the average speed of the slowest 1% of frames. It calls a change real only when the whole likely range (Welch's 95% interval) is at least 1% away from zero. Otherwise the result is unclear, and that is an honest answer. Runs with different scenes, lengths, resolutions, drivers or game versions aren't compared, and Atrium says why. **How this is judged** on the page has the details.
+
+To test several changes in a row, choose **Keep this change and test another**. Your after runs become the before runs of the next comparison.
 
 **Replay** keeps every test, so you can look up what a change did, compare frame times and see which Windows and game settings differed between the two sides.
 

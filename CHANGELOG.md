@@ -7,16 +7,29 @@ The Playbook and GameOptimizer in one app. The version starts again at 0.1.0 bec
 - **Playbook page.** Answer a few questions and get the ChamberTech Playbook as a list of changes. Parts that only suit a fresh Windows are left out and listed. You review every change first, and Atrium can undo the Windows settings afterwards.
 - **Remove preinstalled apps and install a browser** from the same page. It only lists apps that are on your PC, and nothing is ticked for you.
 - **Updates from inside the app.** Atrium tells you when there's a new version, then downloads, checks and installs it. New game settings arrive the same way.
-- **A check-up on Home** finds mistakes that cost you FPS, like a 240 Hz monitor running at 60 Hz or memory below its rated speed.
+- **A check-up on Home** finds mistakes that cost you FPS, like a 240 Hz monitor running at 60 Hz or memory below its rated speed. It covers all your monitors.
+- **Finer undo.** Put back one setting or one game from any saved session. A change that can't be undone no longer blocks the ones before it.
 - **Every setting says how much is known about it**, from proven to unproven. Presets leave the unproven and risky ones out.
-- **Replay** shows your benchmark runs side by side and says whether the difference is real.
-- **Stop automatic Windows updates** is now a setting you can apply and undo. That makes 112 Windows settings.
+- **Record a whole test in one go.** Benchmark records all three runs with time to reset the scene, and every page shows how it's going. **Replay** shows the runs side by side and says whether the difference is real.
 - **Restart to finish** stays at the top while something you applied still needs a restart, and lists what is waiting. Atrium never restarts your PC.
+- **Stop automatic Windows updates** is now a setting you can apply and undo. That makes 112 Windows settings.
 - **Coming soon.** Creating a Windows ISO and 14 more games show up greyed out until they're ready.
 - Setup remembers your answers, keeps the Esports choice when you go back, and no longer greets you again after you've used the Playbook or applied something.
 - The Playbook page returns to the question you left. Its Memory Integrity step ticks itself once Windows reports it off.
 - Home tells a first visitor where to start. Search knows words like refresh rate, XMP, FPS and undo.
 - Setup and the top bar fit when you zoom in.
+- Keep a change and test another: your after runs become the before runs of the next comparison. Benchmark also tells you when your driver, Windows version or refresh rate changed since your before runs.
+- If Windows doesn't let your account record, Benchmark shows the fix before your first recording. Two low tones tell you in the game that a recording didn't work.
+- When you come back from Windows Settings, every page shows the new refresh rate, driver and restart state without a rescan.
+- Match Ready opens the Windows page that fixes a low refresh rate or a waiting restart.
+- Undo works value by value for settings that hold several. A value you changed since is kept and named, and the rest goes back.
+- A game whose settings file moved, for example when OneDrive starts to back up Documents, can still be tuned and undone.
+- Backups of machine-wide settings are on disk before the setting changes, so a power cut can't separate them.
+- Scans and startup are faster, and Atrium gives memory back while it's minimized.
+- Fixed: opening setup, switching games or importing files during a recording or import could lose saved runs. A run that doesn't fit in storage is now kept until you make room.
+- Fixed: benchmark runs keep the driver, refresh rate and Windows version from the recording, not from the last scan.
+- Fixed: on laptops with two graphics chips, the check-up judged the wrong one.
+- Fixed: games were offered the refresh rate of a Parsec, Remote Desktop or USB screen as your monitor's.
 - Fixed: a first scan that failed after you left setup showed "Reading your PC…" forever, without a way to try again.
 - Fixed: a profile file Atrium can't read was explained behind the Profiles dialog, and importing during a scan did nothing.
 - Fixed: changes that weren't verified looked like any other on Home.

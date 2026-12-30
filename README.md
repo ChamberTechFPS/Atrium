@@ -50,15 +50,15 @@ After that, Atrium updates itself. It tells you when there's a new version, and 
 
 **Protected features.** Tell Atrium you use Xbox, recording, voice chat, controllers, accessibility tools or work software, and it keeps every profile away from the settings that would break them.
 
-**Benchmark.** Record before and after captures with the bundled Intel PresentMon, or import a PresentMon CSV. Recording starts five seconds after the game is in front and takes 30 seconds. You get average FPS and the 1% low from three runs per side. Atrium only calls a change real when its whole likely range is at least 1% away from zero, so you don't read noise as a gain. **Replay** keeps every test and the runs behind it.
+**Benchmark.** Record before and after captures with the bundled Intel PresentMon, or import a PresentMon CSV. Recording starts five seconds after the game is in front and takes 30 seconds. You get average FPS and the 1% low from three runs per side, and Atrium can record all three in one go. Atrium only calls a change real when its whole likely range is at least 1% away from zero, so you don't read noise as a gain. **Replay** keeps every test and the runs behind it.
 
-**PC check-up.** Home looks for mistakes that cost more than any tweak wins back, like a 240 Hz monitor running at 60 Hz or memory below its rated speed. Read-only.
+**PC check-up.** Home looks for mistakes that cost more than any tweak wins back, like a 240 Hz monitor running at 60 Hz or memory below its rated speed. It checks all your monitors, and the graphics card your games really use on a laptop with two. Read-only.
 
 **Match Ready.** A pre-match check for your display mode, selected game, pending Windows restarts and companion apps. It can keep the PC awake while the game runs and time the link to your router.
 
 **Monitor.** Live CPU, memory and GPU usage, plus read-only lists of installed applications and drivers.
 
-**Recovery.** The last ten sessions are kept with the values from before. Undo the latest session, any single Windows or game setting in it, or go back to your originals. If a change needs a restart, a reminder stays at the top until you've done it. **Changed back** tells you when a Windows update, another app or a game menu reverses something Atrium applied, and offers to re-apply just those settings.
+**Recovery.** The last ten sessions are kept with the values from before. Undo the latest session or any single setting in it, restore one setting or game from an older session, or go back to all your originals. If a change needs a restart, a reminder stays at the top until you've done it. **Changed back** tells you when a Windows update, another app or a game menu reverses something Atrium applied, and offers to re-apply just those settings.
 
 **Trusted sessions.** Save a scan of the PC as a snapshot, then compare against it later to see what drifted.
 
