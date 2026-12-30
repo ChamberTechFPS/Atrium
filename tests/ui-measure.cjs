@@ -376,9 +376,7 @@ run({
         .nth(8 + i)
         .waitFor();
     }
-    await verdict
-      .getByRole("heading", { name: /^Faster/ })
-      .waitFor();
+    await verdict.getByRole("heading", { name: /^Faster/ }).waitFor();
     await button(page, "See it in Replay").click();
     await page
       .locator(".replayDetail")
