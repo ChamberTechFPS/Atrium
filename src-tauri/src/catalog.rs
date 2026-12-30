@@ -154,10 +154,11 @@ pub struct Proof {
 #[derive(Debug, Clone, Copy)]
 pub struct Vars {
     /// The fastest rate the monitor supports at its current resolution, not the desktop's current
-    /// one: a config that names a rate promises the monitor's best.
-    pub refresh: u32,
-    pub width: u32,
-    pub height: u32,
+    /// one: a config that names a rate promises the monitor's best. None, like the size, when the
+    /// main screen isn't a monitor Atrium can read.
+    pub refresh: Option<u32>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
     /// Physical cores.
     pub cores: u32,
     /// Logical processors (with SMT/Hyper-Threading).
@@ -166,12 +167,13 @@ pub struct Vars {
     pub pcores: u32,
 }
 
+/// An example PC, for checking that every value in a catalog can be filled in.
 impl Default for Vars {
     fn default() -> Self {
         Vars {
-            refresh: 60,
-            width: 1920,
-            height: 1080,
+            refresh: Some(60),
+            width: Some(1920),
+            height: Some(1080),
             cores: 8,
             threads: 16,
             pcores: 8,
@@ -195,9 +197,9 @@ impl Vars {
             None => (token, 0),
         };
         let base = match name {
-            "refresh" => self.refresh,
-            "width" => self.width,
-            "height" => self.height,
+            "refresh" => self.refresh?,
+            "width" => self.width?,
+            "height" => self.height?,
             "cores" => self.cores,
             "threads" => self.threads,
             "pcores" => self.pcores,
@@ -215,7 +217,7 @@ impl Vars {
 }
 
 /// Swap each known `{placeholder}` for this PC's value. Unknown ones stay as written, which
-/// validation rejects.
+/// validation rejects. A value this PC can't fill in stays as written too, see `games`.
 pub fn fill(value: &str, vars: &Vars) -> String {
     let mut out = String::new();
     let mut rest = value;
@@ -917,9 +919,9 @@ mod tests {
     #[test]
     fn fill_uses_monitor_and_cpu_values() {
         let v = Vars {
-            refresh: 165,
-            width: 2560,
-            height: 1440,
+            refresh: Some(165),
+            width: Some(2560),
+            height: Some(1440),
             cores: 24,
             threads: 32,
             pcores: 8,

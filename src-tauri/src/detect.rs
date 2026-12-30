@@ -165,18 +165,19 @@ pub fn cores() -> Option<Cores> {
 }
 
 /// What game settings are filled in with.
-fn vars(screen: Option<Screen>, cores: Option<Cores>) -> Vars {
-    let mut vars = Vars::default();
-    if let Some(screen) = screen {
-        vars.width = screen.width;
-        vars.height = screen.height;
+pub(crate) fn vars(screen: Option<Screen>, cores: Option<Cores>) -> Vars {
+    // Only a screen on a real graphics card lists its rates. Parsec, Remote Desktop and USB
+    // displays describe themselves, and a game set up for them would stay that way at the desk.
+    let monitor = screen.filter(|screen| screen.max_refresh.is_some());
+    let mut vars = Vars {
         // The monitor's best rate, not the desktop's current one. The catalog promises "your
         // monitor's full refresh rate", and a game capped at 60 because the desktop was set wrong
         // would stay capped after the desktop is fixed.
-        if let Some(hz) = screen.max_refresh.or(screen.refresh) {
-            vars.refresh = hz;
-        }
-    }
+        refresh: monitor.as_ref().and_then(|screen| screen.max_refresh),
+        width: monitor.as_ref().map(|screen| screen.width),
+        height: monitor.as_ref().map(|screen| screen.height),
+        ..Vars::default()
+    };
     if let Some(cores) = cores {
         vars.cores = cores.physical;
         vars.threads = cores.logical;
@@ -811,13 +812,18 @@ mod tests {
         let filled = |screen| crate::catalog::fill("{refresh}.000", &vars(Some(screen), None));
         assert_eq!(filled(screen_at(60, Some(240))), "240.000");
         assert_eq!(filled(screen_at(144, Some(144))), "144.000");
-        assert_eq!(filled(screen_at(60, None)), "60.000", "a virtual display");
         let vars = vars(Some(screen_at(60, Some(240))), None);
         assert_eq!(
             crate::catalog::fill("{width}x{height}", &vars),
             "2560x1440",
             "the rate is the best one at the resolution in use"
         );
+        // Parsec's rate and size say nothing about the monitor, and neither does no screen at all.
+        for screen in [Some(screen_at(60, None)), None] {
+            let vars = super::vars(screen, None);
+            assert_eq!((vars.refresh, vars.width, vars.height), (None, None, None));
+            assert!(vars.cores > 0);
+        }
     }
 
     #[test]

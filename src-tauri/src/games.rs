@@ -18,6 +18,7 @@ use std::{
 };
 
 const CHANGED: &str = "The settings file changed after the scan. Scan again.";
+const NO_MONITOR: &str = "Atrium fills this in from your monitor, but the main screen isn't one it can read, such as Parsec, Remote Desktop or a USB display. Make your own monitor the main screen, then scan again.";
 const OTHER_FILE: &str =
     "Recovery is linked to another settings file. Select the original in Games → Library folders.";
 
@@ -61,6 +62,12 @@ fn compatible(s: &Setting, nvidia: bool) -> bool {
 fn known(s: &Setting, v: &str) -> bool {
     s.values.keys().any(|x| patch::same_value(v, x))
         || (s.values.is_empty() && !v.contains(['\r', '\n']) && v.len() < 100 && !v.is_empty())
+}
+
+/// The catalog's value for this PC. None when it needs a screen size or rate that isn't known, which
+/// `fill` leaves as a placeholder.
+fn recommended(s: &Setting, pc: &Pc) -> Option<String> {
+    Some(catalog::fill(&s.value, &pc.vars)).filter(|value| !value.contains('{'))
 }
 
 /// Raw values Atrium last wrote to a game, from verified sessions still in the journal. Undo
@@ -118,17 +125,19 @@ pub fn rows(g: &Game, pc: &Pc, nvidia: bool, h: &History) -> Value {
                 .as_ref()
                 .ok()
                 .and_then(|text| engine::get(f.format, text, s.section.as_deref(), &s.key));
-            let want = catalog::fill(&s.value, &pc.vars);
+            let want = recommended(s, pc);
             let supported = compatible(s, nvidia)
                 && now
                     .as_deref()
-                    .is_some_and(|v| known(s, v) || patch::same_value(v, &want));
+                    .zip(want.as_deref())
+                    .is_some_and(|(now, want)| known(s, now) || patch::same_value(now, want));
+            let issue = want.is_none().then_some(NO_MONITOR);
             // A game update, the in-game menu or another tool changed what Atrium wrote.
             let reset = now
                 .as_deref()
                 .zip(applied.get(&s.key))
                 .is_some_and(|(now, wrote)| !patch::same_value(now, wrote));
-            rows.push(json!({"id":s.key,"name":s.label,"why":s.why,"now":now,"want":want,"values":s.values,"supported":supported,"reset":reset}));
+            rows.push(json!({"id":s.key,"name":s.label,"why":s.why,"now":now,"want":want.unwrap_or_default(),"values":s.values,"supported":supported,"issue":issue,"reset":reset}));
         }
     }
     json!({"slug":g.slug,"name":g.name,"found":found,"running":pc.is_running(g),"issue":data.err(),"rows":rows,"manual":g.manual})
@@ -223,7 +232,7 @@ fn edit(
             if now.is_none() || now != pick.now || !compatible(s, nvidia) {
                 return Err(CHANGED.into());
             }
-            let recommended = catalog::fill(&s.value, &pc.vars);
+            let recommended = recommended(s, pc).ok_or(NO_MONITOR)?;
             if !now
                 .as_deref()
                 .is_some_and(|v| known(s, v) || patch::same_value(v, &recommended))
@@ -755,6 +764,90 @@ mod tests {
         }
         assert_eq!(game.text(), SETTINGS);
         assert!(!game.dir.join("history.json").exists());
+    }
+
+    /// Call of Duty's settings file next to Fortnite's.
+    fn with_call_of_duty(game: &Sandbox) -> PathBuf {
+        let path = game
+            .dir
+            .join("Activision/Call of Duty/players/s.1.0.cod26.txt");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text = "Resolution@0;12345;54321 = 1920x1080 // 640x480 to 7680x4320\r\nRefreshRate@0;12345;54321 = 59.940 // 0.000 to 1000.000\r\n";
+        fs::write(&path, text).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_screen_that_is_not_your_monitor_fills_nothing_in() {
+        let game = Sandbox::new("no-monitor", SETTINGS);
+        with_call_of_duty(&game);
+        let parsec = detect::Screen {
+            width: 1920,
+            height: 1080,
+            refresh: Some(60),
+            max_refresh: None,
+            ..Default::default()
+        };
+        for screen in [Some(parsec), None] {
+            let mut pc = game.pc(false);
+            pc.vars = detect::vars(screen, None);
+            for (slug, key, now, value) in [
+                ("fortnite", LIMIT, "0.000000", "60.000000"),
+                ("call-of-duty", "RefreshRate@0", "59.940", "60.000"),
+                ("call-of-duty", "Resolution@0", "1920x1080", "1920x1080"),
+            ] {
+                let entry = game.catalog.game(slug).unwrap();
+                let listed = rows(entry, &pc, true, &History::default());
+                let row = listed["rows"].as_array().unwrap().iter();
+                let row = row.into_iter().find(|row| row["id"] == key).unwrap();
+                assert_eq!(row["now"], now, "{listed}");
+                assert_eq!(row["supported"], false, "{key}");
+                assert_eq!(row["want"], "", "{key}");
+                assert!(row["issue"].as_str().unwrap().contains("monitor"), "{key}");
+                let (file, path) = target(entry, &pc).unwrap();
+                let pick = Pick {
+                    id: key.into(),
+                    now: Some(now.into()),
+                    value: value.into(),
+                };
+                let bytes = fs::read(path).unwrap();
+                let refused = edit(file, &bytes, &pc, &[pick], true).unwrap_err();
+                assert!(refused.contains("monitor"), "{key}: {refused}");
+            }
+            let entry = game.catalog.game("fortnite").unwrap();
+            let listed = rows(entry, &pc, true, &History::default());
+            let row = listed["rows"].as_array().unwrap().iter();
+            let row = row.into_iter().find(|row| row["id"] == VSYNC).unwrap();
+            assert_eq!(row["supported"], true, "the rest needs no screen");
+            assert!(row["issue"].is_null());
+        }
+    }
+
+    #[test]
+    fn your_own_monitor_fills_in_its_best_rate() {
+        let game = Sandbox::new("monitor", SETTINGS);
+        with_call_of_duty(&game);
+        let monitor = detect::Screen {
+            width: 2560,
+            height: 1440,
+            refresh: Some(60),
+            max_refresh: Some(240),
+            ..Default::default()
+        };
+        let mut pc = game.pc(false);
+        pc.vars = detect::vars(Some(monitor), None);
+        for (slug, key, want) in [
+            ("fortnite", LIMIT, "240.000000"),
+            ("call-of-duty", "RefreshRate@0", "240.000"),
+            ("call-of-duty", "Resolution@0", "2560x1440"),
+        ] {
+            let entry = game.catalog.game(slug).unwrap();
+            let listed = rows(entry, &pc, true, &History::default());
+            let row = listed["rows"].as_array().unwrap().iter();
+            let row = row.into_iter().find(|row| row["id"] == key).unwrap();
+            assert_eq!(row["want"], want);
+            assert_eq!(row["supported"], true, "{row}");
+        }
     }
 
     #[test]
