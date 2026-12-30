@@ -3,6 +3,7 @@
 use super::{Refusals, State};
 use crate::{err, R};
 use std::io;
+use windows_sys::Win32::System::Registry::{RegFlushKey, HKEY};
 use winreg::{enums::*, RegKey};
 
 const ATRIUM: &str = r"SOFTWARE\Atrium";
@@ -23,12 +24,15 @@ impl Vault {
         let saved = || -> R<bool> {
             let (key, _) = self
                 .0
-                .create_subkey_with_flags(RECOVERY, KEY_SET_VALUE)
+                .create_subkey_with_flags(RECOVERY, KEY_SET_VALUE | KEY_QUERY_VALUE)
                 .map_err(err)?;
             for (name, state) in [(written_name(hash), after), (hash.into(), before)] {
                 let json = serde_json::to_string(state).map_err(err)?;
                 key.set_value(name, &json).map_err(err)?;
             }
+            // Windows saves this hive and the one with the setting apart, and in its own time. A
+            // power cut could otherwise keep the change and lose its backup.
+            flush(&key)?;
             Ok(self.original(hash)? == *before)
         };
         if saved() == Ok(true) {
@@ -96,6 +100,15 @@ impl Vault {
             .filter(|(id, _)| !id.is_empty())
             .filter_map(|(id, _)| key.get_value(&id).ok().map(|why| (id, why)))
             .collect()
+    }
+}
+
+/// Wait until everything written to this key is on the disk.
+fn flush(key: &RegKey) -> R<()> {
+    // SAFETY: the key stays open for the whole call.
+    match unsafe { RegFlushKey(key.raw_handle() as HKEY) } {
+        0 => Ok(()),
+        code => Err(err(io::Error::from_raw_os_error(code as i32))),
     }
 }
 
