@@ -294,7 +294,10 @@ const tests = {
     for (const width of [960, 480]) {
       await page.setViewportSize({ width, height: 680 });
       await chip.waitFor();
-      assert.ok(await fits(page), "sideways scrolling at " + width);
+      // The sidebar gives up its names a moment after the window got narrow.
+      await page.waitForFunction(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      );
     }
   },
 };
