@@ -1,4 +1,11 @@
-import { ArrowRight, Check, Circle, Minus, Moon } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Circle,
+  ExternalLink,
+  Minus,
+  Moon,
+} from "lucide-react";
 import { useState } from "react";
 import { Gateway } from "../Gateway";
 import { featureRules } from "../model.mjs";
@@ -14,6 +21,8 @@ type PCCheck = {
   finding: string;
   /** "info" is a fact that needs no action. */
   state: "good" | "attention" | "info";
+  /** Opens Windows Settings, because only Windows can change it. */
+  inWindows?: boolean;
   open: () => void;
 };
 
@@ -40,7 +49,9 @@ function describeGame(app: Atrium, game?: Game) {
 function pcChecks(app: Atrium, { hw }: Data, game?: Game): PCCheck[] {
   const { inventory, resetCount } = app;
   const maxHz = inventory?.maxHz;
-  const canGoFaster = !!maxHz && hw.refresh > 1 && maxHz > hw.refresh + 1;
+  // Windows gives 0 or 1 when it doesn't know, for example on a remote screen.
+  const knowsRate = hw.refresh > 1;
+  const canGoFaster = !!maxHz && knowsRate && maxHz > hw.refresh + 1;
   const kept = featureRules
     .filter(({ id }) => app.protections.includes(id))
     .map(({ name }) => name);
@@ -49,12 +60,19 @@ function pcChecks(app: Atrium, { hw }: Data, game?: Game): PCCheck[] {
       name: "Windows display",
       finding: !hw.width
         ? "Windows didn’t report the display mode"
-        : `${hw.width} × ${hw.height} at ${hw.refresh} Hz` +
-          (canGoFaster
-            ? `. Windows lists up to ${maxHz} Hz at this resolution.`
-            : ""),
-      state: !hw.width || canGoFaster ? "attention" : "good",
-      open: () => app.navigate({ page: "windows", topic: "graphics" }),
+        : !knowsRate
+          ? `${hw.width} × ${hw.height}. Windows didn’t report the refresh rate.`
+          : `${hw.width} × ${hw.height} at ${hw.refresh} Hz` +
+            (canGoFaster
+              ? `. Windows lists up to ${maxHz} Hz at this resolution.`
+              : ""),
+      state:
+        !hw.width || canGoFaster ? "attention" : knowsRate ? "good" : "info",
+      inWindows: canGoFaster,
+      open: () =>
+        canGoFaster
+          ? app.openSettings("display")
+          : app.navigate({ page: "windows", topic: "graphics" }),
     },
     {
       name: game?.name ?? "Game",
@@ -70,7 +88,11 @@ function pcChecks(app: Atrium, { hw }: Data, game?: Game): PCCheck[] {
           ? "Windows is waiting for a restart. Save your work and restart before you play."
           : "No update is waiting for a restart",
       state: !inventory || inventory.restart ? "attention" : "good",
-      open: () => app.navigate({ page: "windows", topic: "network" }),
+      inWindows: inventory?.restart,
+      open: () =>
+        inventory?.restart
+          ? app.openSettings("update")
+          : app.navigate({ page: "windows", topic: "network" }),
     },
     {
       name: "Changed back",
@@ -121,8 +143,9 @@ export function MatchReady({ app, data }: { app: Atrium; data: Data }) {
                   : open + " things need a look"}
             </strong>
             <p>
-              Rescan after a change. These checks can’t tell whether an
-              anti-cheat will accept your PC.
+              The display and restart checks update when you come back to
+              Atrium. Rescan after other changes. These checks can’t tell
+              whether an anti-cheat will accept your PC.
             </p>
           </span>
           {playable.length ? (
@@ -154,14 +177,18 @@ export function MatchReady({ app, data }: { app: Atrium; data: Data }) {
           <section>
             <h2>PC checks</h2>
             <div className="rows">
-              {checks.map(({ name, finding, state, open }) => (
+              {checks.map(({ name, finding, state, inWindows, open }) => (
                 <button key={name} className="line" onClick={open}>
                   {stateIcons[state]}
                   <div className="grow">
                     <strong>{name}</strong>
                     <p>{finding}</p>
                   </div>
-                  <ArrowRight />
+                  {inWindows ? (
+                    <ExternalLink aria-label="Opens Windows Settings" />
+                  ) : (
+                    <ArrowRight />
+                  )}
                 </button>
               ))}
             </div>

@@ -231,6 +231,16 @@
       "limits": "From 2017, about the old Balanced plan. AMD’s own chart for its new plan shows gains of up to 22% over that one."
     },
     {
+      "id": "microsoft-processor-power",
+      "topic": "windows",
+      "kind": "vendor",
+      "publisher": "Microsoft Learn",
+      "title": "Processor power management options",
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options",
+      "shows": "Processors with two kinds of cores have a second set of clock speed and parking settings.",
+      "limits": "It only describes the settings, and has no game tests."
+    },
+    {
       "id": "microsoft-mouse-input",
       "topic": "mouse",
       "kind": "vendor",
@@ -387,7 +397,10 @@
     "windows/power-usb": ["microsoft-usb-suspend"],
     "windows/usb-global": ["microsoft-usb-suspend"],
     "windows/service-sysmain": ["pcgamer-sysmain"],
-    "windows/power-processor": ["gamersnexus-power-plan"],
+    "windows/power-processor": [
+      "gamersnexus-power-plan",
+      "microsoft-processor-power"
+    ],
     "windows/scheme": ["gamersnexus-power-plan"],
     "windows/mouse-accel-off": ["microsoft-mouse-input"],
     "fortnite/sg.ShadowQuality": ["pcgamer-fortnite"],

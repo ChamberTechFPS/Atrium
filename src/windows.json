@@ -1526,7 +1526,7 @@
     ],
     "evidence": "unproven",
     "evidenceNote": "An independent 2017 test of early Ryzen showed 5% at most; on Intel hybrids it only reaches efficiency cores.",
-    "evidenceSource": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options"
+    "evidenceSource": "https://gamersnexus.net/news-pc/2870-ryzen-power-plan-update-min-frequency-90-pct"
   },
   {
     "id": "power-display",
@@ -1694,7 +1694,7 @@
     "details": [],
     "evidence": "unproven",
     "evidenceNote": "Only AMD’s own 2017 figures show a custom plan beating Balanced; Atrium knows of no independent test.",
-    "evidenceSource": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options"
+    "evidenceSource": "https://gamersnexus.net/news-pc/2870-ryzen-power-plan-update-min-frequency-90-pct"
   },
   {
     "id": "boot",

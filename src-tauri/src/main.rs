@@ -211,6 +211,7 @@ fn start() -> R<()> {
             apps::install_browser,
             benchmark::capture,
             benchmark::cancel_capture,
+            benchmark::recording_access,
             checkup::checkup,
             checkup::open_settings,
             checkup::open_source,

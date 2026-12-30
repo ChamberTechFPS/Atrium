@@ -465,8 +465,12 @@ function GameInspector({
           {!listed && <option value={item.mode}>Unavailable</option>}
         </select>
         <p>
-          Atrium recommends {formatValue(item, item.want)}.
-          <br />
+          {item.want && (
+            <>
+              Atrium recommends {formatValue(item, item.want)}.
+              <br />
+            </>
+          )}
           Only {game.name} changes.
         </p>
       </div>

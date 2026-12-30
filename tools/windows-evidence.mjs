@@ -16,6 +16,8 @@ const ryzenX3d =
 const usb = learn + "windows-hardware/drivers/usbcon/usb-selective-suspend";
 const kernelProtectionCost =
   "https://www.tomshardware.com/news/windows-vbs-harms-performance-rtx-4090";
+const ryzenPowerPlans =
+  "https://gamersnexus.net/news-pc/2870-ryzen-power-plan-update-min-frequency-90-pct";
 const burnIn = "https://en.wikipedia.org/wiki/Screen_burn-in";
 
 export const evidence = {
@@ -261,7 +263,7 @@ export const evidence = {
   "power-processor": [
     "unproven",
     "An independent 2017 test of early Ryzen showed 5% at most; on Intel hybrids it only reaches efficiency cores.",
-    power + "configure-processor-power-management-options",
+    ryzenPowerPlans,
   ],
   "power-display": [
     "preference",
@@ -297,7 +299,7 @@ export const evidence = {
   scheme: [
     "unproven",
     "Only AMD’s own 2017 figures show a custom plan beating Balanced; Atrium knows of no independent test.",
-    power + "configure-processor-power-management-options",
+    ryzenPowerPlans,
   ],
   boot: [
     "unproven",

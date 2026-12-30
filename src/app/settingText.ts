@@ -34,7 +34,10 @@ const gameNotes: Record<string, string> = {
 /** What a game setting does, or why it won't change. */
 export function explainSetting(item: Item) {
   if (!item.supported)
-    return "Atrium couldn’t verify this setting on your PC. It will stay untouched.";
+    return (
+      item.issue ??
+      "Atrium couldn’t verify this setting on your PC. It will stay untouched."
+    );
   if (item.reason === "Incompatible choice")
     return "Your saved choice is unavailable on this PC. Choose Automatic or keep the current value.";
   const custom = item.mode !== "auto" && item.mode !== "protect";

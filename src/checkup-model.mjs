@@ -5,16 +5,28 @@
 /**
  * What the engine's `checkup` command returns. Null means Windows or the firmware didn't say.
  * @typedef {object} Facts
- * @property {{ width: number, height: number, refresh: number | null, maxRefresh: number | null, builtIn: boolean } | null} display
- *   `maxRefresh` is null for virtual and remote screens.
+ * @property {Display | null} display The main screen.
+ * @property {Display[]} otherDisplays The other screens the desktop is on.
  * @property {{ totalGb: number, modules: Stick[], emptySlots: number, channels: { used: number, available: number } | null } | null} memory
  *   Soldered memory counts towards the total but isn't a stick.
  * @property {{ name: string, driverVersion: string | null, driverDate: string | null } | null} gpu
  *   The card the screen is connected to.
+ * @property {Card[]} cards Every card in this PC, the one with the most memory first.
  * @property {{ source: "ac" | "battery" | null, mode: "efficiency" | "balanced" | "performance" | null }} power
  * @property {{ memoryIntegrity: boolean | null }} security
  * @property {boolean | null} hags Null when the graphics card doesn't offer it.
  * @property {{ freeGb: number, totalGb: number } | null} storage The drive Windows is on.
+ * @property {boolean | null} restart Windows is waiting for a restart. Match Ready shows it.
+ */
+/**
+ * @typedef {object} Display
+ * @property {string | null} name What the monitor calls itself.
+ * @property {boolean} oneMonitor False when the desktop is duplicated, or when that isn't known.
+ * @property {number} width
+ * @property {number} height
+ * @property {number | null} refresh
+ * @property {number | null} maxRefresh Null for virtual and remote screens.
+ * @property {boolean} builtIn
  */
 /**
  * @typedef {object} Stick
@@ -24,6 +36,7 @@
  * @property {number | null} runningMts
  * @property {boolean} xmp Sold with an XMP or EXPO profile.
  */
+/** @typedef {{ name: string, vramGb: number, driver: string, driverDate?: string | null }} Card */
 /** @typedef {{ device?: string, gpus: { name: string }[] }} Hardware */
 /** @typedef {Facts & { hw: Hardware, now: Date, integrityOffByChoice: boolean }} PC */
 /** @typedef {"fix" | "consider" | "good" | "unknown"} Level */
@@ -70,6 +83,19 @@ const screenName = (hw) => (hw.device === "laptop" ? "screen" : "monitor");
 const pluggedIn = ({ power, hw }) =>
   power.source === "ac" || (!power.source && hw.device === "desktop");
 
+/** @param {{ name: string }} card */
+const isDedicated = ({ name }) =>
+  DEDICATED.test(name) && !INTEGRATED.test(name);
+/**
+ * The card games run on. Laptops often wire the screen to the integrated chip, and games still use
+ * the dedicated one.
+ * @param {PC} pc @returns {{ name: string, driverDate?: string | null } | null}
+ */
+function gameCard({ gpu, cards }) {
+  if (!gpu || NO_DRIVER.test(gpu.name) || isDedicated(gpu)) return gpu;
+  return cards.find(isDedicated) ?? gpu;
+}
+
 /** @param {PC} pc */
 function displayDriver({ gpu }) {
   if (!gpu)
@@ -89,9 +115,7 @@ function displayCable({ display, gpu, hw }) {
   if (hw.device !== "desktop" || !display?.maxRefresh || display.builtIn)
     return null;
   if (!gpu || !INTEGRATED.test(gpu.name)) return null;
-  const card = hw.gpus.find(
-    ({ name }) => DEDICATED.test(name) && !INTEGRATED.test(name),
-  );
+  const card = hw.gpus.find(isDedicated);
   if (!card) return null;
   return fix(
     "Your monitor is plugged into the motherboard",
@@ -148,6 +172,59 @@ function refreshRate(pc) {
         how,
         action,
       );
+}
+
+/** @typedef {Display & { refresh: number, maxRefresh: number }} Monitor */
+
+/** One real monitor whose rates mean something. @param {Display | null} display @returns {display is Monitor} */
+const isKnown = (display) =>
+  !!display?.oneMonitor && !!display.refresh && !!display.maxRefresh;
+
+/** @param {Display} display @param {number} others How many screens it could be. */
+function otherName({ name, builtIn }, others) {
+  if (builtIn) return "Your built-in screen";
+  if (name) return "Your " + name;
+  return others === 1 ? "Your second monitor" : "One of your other monitors";
+}
+
+/** Many players have a fast monitor next to a slower one. @param {PC} pc */
+function mainDisplay({ display, otherDisplays }) {
+  const others = otherDisplays.filter(isKnown);
+  if (!isKnown(display) || !others.length) return null;
+  const fastest = others.reduce((best, other) =>
+    other.maxRefresh > best.maxRefresh ? other : best,
+  );
+  // 144 next to 165 makes no difference worth moving a desktop for.
+  if (fastest.maxRefresh / display.maxRefresh <= 1.25) return null;
+  const name = otherName(fastest, otherDisplays.length);
+  return consider(
+    "Your fastest screen isn’t the main one",
+    `Most games open on the main one, which supports up to ${display.maxRefresh} Hz. ${name} supports up to ${fastest.maxRefresh} Hz.`,
+    "If you play on the faster one, select it in the display settings and choose “Make this my main display”. If you play on the main one, leave it.",
+    { label: "Open display settings", settings: "monitors" },
+  );
+}
+
+/** @param {PC} pc */
+function otherRates(pc) {
+  const { otherDisplays } = pc;
+  const slow = otherDisplays
+    .filter(isKnown)
+    .filter(({ refresh, maxRefresh }) => maxRefresh / refresh >= 1.04)
+    .filter(({ builtIn }) => !builtIn || pluggedIn(pc));
+  if (!slow.length) return null;
+  const [{ refresh, maxRefresh }] = slow;
+  const alone = slow.length === 1;
+  return consider(
+    alone
+      ? `${otherName(slow[0], otherDisplays.length)} runs at ${refresh} Hz but supports ${maxRefresh} Hz`
+      : `${slow.length} of your other monitors run below their best rate`,
+    "Games on your main screen don’t need it. A higher rate makes the mouse, scrolling and games on that screen smoother.",
+    alone
+      ? `Open the display settings, select that screen and set the refresh rate to ${maxRefresh} Hz. Leave it if you chose this rate on purpose.`
+      : "Open the display settings, select each screen and raise its refresh rate. Leave them if you chose these rates on purpose.",
+    { label: "Open display settings", settings: "display" },
+  );
 }
 
 /** @param {PC} pc */
@@ -313,17 +390,19 @@ function memorySize({ memory }) {
 }
 
 /** @param {PC} pc */
-function gpuScheduling({ gpu, hags }) {
+function gpuScheduling(pc) {
+  const { hags } = pc;
+  const card = gameCard(pc);
   if (hags)
     return good(
       "GPU scheduling is on",
       "Some frame generation features need it.",
     );
-  if (hags === null || !gpu || !/GeForce RTX [45]0\d0/i.test(gpu.name))
+  if (hags === null || !card || !/GeForce RTX [45]0\d0/i.test(card.name))
     return null;
   return consider(
     "GPU scheduling is off",
-    `DLSS Frame Generation on your ${plainName(gpu.name)} doesn’t work without it.`,
+    `DLSS Frame Generation on your ${plainName(card.name)} doesn’t work without it.`,
     "Turn it on if you use frame generation, then restart. If you don’t, leave it.",
     { label: "Show the setting", open: "gpu-scheduling" },
   );
@@ -340,25 +419,30 @@ function whereToUpdate(card) {
 }
 
 /** @param {PC} pc */
-function driverAge({ gpu, now }) {
-  if (!gpu || NO_DRIVER.test(gpu.name)) return null;
-  const released = new Date(gpu.driverDate ?? NaN);
+function driverAge(pc) {
+  const card = gameCard(pc);
+  if (!card || NO_DRIVER.test(card.name)) return null;
+  const released = new Date(card.driverDate ?? NaN);
   // Some drivers that come with Windows carry a made-up date, such as 2006.
   if (!(released.getFullYear() >= 2015))
     return unknown(
       "Graphics driver",
       "Windows doesn’t say when it was released.",
     );
-  const title = `Your graphics driver is from ${released.toLocaleDateString(
-    "en",
-    { month: "long", year: "numeric", timeZone: "UTC" },
-  )}`;
-  if (now.getTime() - released.getTime() <= 365 * DAY)
+  // With more than one card, say whose driver this is.
+  const driver =
+    pc.cards.length > 1 ? plainName(card.name) + " driver" : "graphics driver";
+  const title = `Your ${driver} is from ${released.toLocaleDateString("en", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  })}`;
+  if (pc.now.getTime() - released.getTime() <= 365 * DAY)
     return good(title, "Recent enough for current games.");
   return consider(
     title,
     "Games that came out since then can run worse or crash without a newer one.",
-    `Look for a newer one ${whereToUpdate(gpu.name)}. If there is none, your card gets no more updates and this is fine.`,
+    `Look for a newer one ${whereToUpdate(card.name)}. If there is none, your card gets no more updates and this is fine.`,
   );
 }
 
@@ -384,6 +468,34 @@ function memoryIntegrity({ security, integrityOffByChoice }) {
 }
 
 /**
+ * The scan's hardware with what a light read found since. The same object when nothing changed.
+ * @template {object} T
+ * @param {T} hw
+ * @param {Pick<Facts, "display" | "cards">} facts
+ * @returns {T}
+ */
+export function currentHardware(hw, { display, cards }) {
+  const next = { ...hw };
+  if (display) {
+    const { width, height, refresh } = display;
+    Object.assign(next, { width, height, refresh: refresh ?? 0 });
+  }
+  if (cards.length) Object.assign(next, { gpus: cards });
+  return JSON.stringify(next) === JSON.stringify(hw) ? hw : next;
+}
+/**
+ * @template {{ maxHz: number | null, restart: boolean }} T
+ * @param {T} inventory
+ * @param {Pick<Facts, "display" | "restart">} facts
+ * @returns {T}
+ */
+export const currentInventory = (inventory, { display, restart }) => ({
+  ...inventory,
+  maxHz: display ? display.maxRefresh : inventory.maxHz,
+  restart: restart ?? inventory.restart,
+});
+
+/**
  * Every check, in order of what getting it wrong costs a player.
  * @type {[id: string, check: (pc: PC) => Verdict | null][]}
  */
@@ -391,6 +503,8 @@ const checks = [
   ["display-driver", displayDriver],
   ["display-cable", displayCable],
   ["display-rate", refreshRate],
+  ["main-display", mainDisplay],
+  ["other-rates", otherRates],
   ["power-mode", powerMode],
   ["memory-channels", memoryChannels],
   ["memory-speed", memorySpeed],

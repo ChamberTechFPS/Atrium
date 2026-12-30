@@ -624,7 +624,7 @@ export function Home({ app, data }: { app: Atrium; data: Data }) {
       <Hero app={app} hw={data.hw} />
       <WhereToStart app={app} data={data} />
       <ProfileStrip app={app} data={data} />
-      <Checkup hw={data.hw} onOpen={app.openNamed} />
+      <Checkup app={app} hw={data.hw} />
       <ThisPC app={app} hw={data.hw} />
       <YourGames app={app} />
       <Section

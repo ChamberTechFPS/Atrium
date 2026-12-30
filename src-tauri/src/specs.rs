@@ -31,7 +31,7 @@ pub struct Specs {
     pub booted_at: Option<u64>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Gpu {
     pub name: String,

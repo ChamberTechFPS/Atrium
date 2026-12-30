@@ -18,6 +18,10 @@ use std::{
     time::{Duration, Instant, UNIX_EPOCH},
 };
 use tauri::ipc::Channel;
+use windows_sys::Win32::Security::{
+    CheckTokenMembership, CreateWellKnownSid, WinBuiltinAdministratorsSid,
+    WinBuiltinPerfLoggingUsersSid, SECURITY_MAX_SID_SIZE, WELL_KNOWN_SID_TYPE,
+};
 
 pub const TOOL_HASH: &str = "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a";
 /// The Windows trace session. Only Atrium uses this name, so a leftover one is safe to end.
@@ -323,6 +327,56 @@ fn account() -> String {
     format!("{}\\{}", part("USERDOMAIN"), part("USERNAME"))
 }
 
+/// Whether Windows lets this account record frame events.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Access {
+    /// None when Windows doesn't say. The check at the start of a recording has the final word.
+    allowed: Option<bool>,
+    account: String,
+}
+
+/// Tells the page before the player has set up a scene. Read-only.
+#[tauri::command]
+pub async fn recording_access() -> R<Access> {
+    let read = || Access {
+        allowed: may_record(in_group(LOG_USERS), in_group(ADMINISTRATORS)),
+        account: account(),
+    };
+    tauri::async_runtime::spawn_blocking(read)
+        .await
+        .map_err(err)
+}
+
+/// Windows lets both groups start a trace. Atrium normally runs without administrator rights, and
+/// then an administrator needs the first group like everyone else.
+fn may_record(log_user: Option<bool>, administrator: Option<bool>) -> Option<bool> {
+    match (log_user, administrator) {
+        (Some(true), _) | (_, Some(true)) => Some(true),
+        (Some(false), Some(false)) => Some(false),
+        _ => None,
+    }
+}
+
+/// S-1-5-32-559, whatever Windows calls it in the player's language.
+const LOG_USERS: WELL_KNOWN_SID_TYPE = WinBuiltinPerfLoggingUsersSid;
+const ADMINISTRATORS: WELL_KNOWN_SID_TYPE = WinBuiltinAdministratorsSid;
+
+/// Whether this session belongs to a group. Windows reads the groups at sign-in, so an account that
+/// was only just added doesn't belong yet, just like in a recording.
+fn in_group(group: WELL_KNOWN_SID_TYPE) -> Option<bool> {
+    let mut sid = [0u64; (SECURITY_MAX_SID_SIZE as usize).div_ceil(8)];
+    let mut size = std::mem::size_of_val(&sid) as u32;
+    let mut member = 0;
+    // SAFETY: `sid` is aligned and as large as any SID, and `size` says so. Without a token
+    // Windows checks the one of this process.
+    let read = unsafe {
+        let sid = sid.as_mut_ptr().cast();
+        CreateWellKnownSid(group, std::ptr::null_mut(), sid, &mut size) != 0
+            && CheckTokenMembership(std::ptr::null_mut(), sid, &mut member) != 0
+    };
+    read.then_some(member != 0)
+}
+
 /// The program whose window is in front.
 struct Front {
     path: PathBuf,
@@ -516,6 +570,43 @@ mod tests {
             json(Refusal::Denied { account }),
             r#"{"kind":"denied","account":"PC\\me"}"#
         );
+    }
+
+    #[test]
+    fn either_group_may_record_and_a_gap_is_not_a_no() {
+        let (yes, no) = (Some(true), Some(false));
+        assert_eq!(may_record(yes, no), yes);
+        assert_eq!(
+            may_record(no, yes),
+            yes,
+            "Atrium was started as administrator"
+        );
+        assert_eq!(may_record(yes, None), yes);
+        assert_eq!(may_record(no, no), no);
+        assert_eq!(may_record(None, no), None);
+        assert_eq!(may_record(no, None), None);
+    }
+
+    #[test]
+    fn groups_are_read_from_the_signed_in_session() {
+        use windows_sys::Win32::Security::{WinNullSid, WinWorldSid};
+        assert_eq!(in_group(WinWorldSid), Some(true), "everyone");
+        assert_eq!(in_group(WinNullSid), Some(false), "nobody");
+        assert_eq!(in_group(-1), None, "not a group");
+        assert!(in_group(LOG_USERS).is_some());
+    }
+
+    #[test]
+    fn recording_access_keeps_its_agreed_shape() {
+        let access = |allowed| Access {
+            allowed,
+            account: "PC\\me".into(),
+        };
+        let json = |allowed| serde_json::to_string(&access(allowed)).unwrap();
+        assert_eq!(json(None), r#"{"allowed":null,"account":"PC\\me"}"#);
+        assert_eq!(json(Some(false)), r#"{"allowed":false,"account":"PC\\me"}"#);
+        let read = tauri::async_runtime::block_on(recording_access()).unwrap();
+        assert!(read.account.contains('\\'));
     }
 
     #[test]

@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { findings } from "../src/checkup-model.mjs";
+import {
+  currentHardware,
+  currentInventory,
+  findings,
+} from "../src/checkup-model.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const NOW = new Date("2026-12-21T12:00:00Z");
@@ -18,14 +22,27 @@ const stick = (slot, more) => ({
   ...more,
 });
 const sticks = (more) => [stick("DIMM_A2", more), stick("DIMM_B2", more)];
+const screen = (more) => ({
+  name: "LG ULTRAGEAR",
+  oneMonitor: true,
+  width: 2560,
+  height: 1440,
+  refresh: 240,
+  maxRefresh: 240,
+  builtIn: false,
+  ...more,
+});
 const healthy = {
   display: {
+    name: "DELL S2721DGF",
+    oneMonitor: true,
     width: 2560,
     height: 1440,
     refresh: 240,
     maxRefresh: 240,
     builtIn: false,
   },
+  otherDisplays: [],
   memory: {
     totalGb: 32,
     modules: sticks(),
@@ -33,6 +50,9 @@ const healthy = {
     channels: { used: 2, available: 2 },
   },
   gpu: { name: RTX, driverVersion: "591.59", driverDate: "2026-11-20" },
+  cards: [
+    { name: RTX, vramGb: 12, driver: "591.59", driverDate: "2026-11-20" },
+  ],
   power: { source: "ac", mode: "balanced" },
   security: { memoryIntegrity: true },
   hags: true,
@@ -44,10 +64,9 @@ const pc = (changes) =>
     Object.entries(healthy).map(([name, fact]) => {
       if (!(name in changes)) return [name, fact];
       const change = changes[name];
-      return [
-        name,
-        change && typeof change === "object" ? { ...fact, ...change } : change,
-      ];
+      const merged =
+        change && typeof change === "object" && !Array.isArray(change);
+      return [name, merged ? { ...fact, ...change } : change];
     }),
   );
 const check = (changes = {}, hw = desktop) => findings(pc(changes), hw, NOW);
@@ -143,6 +162,75 @@ test("a virtual or remote screen is not judged", () => {
   });
   assert.equal(parsec.level, "unknown");
   assert.match(parsec.why, /Parsec/);
+});
+
+test("another monitor below its best rate is mentioned, not pressed", () => {
+  const slow = one("other-rates", {
+    otherDisplays: [screen({ refresh: 60, maxRefresh: 165 })],
+  });
+  assert.equal(slow.level, "consider");
+  assert.equal(
+    slow.title,
+    "Your LG ULTRAGEAR runs at 60 Hz but supports 165 Hz",
+  );
+  assert.equal(slow.action.settings, "display");
+  const title = (...otherDisplays) =>
+    one("other-rates", { otherDisplays })?.title;
+  const unnamed = screen({ name: null, refresh: 60, maxRefresh: 75 });
+  assert.match(title(unnamed), /^Your second monitor runs/);
+  assert.match(title(screen(), unnamed), /^One of your other monitors runs/);
+  assert.match(title(unnamed, unnamed), /^2 of your other monitors run /);
+  assert.equal(title(screen()), undefined);
+  assert.equal(title(screen({ refresh: 164, maxRefresh: 165 })), undefined);
+});
+
+test("the fastest monitor should be the main one, if you play on it", () => {
+  const main = (display, other, hw) =>
+    one(
+      "main-display",
+      {
+        display: { refresh: 60, maxRefresh: 60, ...display },
+        otherDisplays: [screen(other)],
+      },
+      hw,
+    );
+  const found = main();
+  assert.equal(found.level, "consider");
+  assert.match(found.why, /60 Hz.*LG ULTRAGEAR.*240 Hz/);
+  assert.match(found.how, /leave it/);
+  assert.equal(found.action.settings, "monitors");
+  assert.equal(main({ maxRefresh: 240 }), undefined, "only the rate is off");
+  assert.equal(main({ maxRefresh: 144 }, { maxRefresh: 165 }), undefined);
+  assert.match(main({}, { builtIn: true }, laptop).why, /built-in screen/);
+});
+
+test("other screens Atrium can't judge stay silent", () => {
+  const ids = (changes, hw) =>
+    check(changes, hw)
+      .map(({ id }) => id)
+      .filter((id) => id === "other-rates" || id === "main-display");
+  const slow = { refresh: 60, maxRefresh: 240 };
+  const main = { refresh: 60, maxRefresh: 60 };
+  const both = (other) => ({ display: main, otherDisplays: [screen(other)] });
+  assert.deepEqual(ids(both(slow)), ["main-display", "other-rates"]);
+  for (const other of [
+    { ...slow, maxRefresh: null },
+    { ...slow, refresh: null },
+    { ...slow, oneMonitor: false },
+  ])
+    assert.deepEqual(ids(both(other)), [], JSON.stringify(other));
+  // With a virtual or duplicated main screen there is nothing to compare with.
+  for (const display of [{ maxRefresh: null }, { ...main, oneMonitor: false }])
+    assert.deepEqual(ids({ display, otherDisplays: [screen(slow)] }), [
+      "other-rates",
+    ]);
+  assert.deepEqual(ids({ display: null, otherDisplays: [screen()] }), []);
+  // Laptops lower their own screen on battery.
+  const unplugged = {
+    otherDisplays: [screen({ ...slow, builtIn: true })],
+    power: { source: "battery" },
+  };
+  assert.deepEqual(ids(unplugged, laptop), []);
 });
 
 test("a monitor on the motherboard is only reported when it's certain", () => {
@@ -283,6 +371,39 @@ test("GPU scheduling only matters where frame generation needs it", () => {
   assert.equal(scheduling(RTX, true), "good");
 });
 
+test("the card games run on is judged, not the chip a laptop's screen is wired to", () => {
+  const uhd = { name: "Intel(R) UHD Graphics", driverDate: "2026-10-02" };
+  const mobile = "NVIDIA GeForce RTX 4070 Laptop GPU";
+  const optimus = {
+    display: { builtIn: true },
+    gpu: uhd,
+    cards: [
+      { name: mobile, vramGb: 8, driver: "546.33", driverDate: "2023-11-20" },
+      { ...uhd, vramGb: 1, driver: "31.0.101.5590" },
+    ],
+    hags: false,
+  };
+  const age = one("driver-age", optimus, laptop);
+  assert.equal(age.level, "consider");
+  assert.equal(
+    age.title,
+    "Your NVIDIA GeForce RTX 4070 Laptop GPU driver is from November 2023",
+  );
+  assert.match(age.how, /NVIDIA app/);
+  const scheduling = one("gpu-scheduling", optimus, laptop);
+  assert.equal(scheduling.level, "consider");
+  assert.match(scheduling.why, /RTX 4070 Laptop GPU/);
+  // Two real cards: games run on the one with the monitor.
+  const two = {
+    gpu: { name: RTX, driverDate: "2026-11-20" },
+    cards: [
+      { name: "NVIDIA RTX A6000", vramGb: 48, driverDate: "2022-01-01" },
+      { name: RTX, vramGb: 12, driverDate: "2026-11-20" },
+    ],
+  };
+  assert.equal(level("driver-age", two), "good");
+});
+
 test("driver age needs a believable date", () => {
   const driver = (driverDate) => one("driver-age", { gpu: { driverDate } });
   assert.equal(driver("2025-03-14").level, "consider");
@@ -326,6 +447,7 @@ test("a missing fact never looks like a problem", () => {
     [
       pc({
         display: { refresh: 60 },
+        otherDisplays: [screen({ refresh: 60, maxRefresh: 360 })],
         memory: {
           totalGb: 8,
           modules: sticks({ sizeGb: 4, runningMts: 4800 }),
@@ -352,6 +474,7 @@ test("a missing fact never looks like a problem", () => {
     (f) => ({ ...f, display: null }),
     (f) => ({ ...f, display: f.display && { ...f.display, refresh: null } }),
     (f) => ({ ...f, display: f.display && { ...f.display, maxRefresh: null } }),
+    (f) => ({ ...f, otherDisplays: [] }),
     (f) => ({ ...f, memory: null }),
     (f) => ({ ...f, memory: f.memory && { ...f.memory, channels: null } }),
     (f) => ({
@@ -370,6 +493,7 @@ test("a missing fact never looks like a problem", () => {
     }),
     (f) => ({ ...f, gpu: null }),
     (f) => ({ ...f, gpu: f.gpu && { ...f.gpu, driverDate: null } }),
+    (f) => ({ ...f, cards: [] }),
     (f) => ({ ...f, power: { ...f.power, source: null } }),
     (f) => ({ ...f, power: { ...f.power, mode: null } }),
     (f) => ({ ...f, security: { memoryIntegrity: null } }),
@@ -390,8 +514,10 @@ test("a missing fact never looks like a problem", () => {
   }
   const nothing = {
     display: null,
+    otherDisplays: [],
     memory: null,
     gpu: null,
+    cards: [],
     power: { source: null, mode: null },
     security: { memoryIntegrity: null },
     hags: null,
@@ -402,6 +528,32 @@ test("a missing fact never looks like a problem", () => {
     assert.ok(found.length);
     assert.ok(found.every((f) => f.level === "unknown"));
   }
+});
+
+test("a light read brings the scan's facts up to date", () => {
+  const card = { name: RTX, vramGb: 12, driver: "560.94" };
+  const hw = { cpu: "x", gpus: [card], width: 2560, height: 1440, refresh: 60 };
+  const facts = pc({ cards: [{ ...card, driver: "591.59" }] });
+  assert.deepEqual(currentHardware(hw, facts), {
+    ...hw,
+    refresh: 240,
+    gpus: [{ ...card, driver: "591.59" }],
+  });
+  const inventory = { maxHz: 60, restart: true, helpers: [] };
+  assert.deepEqual(currentInventory(inventory, { ...facts, restart: false }), {
+    maxHz: 240,
+    restart: false,
+    helpers: [],
+  });
+  // The same object when nothing changed, so nothing is worked out again.
+  const same = pc({ display: { refresh: 60 }, cards: [{ ...card }] });
+  assert.equal(currentHardware(hw, same), hw);
+  // What couldn't be read keeps the scan's answer.
+  const nothing = { display: null, cards: [], restart: null };
+  assert.equal(currentHardware(hw, nothing), hw);
+  assert.deepEqual(currentInventory(inventory, nothing), inventory);
+  const unknown = pc({ display: { refresh: null }, cards: [] });
+  assert.equal(currentHardware(hw, unknown).refresh, 0);
 });
 
 test("every finding is plain text with an action that exists", () => {
@@ -439,6 +591,12 @@ test("every finding is plain text with an action that exists", () => {
     }),
     check({ memory: { modules: [stick("DIMM_A2")], totalGb: 16 } }),
     check({ display: { maxRefresh: null }, power: { source: "battery" } }),
+    ...[1, 2].map((count) =>
+      check({
+        display: { refresh: 60, maxRefresh: 60 },
+        otherDisplays: Array(count).fill(screen({ refresh: 60 })),
+      }),
+    ),
   ];
   for (const { id, title, why, how, action } of pcs.flat()) {
     for (const text of [title, why, how]) {
