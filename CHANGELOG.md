@@ -7,11 +7,19 @@ The Playbook and GameOptimizer in one app. The version starts again at 0.1.0 bec
 - **Playbook page.** Answer a few questions and get the ChamberTech Playbook as a list of changes. Parts that only suit a fresh Windows are left out and listed. You review every change first, and Atrium can undo the Windows settings afterwards.
 - **Remove preinstalled apps and install a browser** from the same page. It only lists apps that are on your PC, and nothing is ticked for you.
 - **Updates from inside the app.** Atrium tells you when there's a new version, then downloads, checks and installs it. New game settings arrive the same way.
-- **Stop automatic Windows updates** is now a setting you can apply and undo. That makes 112 Windows settings.
-- **Coming soon.** Creating a Windows ISO and 14 more games show up greyed out until they're ready.
+- **A check-up on Home** finds mistakes that cost you FPS, like a 240 Hz monitor running at 60 Hz or memory below its rated speed.
 - **Every setting says how much is known about it**, from proven to unproven. Presets leave the unproven and risky ones out.
 - **Replay** shows your benchmark runs side by side and says whether the difference is real.
-- **A checkup on Home** finds mistakes that cost you FPS, like a 240 Hz monitor running at 60 Hz or memory below its rated speed.
+- **Stop automatic Windows updates** is now a setting you can apply and undo. That makes 112 Windows settings.
+- **Restart to finish** stays at the top while something you applied still needs a restart, and lists what is waiting. Atrium never restarts your PC.
+- **Coming soon.** Creating a Windows ISO and 14 more games show up greyed out until they're ready.
+- Setup remembers your answers, keeps the Esports choice when you go back, and no longer greets you again after you've used the Playbook or applied something.
+- The Playbook page returns to the question you left. Its Memory Integrity step ticks itself once Windows reports it off.
+- Home tells a first visitor where to start. Search knows words like refresh rate, XMP, FPS and undo.
+- Setup and the top bar fit when you zoom in.
+- Fixed: a first scan that failed after you left setup showed "Reading your PC…" forever, without a way to try again.
+- Fixed: a profile file Atrium can't read was explained behind the Profiles dialog, and importing during a scan did nothing.
+- Fixed: changes that weren't verified looked like any other on Home.
 - Fixed: Atrium called scheduled tasks unavailable when they were switched on.
 
 ## Previews

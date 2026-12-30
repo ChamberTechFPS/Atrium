@@ -2,7 +2,7 @@
 
 These games are picked from the most-watched and most-played games of October 2026 that reward high FPS and low latency. Each draft already has its detection, process names, and config file path. You add the settings.
 
-Drafts never ship. `tools/build-catalog.mjs` only reads `games/*.json`, so a draft goes live once you finish it and move it up a folder.
+Drafts never ship. The signed catalog is built in [GameOptimizer](https://github.com/ChamberTechFPS/GameOptimizer), and its `tools/build-catalog.mjs` only reads `games/*.json` there. A draft goes live once you finish it and move it up a folder in that project. The copies here are test inputs for Atrium's engine.
 
 ## Why these games (data pulled 2026-10-22)
 
@@ -21,7 +21,7 @@ A dash means the game wasn't in that ranking, or isn't on that platform.
 | Dota 2 | #10 · 46.3K | 22.3K | #2 · 960,326 | draft |
 | ARC Raiders | #11 · 41.3K | – | #14 · 81,817 | draft |
 | Overwatch 2 | #13 · 29.3K | – | #25 · 57,140 | draft |
-| Call of Duty: Modern Warfare 4 | #15 · 27.9K | 17.6K | #9 · 119,808 (Call of Duty app) | shipping next (call-of-duty) |
+| Call of Duty: Modern Warfare 4 | #15 · 27.9K | 17.6K | #9 · 119,808 (Call of Duty app) | shipped (call-of-duty) |
 | Deadlock | #17 · 24.8K | – | #5 · 206,050 | draft |
 | WARDOGS | #18 · 24.5K | 5.0K | #7 · 170,247 | draft |
 | Marvel Rivals | #20 · 18.6K | – | #33 · 45,742 | draft |
@@ -29,7 +29,7 @@ A dash means the game wasn't in that ranking, or isn't on that platform.
 | Escape from Tarkov | #31 · 10.6K | – | #71 · 21,374 | draft |
 | Rocket League | #36 · 9.8K | – | #61 · 25,598 | shipped in v1 |
 | Rainbow Six Siege | #38 · 9.7K | – | #20 · 62,306 | draft |
-| Call of Duty: Warzone | #39 · 9.5K | – | (Call of Duty app) | shipping next (call-of-duty), unconfirmed |
+| Call of Duty: Warzone | #39 · 9.5K | – | (Call of Duty app) | shipped (call-of-duty), unconfirmed |
 | PUBG: Battlegrounds | – | – | #3 · 287,432 | draft |
 | Rust | – | 6.8K | #10 · 112,054 | draft |
 | Delta Force | – | – | #34 · 45,677 (peak 106,853) | draft |
@@ -78,10 +78,7 @@ A dash means the game wasn't in that ranking, or isn't on that platform.
 2. Open the settings file and find the key for each option. Add an entry for each to `settings`: `key`, `value`, `label`, `values` (display names), and `why` (one plain sentence).
 3. Prefer settings the game's menu also exposes. A config-only setting is fine when players commonly change it and the game isn't known to flag it, like `RendererWorkerCount` in Call of Duty. Say in its `why` that it isn't in the menu. Never use one in a game that flags config edits, like ARC Raiders.
 4. Fill in any missing `process` names from Task Manager. They let Chamber refuse to write while the game is running.
-5. Move the file up to `games/`. Then run:
-   - `node tools/build-catalog.mjs`
-   - `node tools/sign-catalog.mjs <path-to-private-key>`
-   - `cargo test --manifest-path src-tauri/Cargo.toml` (checks every field)
+5. In GameOptimizer, move the file up to `games/`, then build and sign the catalog with its `tools/build-catalog.mjs` and `tools/sign-catalog.mjs`. [RELEASING.md](../../RELEASING.md#update-game-settings-only) covers bringing the signed catalog here. Run `cargo test --manifest-path src-tauri/Cargo.toml` in both projects, which checks every field.
 6. Benchmark it and add `proof` (rig, avg and 1% lows before and after, method). Without it, the app shows no performance claim.
 
 ## Values that depend on the PC

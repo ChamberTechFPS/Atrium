@@ -48,15 +48,17 @@ After that, Atrium updates itself. It tells you when there's a new version, and 
 
 **Per-game settings.** Editable profiles for Call of Duty, Counter-Strike 2, Fortnite and Rocket League, plus a Valorant checklist. 14 more games are listed as coming soon. Add your own library folders if your games live somewhere unusual.
 
-**Protected features.** Tell Atrium you use Xbox, capture, voice chat, controllers, accessibility tools or work software, and it keeps every profile away from the settings that would break them.
+**Protected features.** Tell Atrium you use Xbox, recording, voice chat, controllers, accessibility tools or work software, and it keeps every profile away from the settings that would break them.
 
-**Benchmark.** Record before and after captures with the bundled Intel PresentMon, or import a PresentMon CSV. Atrium reports average FPS, 1% lows and 0.1% lows across repeated runs, compares medians, and flags when the ranges overlap so you don't read noise as a gain.
+**Benchmark.** Record before and after captures with the bundled Intel PresentMon, or import a PresentMon CSV. Recording starts five seconds after the game is in front and takes 30 seconds. You get average FPS and the 1% low from three runs per side. Atrium only calls a change real when its whole likely range is at least 1% away from zero, so you don't read noise as a gain. **Replay** keeps every test and the runs behind it.
 
-**Match Ready.** A pre-match check for your display mode, selected game, pending Windows restarts and companion tools. It can keep the PC awake while the game runs and test your first network hop.
+**PC check-up.** Home looks for mistakes that cost more than any tweak wins back, like a 240 Hz monitor running at 60 Hz or memory below its rated speed. Read-only.
 
-**Monitoring and inventory.** Live CPU, memory and GPU usage, plus read-only lists of installed applications and drivers.
+**Match Ready.** A pre-match check for your display mode, selected game, pending Windows restarts and companion apps. It can keep the PC awake while the game runs and time the link to your router.
 
-**Recovery.** The last ten sessions are kept with their original values. Undo a whole session or single items from the latest Windows session. **Changed back** tells you when a Windows update, another app or a game menu reverses something Atrium applied, and offers to re-apply just those settings.
+**Monitor.** Live CPU, memory and GPU usage, plus read-only lists of installed applications and drivers.
+
+**Recovery.** The last ten sessions are kept with the values from before. Undo the latest session, any single Windows or game setting in it, or go back to your originals. If a change needs a restart, a reminder stays at the top until you've done it. **Changed back** tells you when a Windows update, another app or a game menu reverses something Atrium applied, and offers to re-apply just those settings.
 
 **Trusted sessions.** Save a scan of the PC as a snapshot, then compare against it later to see what drifted.
 
@@ -111,7 +113,7 @@ For development, run `pnpm dev` and `cargo run --manifest-path src-tauri/Cargo.t
 
 ## Your data
 
-Profiles, benchmarks and snapshots live in the app's local storage. Recovery files live under `%LOCALAPPDATA%\app.atrium.desktop`, and machine-wide originals under `HKLM\SOFTWARE\Atrium\Recovery`. These stay after you remove the app, so you can still recover. Ticking **Delete the application data** in the uninstaller deletes the local storage and the recovery files, and undo stops working. The values under `HKLM` stay either way. Nothing leaves your PC unless you export it.
+Profiles, setup answers, benchmarks and trusted sessions live in the app's local storage. Recovery files live under `%LOCALAPPDATA%\app.atrium.desktop`, and machine-wide originals under `HKLM\SOFTWARE\Atrium\Recovery`. These stay after you remove the app, so you can still recover. Ticking **Delete the application data** in the uninstaller deletes the local storage and the recovery files, and undo stops working. The values under `HKLM` stay either way. Nothing leaves your PC unless you export it.
 
 ## License
 
