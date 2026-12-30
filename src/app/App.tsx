@@ -63,7 +63,7 @@ function useNarrow() {
 
 export function App() {
   const app = useAtrium();
-  const recorder = useRecorder(app.profiles.active.name);
+  const recorder = useRecorder(app.profiles.active.name, app.data?.hw);
   const appearance = useAppearance(
     app.visit,
     app.setup ? "home" : app.route.page,
@@ -278,6 +278,7 @@ function BenchmarkPage({
 }) {
   // Every visit builds the page again, so this runs once per visit.
   useEffect(() => {
+    void recorder.checkAccess();
     if (route.exe) recorder.openGame(route.exe);
     if (route.section === "history")
       document.getElementById("lab-history")?.scrollIntoView();

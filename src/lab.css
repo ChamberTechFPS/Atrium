@@ -205,6 +205,10 @@
 .labRecorder [role="status"]:not(strong) {
   color: var(--ink);
 }
+.lab7 .labChanged {
+  margin-top: 14px;
+  color: var(--slow);
+}
 .labAgain {
   margin-top: 12px;
 }

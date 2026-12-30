@@ -169,12 +169,23 @@ export function beforeNext(runs, ticked) {
   );
 }
 
-/** Ticks or unticks a run. One that never was in a test is remembered as left out. */
+/**
+ * Ticks or unticks a run. One that never was in a test is remembered as left out. A run and its
+ * copy are the same measurement, so only one of them can count at a time.
+ */
 export function toggle(runs, run) {
-  const { skipped, ...rest } = run;
-  const next = { ...rest, included: !run.included };
-  if (run.included && !run.tests) next.skipped = true;
-  return beforeNext(runs, run).map((other) => (other === run ? next : other));
+  const flip = (one) => {
+    const { skipped, ...rest } = one;
+    const next = { ...rest, included: !one.included };
+    if (one.included && !one.tests) next.skipped = true;
+    return next;
+  };
+  return beforeNext(runs, run).map((other) =>
+    other === run ||
+    (!run.included && other.included && isDuplicate([run], other))
+      ? flip(other)
+      : other,
+  );
 }
 
 /**
@@ -293,4 +304,20 @@ export function endComparison(runs, id) {
     const { skipped, ...rest } = run;
     return skipped ? { ...rest, aside: [...(run.aside ?? []), id] } : run;
   });
+}
+
+/**
+ * Closes the open comparison like `endComparison` and opens the next one with copies of its after
+ * runs as the before runs. The runs of the closed test stay as they are.
+ */
+export function keepChange(runs, id) {
+  const copies = runs
+    .filter((run) => run.included && run.side === "After")
+    .map(({ tests, aside, skipped, ...run }) => ({
+      ...run,
+      side: "Before",
+      note: "",
+      reused: true,
+    }));
+  return [...copies, ...endComparison(runs, id)];
 }

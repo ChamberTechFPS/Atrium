@@ -358,6 +358,88 @@ run({
     await button(page, "Record 2 more runs").waitFor();
   },
 
+  "a kept change becomes the start of the next test": async (page) => {
+    await openBenchmark(page, {
+      runs: { "cs2.exe": [...three("After", 220), ...three("Before", 200)] },
+      captures: [1, 2, 3].map((i) => recording(4, i)),
+    });
+    await button(page, "Keep this change and test another").click();
+    const verdict = page.locator(".labVerdict");
+    await verdict
+      .getByRole("heading", { name: /3 of 3 before, 0 of 3 after$/ })
+      .waitFor();
+    await verdict.getByText(/after runs of an earlier test/).waitFor();
+    for (let i = 1; i <= 3; i++) {
+      await button(page, "Record after").click();
+      await page
+        .locator(".labRun")
+        .nth(8 + i)
+        .waitFor();
+    }
+    await verdict
+      .getByRole("heading", { name: /^Faster/ })
+      .waitFor();
+    await button(page, "See it in Replay").click();
+    await page
+      .locator(".replayDetail")
+      .getByText(/after runs of an earlier test/)
+      .first()
+      .waitFor();
+    // The finished test is still there with its own six runs.
+    await page.locator(".replayTimeline button").nth(1).click();
+    await page.getByRole("heading", { name: "3 runs after" }).waitFor();
+    assert.equal(
+      await page
+        .locator(".replayDetail")
+        .getByText(/earlier test/)
+        .count(),
+      0,
+    );
+  },
+
+  "a changed PC is named before the next recording": async (page) => {
+    const setup = { refresh: 60, driver: "560.09" };
+    const newDriver = { refresh: 60, driver: "570.10" };
+    await openBenchmark(page, {
+      runs: { "cs2.exe": three("Before", 200, { setup }) },
+      captures: [recording(7, 1, newDriver)],
+    });
+    const line = page.locator(".labChanged");
+    assert.match(
+      await line.innerText(),
+      /refresh rates \(60 Hz before, 240 Hz now\)\. Runs/,
+    );
+    // What the recorder read is newer than the last scan.
+    await button(page, "Record after").click();
+    await line.getByText(/drivers \(560\.09 before, 570\.10 now\)/).waitFor();
+    assert.doesNotMatch(await line.innerText(), /refresh/);
+    await button(page, "New comparison").click();
+    assert.equal(await line.count(), 0);
+  },
+
+  "missing permission shows its guide before a recording, a doubt doesn’t":
+    async (page) => {
+      await openBenchmark(page);
+      const guide = page.getByRole("alert");
+      for (const access of [undefined, null, {}, { allowed: true }]) {
+        await page.evaluate((access) => (window.access = access), access);
+        await rail(page, "Home");
+        await rail(page, "Benchmark");
+        await page.waitForTimeout(100);
+        assert.equal(await guide.count(), 0);
+      }
+      await page.evaluate(
+        () => (window.access = { allowed: false, account: "PC\\Me" }),
+      );
+      await rail(page, "Home");
+      await rail(page, "Benchmark");
+      await guide
+        .getByText("Windows doesn’t let your account record yet")
+        .waitFor();
+      await guide.getByText(/-Member 'PC\\Me'/).waitFor();
+      assert.ok(await button(page, "Record before").isEnabled());
+    },
+
   "a disabled main button doesn’t light up": async (page) => {
     await openBenchmark(page);
     const primary = button(page, "Record before");

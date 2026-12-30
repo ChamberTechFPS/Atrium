@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Hardware } from "./app/types";
 import type { Run, Side } from "./Benchmark";
 import { decode, measure } from "./metrics.mjs";
 import {
@@ -8,6 +9,7 @@ import {
   endComparison,
   hasRoom,
   isDuplicate,
+  keepChange,
   loadRuns,
   runsChanged,
   saveRuns,
@@ -81,7 +83,7 @@ export type Recorder = ReturnType<typeof useRecorder>;
  * The recorder and the runs of the selected game. It lives above every page, so a recording and its
  * result survive whatever is opened meanwhile. While `busy`, no game, run or side can change.
  */
-export function useRecorder(profile: string) {
+export function useRecorder(profile: string, hw?: Hardware) {
   const [exe, setExe] = useState(
     () => localStorage.getItem("lastExe") || "cs2.exe",
   );
@@ -91,7 +93,10 @@ export function useRecorder(profile: string) {
   const [scene, setScene] = useState(runs[0]?.scenario ?? "");
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
-  const [account, setAccount] = useState("");
+  /** The account Windows keeps from recording, and whether that was found out before trying. */
+  const [denied, setDenied] = useState<{ account: string; early: boolean }>();
+  /** This PC as the last scan or the last recording found it, whichever is newer. */
+  const [pc, setPc] = useState<Run["setup"]>({});
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step & { since: number }>();
   const [stopping, setStopping] = useState(false);
@@ -107,6 +112,26 @@ export function useRecorder(profile: string) {
   const askedFor = useRef("");
   const cancelAsked = useRef(false);
   const endPause = useRef<() => void>(undefined);
+
+  useEffect(() => {
+    if (!hw) return;
+    setPc({
+      refresh: hw.refresh || undefined,
+      driver: hw.gpus.find(({ driver }) => driver)?.driver,
+      windows: hw.osVersion || undefined,
+    });
+  }, [hw]);
+
+  /** Asks whether Windows would allow a recording. No clear answer means nothing to say. */
+  async function checkAccess() {
+    const answer = Object(
+      await invoke("recording_access").catch(() => undefined),
+    ) as { allowed?: unknown; account?: unknown };
+    // A recording that ran meanwhile knows better.
+    if (working.current) return;
+    if (answer.allowed === false && typeof answer.account === "string")
+      setDenied({ account: answer.account, early: true });
+  }
 
   function show(game: string) {
     const saved = loadRuns(localStorage, game);
@@ -177,7 +202,7 @@ export function useRecorder(profile: string) {
         : kind === "cancelled"
           ? "Recording cancelled." + (saved ? "" : " Nothing was saved.")
           : (message ?? String(reason));
-    if (kind === "denied") setAccount(account);
+    if (kind === "denied") setDenied({ account, early: false });
     setMessage([text, kept].filter(Boolean).join(" "));
   }
 
@@ -296,7 +321,9 @@ export function useRecorder(profile: string) {
         `Only ${Math.round(run.seconds)} of ${RECORD_SECONDS} seconds were recorded, so nothing was saved. Keep the game running until the second tone.`,
       );
     beep(587);
-    return toRun(run, { profile, setup: setupOf(recording) });
+    const setup = setupOf(recording);
+    setPc(setup);
+    return toRun(run, { profile, setup });
   }
   /** Records this many runs in a row. Each one is saved as it finishes. */
   const record = (count = 1) =>
@@ -305,7 +332,7 @@ export function useRecorder(profile: string) {
       if (!hasRoom(localStorage, count))
         throw Error("Storage is full. Export your runs, then remove some.");
       setMessage("");
-      setAccount("");
+      setDenied(undefined);
       setResult(undefined);
       setStopping(false);
       cancelAsked.current = false;
@@ -338,12 +365,18 @@ export function useRecorder(profile: string) {
     else invoke("cancel_capture").catch((reason) => explain(reason));
   }
 
-  function startOver() {
-    if (!update(endComparison(runs, new Date().toISOString()))) return;
-    setSide("Before");
+  function begin(next: Run[], text = "") {
+    if (!update(next)) return;
+    setSide(nextSide(next));
     setNote("");
-    setMessage("");
+    setMessage(text);
   }
+  const startOver = () => begin(endComparison(runs, new Date().toISOString()));
+  const testAnother = () =>
+    begin(
+      keepChange(runs, new Date().toISOString()),
+      "Your after runs are now the before runs of a new comparison.",
+    );
   const nameScene = () =>
     update(
       runs.map((run) =>
@@ -367,7 +400,9 @@ export function useRecorder(profile: string) {
     setNote,
     message,
     setMessage,
-    account,
+    denied,
+    checkAccess,
+    pc,
     busy,
     step,
     stopping,
@@ -382,6 +417,7 @@ export function useRecorder(profile: string) {
     record,
     cancel,
     startOver,
+    testAnother,
     nameScene,
     toggle: (run: Run) => update(toggle(runs, run)),
     remove,

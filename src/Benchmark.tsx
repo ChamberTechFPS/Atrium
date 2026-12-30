@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   Copy,
+  CopyPlus,
   Download,
   Plus,
   Repeat,
@@ -31,7 +32,7 @@ import {
   type Recorder,
   type Step,
 } from "./useRecorder";
-import { compare, RUNS_NEEDED, sourceName } from "./verdict.mjs";
+import { changedSince, compare, RUNS_NEEDED, sourceName } from "./verdict.mjs";
 
 export type Side = "Before" | "After";
 type Setup = {
@@ -56,6 +57,8 @@ export type Run = Omit<ReturnType<typeof measure>, "trace"> & {
   aside?: string[];
   /** Left out of the comparison that is open now. */
   skipped?: boolean;
+  /** A copy of an after run, used as a before run of the next comparison. */
+  reused?: boolean;
 };
 const sides: Side[] = ["Before", "After"];
 
@@ -74,6 +77,7 @@ export function Benchmark({
   const result = compare(before, after);
   const comparing = before.length + after.length > 0;
 
+  const changed = changedSince(before, recorder.pc);
   const missing = RUNS_NEEDED - (side === "Before" ? before : after).length;
 
   function record(count?: number) {
@@ -90,11 +94,14 @@ export function Benchmark({
       <div className="labBench">
         <Verdict
           result={result}
-          basis={
-            skipped && comparing
-              ? `${plural(skipped, "run")} ${skipped === 1 ? "is" : "are"} left out of this comparison.`
-              : ""
-          }
+          basis={[
+            result.earlier,
+            skipped > 0 &&
+              comparing &&
+              `${plural(skipped, "run")} ${skipped === 1 ? "is" : "are"} left out of this comparison.`,
+          ]
+            .filter(Boolean)
+            .join(" ")}
         >
           {comparing && !busy && (
             <>
@@ -113,6 +120,12 @@ export function Benchmark({
                 <Plus />
                 New comparison
               </button>
+              {result.state === "judged" && (
+                <button onClick={recorder.testAnother}>
+                  <CopyPlus />
+                  Keep this change and test another
+                </button>
+              )}
             </>
           )}
         </Verdict>
@@ -178,6 +191,12 @@ export function Benchmark({
               </label>
             )}
           </fieldset>
+          {changed && !busy && (
+            <p className="labChanged">
+              This PC changed since your before runs: {changed}. Runs from now
+              on can’t be compared with them.
+            </p>
+          )}
           {step ? (
             <Progress step={step} recorder={recorder} />
           ) : (
@@ -225,7 +244,7 @@ export function Benchmark({
               Try saving again
             </button>
           )}
-          {recorder.account && <PermissionGuide account={recorder.account} />}
+          {recorder.denied && <PermissionGuide {...recorder.denied} />}
           <small>
             Recording uses Intel PresentMon, which listens to Windows frame
             events and does not touch the game. At least the newest
@@ -323,13 +342,23 @@ function Progress({
 }
 
 /** Windows only lets members of one group record frame events. Atrium never runs elevated. */
-function PermissionGuide({ account }: { account: string }) {
+function PermissionGuide({
+  account,
+  early,
+}: {
+  account: string;
+  early: boolean;
+}) {
   const [copied, setCopied] = useState("");
   // The group has another name in every language, so the command uses its number.
   const command = `powershell -Command "Add-LocalGroupMember -SID S-1-5-32-559 -Member '${account.replaceAll("'", "''")}'"`;
   return (
     <div className="labGuide" role="alert">
-      <h3>Windows blocked the recording</h3>
+      <h3>
+        {early
+          ? "Windows doesn’t let your account record yet"
+          : "Windows blocked the recording"}
+      </h3>
       <p>
         Your account needs to be in the Windows group Performance Log Users. You
         do this once. Atrium itself does not need administrator rights.
@@ -423,6 +452,7 @@ function History({ recorder }: { recorder: Recorder }) {
               {[
                 when(run.at),
                 sourceName(run.source),
+                run.reused && "copied from an earlier test",
                 plural(Math.round(run.seconds), "second"),
                 plural(run.count, "frame"),
                 run.shown !== undefined &&

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compare, describeChange } from "../src/verdict.mjs";
+import { changedSince, compare, describeChange } from "../src/verdict.mjs";
 
 const run = (fps, low = 70, more = {}) => ({
   fps,
@@ -192,4 +192,27 @@ test("repeating the same settings rarely looks like a change", () => {
   // Calling every pair of ranges that do not overlap a change is wrong 19% of the time.
   assert.ok(claims / total < 0.05, `false claims: ${claims / total}`);
   assert.ok(found / total > 0.85, `real gains found: ${found / total}`);
+});
+
+test("a PC that changed since the before runs is named before the next recording", () => {
+  const setup = { refresh: 60, driver: "560.09", windows: "24H2" };
+  const before = runs(steady, undefined, { setup });
+  assert.equal(changedSince(before, setup), "");
+  assert.equal(
+    changedSince(before, { refresh: 240, driver: "570.10", windows: "24H2" }),
+    "different refresh rates (60 Hz before, 240 Hz now) and different graphics drivers (560.09 before, 570.10 now)",
+  );
+  assert.equal(
+    changedSince(before, { windows: "25H2" }),
+    "different Windows versions (24H2 before, 25H2 now)",
+  );
+  // Nothing to say without before runs, without facts, or about runs that already differ.
+  assert.equal(changedSince([], setup), "");
+  assert.equal(changedSince(runs(steady), setup), "");
+  assert.equal(changedSince(before, {}), "");
+  const mixed = [
+    ...before,
+    run(100, 70, { setup: { ...setup, refresh: 144 } }),
+  ];
+  assert.equal(changedSince(mixed, { refresh: 240 }), "");
 });
