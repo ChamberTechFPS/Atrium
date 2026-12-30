@@ -218,6 +218,66 @@ export function loadRuns(storage, exe) {
   );
 }
 
+/**
+ * Saves the runs of one game. False when storage is full.
+ * @param {Pick<Storage, "setItem">} storage @param {string} exe @param {object[]} runs
+ */
+export function saveRuns(storage, exe, runs) {
+  try {
+    storage.setItem("runs7/" + exe.toLowerCase(), JSON.stringify(runs));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** One saved run takes about this many characters, most of them for its frame times. */
+const RUN_SIZE = 6000;
+/**
+ * Whether this many more runs fit. Asked before a recording, so nobody plays a scene for nothing.
+ * @param {Pick<Storage, "setItem" | "removeItem">} storage @param {number} count
+ */
+export function hasRoom(storage, count) {
+  const key = "room for runs";
+  try {
+    storage.setItem(key, "x".repeat(count * RUN_SIZE));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    storage.removeItem(key);
+  }
+}
+
+/** Older versions saved the date as text in the language of the PC. @param {string} at */
+export const when = (at) =>
+  /^\d{4}-\d\d-\d\dT/.test(at)
+    ? new Date(at).toLocaleString([], {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : at;
+
+/**
+ * What decides whether a recorded run may be compared with another. All of it was read during the
+ * recording, because a driver or a refresh rate can change while Atrium is open.
+ * @param {import("./useRecorder").Recording} recording
+ */
+export function setupOf(recording) {
+  const { width, height, gameBuild, gameChanged } = recording;
+  return {
+    resolution: width ? `${width} × ${height}` : undefined,
+    refresh: recording.refresh || undefined,
+    driver: recording.driver || undefined,
+    windows: recording.windows || undefined,
+    game: gameBuild
+      ? "Steam build " + gameBuild
+      : gameChanged
+        ? "game files from " + when(new Date(gameChanged * 1000).toISOString())
+        : undefined,
+  };
+}
+
 /** Every game with saved runs, by lowercase process name. @param {string[]} keys */
 export const gamesWithRuns = (keys) => [
   ...new Set(

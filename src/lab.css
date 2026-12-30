@@ -199,6 +199,13 @@
 .labRecorder [role="status"]:not(strong) {
   color: var(--ink);
 }
+.labAgain {
+  margin-top: 12px;
+}
+.labGuide [role="status"] {
+  display: block;
+  margin-top: 6px;
+}
 .labRecorder > small {
   margin-top: 18px;
 }

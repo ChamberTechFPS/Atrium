@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Channel, invoke } from "@tauri-apps/api/core";
 import {
   Activity,
   Copy,
@@ -7,11 +6,11 @@ import {
   Plus,
   Rewind,
   RotateCcw,
+  Save,
   Trash2,
   Upload,
 } from "lucide-react";
 import "./lab.css";
-import type { Data } from "./main";
 import {
   decimal,
   FrameTimes,
@@ -20,19 +19,17 @@ import {
   Steps,
   Verdict,
 } from "./BenchmarkResult";
-import { decode, measure } from "./metrics.mjs";
+import type { measure } from "./metrics.mjs";
+import { leftOut, when } from "./runs.mjs";
+import { gameName, games } from "./tested-games.mjs";
 import {
-  beforeNext,
-  dropOldTests,
-  endComparison,
-  isDuplicate,
-  leftOut,
-  loadRuns,
-  runsChanged,
-  toggle,
-} from "./runs.mjs";
-import { games, knownExe } from "./tested-games.mjs";
-import { compare, RUNS_NEEDED, sourceName } from "./verdict.mjs";
+  plural,
+  RUNS_KEPT,
+  selected,
+  type Recorder,
+  type Step,
+} from "./useRecorder";
+import { compare, sourceName } from "./verdict.mjs";
 
 export type Side = "Before" | "After";
 type Setup = {
@@ -58,263 +55,30 @@ export type Run = Omit<ReturnType<typeof measure>, "trace"> & {
   /** Left out of the comparison that is open now. */
   skipped?: boolean;
 };
-/** What the recorder reports while it works. */
-type Step = {
-  phase: "check" | "switch" | "settle" | "record" | "read";
-  seconds: number;
-};
-type Recording = {
-  csv: string;
-  width: number;
-  height: number;
-  gameBuild: string | null;
-  gameChanged: number | null;
-};
-type Refusal =
-  | { kind: "denied"; account: string }
-  | { kind: "cancelled" }
-  | { kind: "failed"; message: string };
-
-const RECORD_SECONDS = 30;
-const RUNS_KEPT = 40;
-const LARGEST_FILE_MB = 256;
-
 const sides: Side[] = ["Before", "After"];
 
-const plural = (count: number, noun: string) =>
-  `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
-
-const load = (exe: string): Run[] => loadRuns(localStorage, exe);
-
-const selected = (runs: Run[], side: Side) =>
-  runs.filter((run) => run.included && run.side === side);
-
-/** Before runs come first. Once there are enough of them, the next run is an after run. */
-const nextSide = (runs: Run[]): Side =>
-  selected(runs, "Before").length < RUNS_NEEDED ? "Before" : "After";
-
-/** Older versions saved the date as text in the language of the PC. */
-function when(at: string) {
-  return /^\d{4}-\d\d-\d\dT/.test(at)
-    ? new Date(at).toLocaleString([], {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
-    : at;
-}
-
-let audio: AudioContext | undefined;
-/** The player is looking at the game, so a tone marks when to start the scene and when to stop. */
-function playTone(frequency: number) {
-  try {
-    const context = (audio ??= new AudioContext());
-    void context.resume();
-    const oscillator = context.createOscillator(),
-      volume = context.createGain(),
-      now = context.currentTime;
-    oscillator.frequency.value = frequency;
-    volume.gain.setValueAtTime(0.12, now);
-    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
-    oscillator.connect(volume).connect(context.destination);
-    oscillator.start(now);
-    oscillator.stop(now + 0.35);
-  } catch {
-    // No sound output. The page still shows every step.
-  }
-}
-
-function setupOf(recording: Recording, hw?: Data["hw"]): Setup {
-  const { width, height, gameBuild, gameChanged } = recording;
-  return {
-    resolution: width ? `${width} × ${height}` : undefined,
-    refresh: hw?.refresh,
-    driver: hw?.gpus?.[0]?.driver,
-    windows: hw?.osVersion,
-    game: gameBuild
-      ? "Steam build " + gameBuild
-      : gameChanged
-        ? "game files from " + when(new Date(gameChanged * 1000).toISOString())
-        : undefined,
-  };
-}
-
 export function Benchmark({
-  data,
-  profile = "",
-  open,
-  visit,
+  recorder,
   seeReplay,
 }: {
-  data?: Data;
-  profile?: string;
-  /** A game another page asked for, each time `visit` changes. */
-  open?: string;
-  visit?: number;
+  recorder: Recorder;
   /** Opens a saved test, by its id, in Replay. */
-  seeReplay?: (test: string) => void;
-} = {}) {
-  const [exe, setExe] = useState(
-    () => localStorage.getItem("lastExe") || "cs2.exe",
-  );
-  const [runs, setRuns] = useState(() => load(exe));
-  const [removed, setRemoved] = useState<Run[]>();
-  const [side, setSide] = useState(() => nextSide(runs));
-  const [scene, setScene] = useState(runs[0]?.scenario ?? "");
-  const [note, setNote] = useState("");
-  const [message, setMessage] = useState("");
-  const [account, setAccount] = useState("");
-  const [step, setStep] = useState<Step & { since: number }>();
+  seeReplay: (test: string) => void;
+}) {
+  const { exe, runs, side, scene, message, busy, step } = recorder;
   const sceneField = useRef<HTMLInputElement>(null);
-
   const before = selected(runs, "Before"),
     after = selected(runs, "After");
   const result = compare(before, after);
   const comparing = before.length + after.length > 0;
-  const game = games[exe]?.name ?? exe;
 
-  function store(next: Run[]) {
-    try {
-      localStorage.setItem("runs7/" + exe.toLowerCase(), JSON.stringify(next));
-      setRuns(next);
-      setRemoved(undefined);
-      window.dispatchEvent(new Event(runsChanged));
-      return true;
-    } catch {
-      setMessage("Storage is full. Export your runs, then remove some.");
-      return false;
-    }
-  }
-
-  function choose(name: string) {
-    if (!/\.exe$/i.test(name)) {
-      setMessage("Choose the game’s .exe file.");
-      return;
-    }
-    const saved = load(name);
-    localStorage.setItem("lastExe", name);
-    setExe(name);
-    setRuns(saved);
-    setRemoved(undefined);
-    setSide(nextSide(saved));
-    setScene(saved[0]?.scenario ?? "");
-    setNote("");
-    setMessage("");
-    setAccount("");
-  }
-
-  useEffect(() => {
-    if (!open || step) return;
-    const wanted = knownExe(open);
-    if (wanted.toLowerCase() !== exe.toLowerCase()) choose(wanted);
-  }, [open, visit]);
-
-  function add(measured: ReturnType<typeof measure>[], details: Partial<Run>) {
-    const added = measured.map((run): Run => {
-      if (isDuplicate(runs, run))
-        throw Error(
-          "This capture is already in the run history. Tick it there to compare it.",
-        );
-      return {
-        ...run,
-        side,
-        included: true,
-        scenario: scene.trim(),
-        note: side === "After" ? note.trim() : "",
-        profile: "",
-        at: new Date().toISOString(),
-        source: "Live",
-        setup: {},
-        ...details,
-      };
-    });
-    const next = dropOldTests(
-      [...added.reverse(), ...beforeNext(runs)],
-      RUNS_KEPT,
+  function record() {
+    if (scene.trim()) return recorder.record();
+    recorder.setMessage(
+      "Name the scene first, so only runs of the same scene are compared.",
     );
-    if (!store(next)) return;
-    if (side === "Before") setSide(nextSide(next));
-    const [first] = added;
-    setMessage(
-      `${side} saved: ` +
-        (added.length > 1
-          ? plural(added.length, "run") + "."
-          : `${plural(first.count, "frame")} in ${plural(Math.round(first.seconds), "second")}.`),
-    );
+    sceneField.current?.focus();
   }
-
-  function explain(reason: unknown) {
-    const { kind, account, message } = Object(reason) as Record<string, string>;
-    if (kind === "denied") setAccount(account);
-    else if (kind === "cancelled")
-      setMessage("Recording cancelled. Nothing was saved.");
-    else setMessage(message ?? String(reason));
-  }
-
-  async function importFiles(files: File[]) {
-    setMessage("");
-    try {
-      const measured = [];
-      for (const file of files) {
-        if (file.size > LARGEST_FILE_MB * 1024 * 1024)
-          throw Error(`Choose captures smaller than ${LARGEST_FILE_MB} MB.`);
-        const run = measure(decode(await file.arrayBuffer()), exe);
-        if (isDuplicate(measured, run))
-          throw Error("Two of these files hold the same capture.");
-        measured.push(run);
-      }
-      add(measured, { source: "CSV" });
-    } catch (reason) {
-      explain(reason);
-    }
-  }
-
-  async function record() {
-    if (!scene.trim()) {
-      setMessage(
-        "Name the scene first, so only runs of the same scene are compared.",
-      );
-      sceneField.current?.focus();
-      return;
-    }
-    setMessage("");
-    setAccount("");
-    const enter = (next: Step) => setStep({ ...next, since: Date.now() });
-    enter({ phase: "check", seconds: 0 });
-    try {
-      const progress = new Channel<Step>((next) => {
-        enter(next);
-        if (next.phase === "record") playTone(880);
-      });
-      const recording = await invoke<Recording>("capture", { exe, progress });
-      playTone(587);
-      const run = measure(recording.csv, exe);
-      if (run.seconds < 0.9 * RECORD_SECONDS)
-        throw Error(
-          `Only ${Math.round(run.seconds)} of ${RECORD_SECONDS} seconds were recorded, so nothing was saved. Keep the game running until the second tone.`,
-        );
-      add([run], { profile, setup: setupOf(recording, data?.hw) });
-    } catch (reason) {
-      explain(reason);
-    } finally {
-      setStep(undefined);
-    }
-  }
-
-  function startOver() {
-    if (!store(endComparison(runs, new Date().toISOString()))) return;
-    setSide("Before");
-    setNote("");
-    setMessage("");
-  }
-
-  const nameScene = () =>
-    store(
-      runs.map((run) =>
-        run.included && !run.scenario.trim()
-          ? { ...run, scenario: scene.trim() }
-          : run,
-      ),
-    );
 
   const skipped = leftOut(runs);
   return (
@@ -328,20 +92,20 @@ export function Benchmark({
               : ""
           }
         >
-          {comparing && !step && (
+          {comparing && !busy && (
             <>
               {result.problems.some((problem) => problem.unnamed) && (
-                <button disabled={!scene.trim()} onClick={nameScene}>
+                <button disabled={!scene.trim()} onClick={recorder.nameScene}>
                   Add my scene note to these runs
                 </button>
               )}
-              {seeReplay && result.state === "judged" && (
+              {result.state === "judged" && (
                 <button onClick={() => seeReplay(exe.toLowerCase() + "/open")}>
                   <Rewind />
                   See it in Replay
                 </button>
               )}
-              <button onClick={startOver}>
+              <button onClick={recorder.startOver}>
                 <Plus />
                 New comparison
               </button>
@@ -350,10 +114,13 @@ export function Benchmark({
         </Verdict>
         <section className="panel labRecorder">
           <h2>Record a run</h2>
-          <fieldset disabled={Boolean(step)}>
+          <fieldset disabled={busy}>
             <label className="labField">
               Game
-              <select value={exe} onChange={(e) => choose(e.target.value)}>
+              <select
+                value={exe}
+                onChange={(e) => recorder.choose(e.target.value)}
+              >
                 {!games[exe] && <option>{exe}</option>}
                 {Object.entries(games).map(([key, { name }]) => (
                   <option key={key} value={key}>
@@ -369,7 +136,7 @@ export function Benchmark({
                 accept=".exe"
                 onChange={(e) => {
                   const [file] = e.target.files ?? [];
-                  if (file) choose(file.name);
+                  if (file) recorder.choose(file.name);
                   e.target.value = "";
                 }}
               />
@@ -381,7 +148,7 @@ export function Benchmark({
                 value={scene}
                 maxLength={160}
                 placeholder="Map or demo, settings, frame cap"
-                onChange={(e) => setScene(e.target.value)}
+                onChange={(e) => recorder.setScene(e.target.value)}
               />
             </label>
             <p>{games[exe]?.scene ?? "Pick a scene you can repeat exactly."}</p>
@@ -390,7 +157,7 @@ export function Benchmark({
                 <button
                   key={name}
                   aria-pressed={name === side}
-                  onClick={() => setSide(name)}
+                  onClick={() => recorder.setSide(name)}
                 >
                   {name}
                 </button>
@@ -400,18 +167,18 @@ export function Benchmark({
               <label className="labField">
                 What you changed (optional)
                 <input
-                  value={note}
+                  value={recorder.note}
                   maxLength={160}
-                  onChange={(e) => setNote(e.target.value)}
+                  onChange={(e) => recorder.setNote(e.target.value)}
                 />
               </label>
             )}
           </fieldset>
           {step ? (
-            <Progress step={step} game={game} onFail={explain} />
+            <Progress step={step} recorder={recorder} />
           ) : (
             <div className="labActions">
-              <button className="primary" onClick={record}>
+              <button className="primary" disabled={busy} onClick={record}>
                 <Activity />
                 Record {side.toLowerCase()}
               </button>
@@ -422,17 +189,28 @@ export function Benchmark({
                   type="file"
                   accept=".csv"
                   multiple
+                  disabled={busy}
                   onChange={(e) => {
                     const files = [...(e.target.files ?? [])];
-                    if (files.length) void importFiles(files);
+                    if (files.length) void recorder.importFiles(files);
                     e.target.value = "";
                   }}
                 />
               </label>
             </div>
           )}
-          <p role="status">{message}</p>
-          {account && <PermissionGuide account={account} />}
+          <p role="status">
+            {message}
+            {recorder.asked &&
+              ` ${gameName(recorder.asked)} opens when this is done.`}
+          </p>
+          {recorder.saveAgain && (
+            <button className="labAgain" onClick={recorder.saveAgain}>
+              <Save />
+              Try saving again
+            </button>
+          )}
+          {recorder.account && <PermissionGuide account={recorder.account} />}
           <small>
             Recording uses Intel PresentMon, which listens to Windows frame
             events and does not touch the game. At least the newest
@@ -469,31 +247,20 @@ export function Benchmark({
         </section>
       </div>
       <FrameTimes before={[...before].reverse()} after={[...after].reverse()} />
-      <History
-        runs={runs}
-        locked={Boolean(step)}
-        onChange={store}
-        onRemove={(run) => {
-          if (store(runs.filter((other) => other !== run))) setRemoved(runs);
-        }}
-        onUndo={removed && (() => store(removed))}
-        exe={exe}
-      />
+      <History recorder={recorder} />
     </div>
   );
 }
 
 function Progress({
   step,
-  game,
-  onFail,
+  recorder,
 }: {
   step: Step & { since: number };
-  game: string;
-  onFail: (reason: unknown) => void;
+  recorder: Recorder;
 }) {
+  const { exe, stopping } = recorder;
   const [now, setNow] = useState(Date.now);
-  const [stopping, setStopping] = useState(false);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 200);
     return () => clearInterval(timer);
@@ -503,7 +270,7 @@ function Progress({
   const [title, help] = {
     check: ["Checking access", "This takes a few seconds."],
     switch: [
-      `Switch to ${game} now`,
+      `Switch to ${gameName(exe)} now`,
       "Recording starts 5 seconds after the game is in front. A tone marks the start and the end.",
     ],
     settle: ["Starting", "Begin the scene at the tone."],
@@ -521,13 +288,7 @@ function Progress({
       />
       <span>{help}</span>
       {step.phase !== "read" && (
-        <button
-          disabled={stopping}
-          onClick={() => {
-            setStopping(true);
-            invoke("cancel_capture").catch(onFail);
-          }}
-        >
+        <button disabled={stopping} onClick={recorder.cancel}>
           {stopping ? "Stopping…" : "Cancel"}
         </button>
       )}
@@ -537,7 +298,7 @@ function Progress({
 
 /** Windows only lets members of one group record frame events. Atrium never runs elevated. */
 function PermissionGuide({ account }: { account: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState("");
   // The group has another name in every language, so the command uses its number.
   const command = `powershell -Command "Add-LocalGroupMember -SID S-1-5-32-559 -Member '${account.replaceAll("'", "''")}'"`;
   return (
@@ -558,14 +319,18 @@ function PermissionGuide({ account }: { account: string }) {
           <button
             onClick={() =>
               navigator.clipboard.writeText(command).then(
-                () => setCopied(true),
-                () => setCopied(false),
+                () => setCopied("Copied"),
+                () => setCopied("Couldn’t copy"),
               )
             }
           >
             <Copy />
-            {copied ? "Copied" : "Copy"}
+            {copied || "Copy"}
           </button>
+          <span role="status">
+            {copied === "Couldn’t copy" &&
+              "Couldn’t copy the line. Click it to select it, then press Ctrl+C."}
+          </span>
         </li>
         <li>
           Sign out of Windows and back in. Restarting Atrium is not enough.
@@ -578,21 +343,8 @@ function PermissionGuide({ account }: { account: string }) {
   );
 }
 
-function History({
-  exe,
-  runs,
-  locked,
-  onChange,
-  onRemove,
-  onUndo,
-}: {
-  exe: string;
-  runs: Run[];
-  locked: boolean;
-  onChange: (runs: Run[]) => void;
-  onRemove: (run: Run) => void;
-  onUndo?: () => void;
-}) {
+function History({ recorder }: { recorder: Recorder }) {
+  const { exe, runs, busy: locked } = recorder;
   function download() {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify({ exe, runs }, null, 2)], {
@@ -609,8 +361,8 @@ function History({
     <section className="labHistory" id="lab-history">
       <header>
         <h2>Run history</h2>
-        {onUndo && (
-          <button disabled={locked} onClick={onUndo}>
+        {recorder.undoRemove && (
+          <button disabled={locked} onClick={recorder.undoRemove}>
             <RotateCcw />
             Undo remove
           </button>
@@ -633,7 +385,7 @@ function History({
               disabled={locked}
               checked={run.included}
               aria-label={`${run.side} run, ${decimal(run.fps)} FPS, ${when(run.at)}`}
-              onChange={() => onChange(toggle(runs, run))}
+              onChange={() => recorder.toggle(run)}
             />
             {run.side}
           </label>
@@ -673,7 +425,7 @@ function History({
             className="text"
             disabled={locked}
             aria-label={`Remove ${run.side.toLowerCase()} run, ${decimal(run.fps)} FPS`}
-            onClick={() => onRemove(run)}
+            onClick={() => recorder.remove(run)}
           >
             <Trash2 />
           </button>

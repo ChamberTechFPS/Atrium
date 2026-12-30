@@ -1,0 +1,321 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { useRef, useState } from "react";
+import type { Run, Side } from "./Benchmark";
+import { decode, measure } from "./metrics.mjs";
+import {
+  beforeNext,
+  dropOldTests,
+  endComparison,
+  hasRoom,
+  isDuplicate,
+  loadRuns,
+  runsChanged,
+  saveRuns,
+  setupOf,
+  toggle,
+} from "./runs.mjs";
+import { gameName, knownExe } from "./tested-games.mjs";
+import { playTone } from "./tones";
+import { RUNS_NEEDED } from "./verdict.mjs";
+
+/** What the recorder reports while it works. */
+export type Step = {
+  phase: "check" | "switch" | "settle" | "record" | "read";
+  seconds: number;
+};
+export type Recording = {
+  csv: string;
+  width: number;
+  height: number;
+  /** 0 when unknown. */
+  refresh: number;
+  driver: string | null;
+  windows: string | null;
+  gameBuild: string | null;
+  gameChanged: number | null;
+};
+type Refusal =
+  | { kind: "denied"; account: string }
+  | { kind: "cancelled" }
+  | { kind: "failed"; message: string };
+type Measured = ReturnType<typeof measure>;
+
+const RECORD_SECONDS = 30;
+export const RUNS_KEPT = 40;
+const LARGEST_FILE_MB = 256;
+
+export const plural = (count: number, noun: string) =>
+  `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
+
+export const selected = (runs: Run[], side: Side) =>
+  runs.filter((run) => run.included && run.side === side);
+
+/** Before runs come first. Once there are enough of them, the next run is an after run. */
+const nextSide = (runs: Run[]): Side =>
+  selected(runs, "Before").length < RUNS_NEEDED ? "Before" : "After";
+
+/** The player is looking at the game, so a tone marks when to start the scene and when to stop. */
+const beep = (frequency: number) =>
+  playTone(0.35, (pitch, volume, start) => {
+    pitch.value = frequency;
+    volume.setValueAtTime(0.12, start);
+    volume.exponentialRampToValueAtTime(0.0001, start + 0.35);
+  });
+
+export type Recorder = ReturnType<typeof useRecorder>;
+
+/**
+ * The recorder and the runs of the selected game. It lives above every page, so a recording and its
+ * result survive whatever is opened meanwhile. While `busy`, no game, run or side can change.
+ */
+export function useRecorder(profile: string) {
+  const [exe, setExe] = useState(
+    () => localStorage.getItem("lastExe") || "cs2.exe",
+  );
+  const [runs, setRuns] = useState<Run[]>(() => loadRuns(localStorage, exe));
+  const [removed, setRemoved] = useState<Run[]>();
+  const [side, setSide] = useState(() => nextSide(runs));
+  const [scene, setScene] = useState(runs[0]?.scenario ?? "");
+  const [note, setNote] = useState("");
+  const [message, setMessage] = useState("");
+  const [account, setAccount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<Step & { since: number }>();
+  const [stopping, setStopping] = useState(false);
+  /** Measured runs that didn't fit in storage. */
+  const [unsaved, setUnsaved] = useState<{ exe: string; runs: Run[] }>();
+  /** The game another page asked for during a recording. */
+  const [asked, setAsked] = useState("");
+  // A job outlives the render it started in, so it reads these when it ends.
+  const working = useRef(false);
+  const askedFor = useRef("");
+
+  function show(game: string) {
+    const saved = loadRuns(localStorage, game);
+    try {
+      localStorage.setItem("lastExe", game);
+    } catch {
+      // Storage is full. The game is only forgotten at the next start.
+    }
+    setExe(game);
+    setRuns(saved);
+    setRemoved(undefined);
+    setSide(nextSide(saved));
+    setScene(saved[0]?.scenario ?? "");
+    setNote("");
+  }
+  function choose(game: string) {
+    if (!/\.exe$/i.test(game)) {
+      setMessage("Choose the game’s .exe file.");
+      return;
+    }
+    show(game);
+    setMessage("");
+  }
+  function ask(game: string) {
+    askedFor.current = game;
+    setAsked(game);
+  }
+  /** Gets a game ready for another page, right away or when the current job is done. */
+  function openGame(name: string) {
+    const game = knownExe(name);
+    const other = game.toLowerCase() !== exe.toLowerCase();
+    if (working.current) ask(other ? game : "");
+    else if (other) choose(game);
+  }
+
+  /** One job at a time. Two of them would save over each other's runs. */
+  async function exclusively(job: () => Promise<void>) {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      await job();
+    } catch (reason) {
+      explain(reason);
+    } finally {
+      working.current = false;
+      setBusy(false);
+      setStep(undefined);
+      if (askedFor.current) {
+        show(askedFor.current);
+        ask("");
+        // What happened to the first game still has to be read.
+        setMessage((text) => text && `${gameName(exe)}: ${text}`);
+      }
+    }
+  }
+  function explain(reason: unknown) {
+    const { kind, account, message } = Object(reason) as Record<string, string>;
+    if (kind === "denied") setAccount(account);
+    else if (kind === "cancelled")
+      setMessage("Recording cancelled. Nothing was saved.");
+    else setMessage(message ?? String(reason));
+  }
+
+  function store(game: string, next: Run[]) {
+    if (!saveRuns(localStorage, game, next)) return false;
+    if (game === exe) {
+      setRuns(next);
+      setRemoved(undefined);
+    }
+    window.dispatchEvent(new Event(runsChanged));
+    return true;
+  }
+  function update(next: Run[]) {
+    const stored = store(exe, next);
+    if (!stored)
+      setMessage("Storage is full. Export your runs, then remove some.");
+    return stored;
+  }
+
+  /** Adds runs, newest first, to what is saved now. Returns whether they fit. */
+  function add(game: string, added: Run[]) {
+    const next = dropOldTests(
+      [...added, ...beforeNext(loadRuns(localStorage, game))],
+      RUNS_KEPT,
+    );
+    if (!store(game, next)) return false;
+    const [first] = added;
+    if (game === exe && first.side === "Before") setSide(nextSide(next));
+    setMessage(
+      `${first.side} saved: ` +
+        (added.length > 1
+          ? plural(added.length, "run") + "."
+          : `${plural(first.count, "frame")} in ${plural(Math.round(first.seconds), "second")}.`),
+    );
+    return true;
+  }
+  function saveAgain() {
+    if (!unsaved) return true;
+    const stored = add(unsaved.exe, unsaved.runs);
+    if (stored) setUnsaved(undefined);
+    else
+      setMessage(
+        "Storage is full, so your last recording isn’t saved yet. Export your runs, remove some, then try again.",
+      );
+    return stored;
+  }
+  function toRun(measured: Measured, details: Partial<Run>): Run {
+    if (isDuplicate(loadRuns(localStorage, exe), measured))
+      throw Error(
+        "This capture is already in the run history. Tick it there to compare it.",
+      );
+    return {
+      ...measured,
+      side,
+      included: true,
+      scenario: scene.trim(),
+      note: side === "After" ? note.trim() : "",
+      profile: "",
+      at: new Date().toISOString(),
+      source: "Live",
+      setup: {},
+      ...details,
+    };
+  }
+
+  const importFiles = (files: File[]) =>
+    exclusively(async () => {
+      setMessage("Reading your files…");
+      const measured: Measured[] = [];
+      for (const file of files) {
+        if (file.size > LARGEST_FILE_MB * 1024 * 1024)
+          throw Error(`Choose captures smaller than ${LARGEST_FILE_MB} MB.`);
+        const run = measure(decode(await file.arrayBuffer()), exe);
+        if (isDuplicate(measured, run))
+          throw Error("Two of these files hold the same capture.");
+        measured.push(run);
+      }
+      const added = measured.map((run) => toRun(run, { source: "CSV" }));
+      if (!add(exe, added.reverse()))
+        throw Error(
+          "Storage is full, so nothing was imported. Export your runs, remove some, then import again.",
+        );
+    });
+
+  async function capture() {
+    const enter = (next: Step) => setStep({ ...next, since: Date.now() });
+    enter({ phase: "check", seconds: 0 });
+    const progress = new Channel<Step>((next) => {
+      enter(next);
+      if (next.phase === "record") beep(880);
+    });
+    const recording = await invoke<Recording>("capture", { exe, progress });
+    beep(587);
+    const run = measure(recording.csv, exe);
+    if (run.seconds < 0.9 * RECORD_SECONDS)
+      throw Error(
+        `Only ${Math.round(run.seconds)} of ${RECORD_SECONDS} seconds were recorded, so nothing was saved. Keep the game running until the second tone.`,
+      );
+    return toRun(run, { profile, setup: setupOf(recording) });
+  }
+  const record = () =>
+    exclusively(async () => {
+      if (!saveAgain()) return;
+      if (!hasRoom(localStorage, 1))
+        throw Error("Storage is full. Export your runs, then remove some.");
+      setMessage("");
+      setAccount("");
+      setStopping(false);
+      const run = await capture();
+      if (add(exe, [run])) return;
+      setUnsaved({ exe, runs: [run] });
+      throw Error(
+        "Storage is full, so this run isn’t saved yet. Export your runs, remove some, then try again.",
+      );
+    });
+  function cancel() {
+    setStopping(true);
+    invoke("cancel_capture").catch(explain);
+  }
+
+  function startOver() {
+    if (!update(endComparison(runs, new Date().toISOString()))) return;
+    setSide("Before");
+    setNote("");
+    setMessage("");
+  }
+  const nameScene = () =>
+    update(
+      runs.map((run) =>
+        run.included && !run.scenario.trim()
+          ? { ...run, scenario: scene.trim() }
+          : run,
+      ),
+    );
+  function remove(run: Run) {
+    if (update(runs.filter((other) => other !== run))) setRemoved(runs);
+  }
+
+  return {
+    exe,
+    runs,
+    side,
+    setSide,
+    scene,
+    setScene,
+    note,
+    setNote,
+    message,
+    setMessage,
+    account,
+    busy,
+    step,
+    stopping,
+    asked,
+
+    choose,
+    openGame,
+    importFiles,
+    record,
+    cancel,
+    startOver,
+    nameScene,
+    toggle: (run: Run) => update(toggle(runs, run)),
+    remove,
+    undoRemove: removed && (() => update(removed)),
+    saveAgain: unsaved && !busy ? saveAgain : undefined,
+  };
+}
