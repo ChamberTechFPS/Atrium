@@ -55,18 +55,18 @@ const charts = [
 ] as const;
 
 function LiveReadings({ inventory }: { inventory?: Inventory }) {
-  // One entry per second. A missing entry is a failed reading or a pause, and breaks the line.
-  const [series, setSeries] = useState<(Telemetry | undefined)[]>([]);
+  // One entry per second. A failed reading is undefined and a pause is null. Both break the line.
+  const [series, setSeries] = useState<(Telemetry | undefined | null)[]>([]);
   const [paused, setPaused] = useState(false);
   const reading = useWindowVisible() && !paused;
-  const append = (sample?: Telemetry) =>
+  const append = (sample: Telemetry | undefined | null) =>
     setSeries((old) => [...old.slice(1 - samples), sample]);
   usePolling(reading, 1000, () => invoke<Telemetry>("telemetry"), append);
   useEffect(() => {
-    if (!reading) append();
+    if (!reading) append(null);
   }, [reading]);
 
-  const failed = reading && series.length > 0 && !series.at(-1);
+  const failed = reading && series.length > 0 && series.at(-1) === undefined;
   const latest = failed ? undefined : series.filter((sample) => sample).at(-1);
   return (
     <div className="station">
