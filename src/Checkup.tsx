@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Check,
@@ -12,38 +12,30 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { findings } from "./checkup-model.mjs";
-import type { Facts, Finding, Hardware } from "./checkup-model.mjs";
+import type { Finding, Hardware } from "./checkup-model.mjs";
+import type { Atrium } from "./app/useAtrium";
 import "./checkup.css";
 
 type Result = {
   found: Finding[];
-  /** Everything that needed fixing since Atrium opened, so it can say when that's done. */
-  problems: Set<string>;
+  /** Everything that needed fixing since this page opened, so it can say when that's done. */
+  problems: string[];
 };
 type Open = (target: string) => void;
 
 /** The result is undefined during the first check and null when the engine didn't answer. */
-function useCheckup(hw: Hardware) {
-  const [result, setResult] = useState<Result | null>();
-  const check = useCallback(async () => {
-    try {
-      const found = findings(await invoke<Facts>("checkup"), hw);
-      const fixes = found.filter((f) => f.level === "fix").map((f) => f.id);
-      setResult((last) => ({
-        found,
-        problems: new Set([...(last?.problems ?? []), ...fixes]),
-      }));
-    } catch {
-      setResult(null);
-    }
-  }, [hw]);
+function useCheckup({ facts, readFacts }: Atrium, hw: Hardware) {
+  const [problems, setProblems] = useState<string[]>([]);
+  const found = useMemo(() => facts && findings(facts, hw), [facts, hw]);
   useEffect(() => {
-    void check();
-    // People come back here from Windows Settings, or after plugging in the charger.
-    window.addEventListener("focus", check);
-    return () => window.removeEventListener("focus", check);
-  }, [check]);
-  return { result, check };
+    const fixes = (found ?? [])
+      .filter((f) => f.level === "fix")
+      .map((f) => f.id);
+    setProblems((old) => [...new Set([...old, ...fixes])]);
+  }, [found]);
+  // The last answer shows at once, and a new one replaces it.
+  useEffect(() => void readFacts(), []);
+  return found && ({ found, problems } satisfies Result);
 }
 
 const looks = {
@@ -150,19 +142,19 @@ function headline(result: Result | null | undefined, fixes: number) {
 }
 
 /** Finds setup mistakes that hold a PC back more than any setting can win back. Read-only. */
-export function Checkup({ hw, onOpen }: { hw: Hardware; onOpen: Open }) {
-  const { result, check } = useCheckup(hw);
+export function Checkup({ app, hw }: { app: Atrium; hw: Hardware }) {
+  const result = useCheckup(app, hw);
   const [checked, setChecked] = useState(false);
   const found = result?.found ?? [];
   const at = (level: Finding["level"]) =>
     found.filter((f) => f.level === level);
-  const isSolved = (f: Finding) => !!result?.problems.has(f.id);
+  const isSolved = (f: Finding) => !!result?.problems.includes(f.id);
   const fixes = at("fix");
   const rows = [...fixes, ...at("good").filter(isSolved), ...at("consider")];
   const { state, Icon, status } = headline(result, fixes.length);
 
   async function checkAgain() {
-    await check();
+    await app.readFacts();
     setChecked(true);
     setTimeout(() => setChecked(false), 1600);
   }
@@ -181,14 +173,14 @@ export function Checkup({ hw, onOpen }: { hw: Hardware; onOpen: Open }) {
           {status}
         </p>
         {state !== "checking" && (
-          <button className="text" onClick={checkAgain}>
+          <button className="text" disabled={app.busy} onClick={checkAgain}>
             {!result ? "Try again" : checked ? "Checked" : "Check again"}
           </button>
         )}
       </div>
       <div>
         {rows.map((f) => (
-          <Row key={f.id + f.level} finding={f} onOpen={onOpen} />
+          <Row key={f.id + f.level} finding={f} onOpen={app.openNamed} />
         ))}
         <Rest
           passed={at("good").filter((f) => !isSolved(f))}

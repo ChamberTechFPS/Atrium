@@ -104,7 +104,10 @@ async function openApp(browser, errors) {
         refresh: 60,
         maxRefresh: 240,
         builtIn: false,
+        name: "DELL S2721DGF",
+        oneMonitor: true,
       },
+      otherDisplays: [],
       memory: {
         totalGb: 32,
         modules: [stick("DIMM_A2"), stick("DIMM_B2")],
@@ -121,6 +124,7 @@ async function openApp(browser, errors) {
       security: { memoryIntegrity: null },
       hags: false,
       storage: { freeGb: 180, totalGb: 930 },
+      restart: null,
     };
     /** What the inventory says instead, for example { restart: true }. */
     window.pcState = {};
@@ -135,7 +139,7 @@ async function openApp(browser, errors) {
         }
         if (cmd === "scan") return fixture;
         if (cmd === "running") return window.running ?? [];
-        if (cmd === "checkup") return window.facts;
+        if (cmd === "checkup") return structuredClone(window.facts);
         if (cmd === "open_settings") {
           window.settingsPage = args.page;
           return null;

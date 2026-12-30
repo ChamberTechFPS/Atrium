@@ -7,6 +7,7 @@ import {
   protectedBy,
   readProtections,
 } from "../model.mjs";
+import { currentHardware } from "../checkup-model.mjs";
 import { appNames } from "../playbook.mjs";
 import type { SetupResult } from "../Setup";
 import { findDestination } from "./navigation.mjs";
@@ -33,7 +34,7 @@ import type {
   UndoTarget,
   Update,
 } from "./types";
-import { useAwakeSession, useInventory } from "./useBackend";
+import { useAwakeSession, useFacts, useInventory } from "./useBackend";
 import { useProfiles } from "./useProfiles";
 import { useUpdates } from "./useUpdates";
 import { usePolling, useWindowInFront } from "./useWindowActivity";
@@ -60,6 +61,7 @@ function useStored<T>(entry: { read: () => T; write: (value: T) => boolean }) {
 /** The app's state and everything its pages can do with it. */
 export function useAtrium() {
   const [data, setData] = useState<Data>();
+  const [scans, setScans] = useState(0);
   const [scannedAt, setScannedAt] = useState("");
   const [running, setRunning] = useState<string[]>([]);
   const [setup, setSetup] = useState<"first" | "again" | null>(
@@ -89,7 +91,18 @@ export function useAtrium() {
         "Atrium couldn’t save your profiles because its local storage is full. Export a profile to keep it.",
     }),
   );
-  const { inventory, failed: inventoryFailed } = useInventory(data);
+  const {
+    inventory,
+    failed: inventoryFailed,
+    refresh: refreshInventory,
+  } = useInventory(scans);
+  const { facts, read: readFacts } = useFacts(!!data && !busy, (found) => {
+    setData((old) => {
+      const hw = old && currentHardware(old.hw, found);
+      return hw === old?.hw ? old : { ...old!, hw: hw! };
+    });
+    refreshInventory(found);
+  });
   const session = useAwakeSession(!!data);
   const inFront = useWindowInFront();
   const updates = useUpdates(native && !!data && !setup);
@@ -195,6 +208,7 @@ export function useAtrium() {
     const result = await invoke<Data>("scan");
     // Always a new object, so everything derived from the scan is worked out again.
     setData({ ...result });
+    setScans((count) => count + 1);
     if (result.notice) setScanNotice({ message: result.notice });
     setRemindLater(false);
     setScannedAt(
@@ -570,6 +584,8 @@ export function useAtrium() {
 
     inventory,
     inventoryFailed,
+    facts,
+    readFacts,
     session,
 
     rescan,

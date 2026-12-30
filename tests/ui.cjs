@@ -384,11 +384,16 @@ async function playbookFlow(page) {
     await view("Trusted sessions");
     await click("Save trusted session");
     await page.getByText("Trusted session saved locally.").waitFor();
-    await page.evaluate(() => (window.example.hw.refresh = 120));
+    /** A scan and the check-up's own read say the same about the screen. */
+    const setRate = (hz) =>
+      page.evaluate((hz) => {
+        window.example.hw.refresh = window.facts.display.refresh = hz;
+      }, hz);
+    await setRate(120);
     await click("Rescan now");
     await page.getByText("120 Hz", { exact: true }).waitFor();
     await shot("trusted7");
-    await page.evaluate(() => (window.example.hw.refresh = 240));
+    await setRate(240);
     await click("Rescan now");
     await page.getByLabel("Search Atrium").fill("Windows Game Mode");
     await page.getByLabel("Search Atrium").press("Enter");

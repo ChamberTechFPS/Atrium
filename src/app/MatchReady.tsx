@@ -143,8 +143,9 @@ export function MatchReady({ app, data }: { app: Atrium; data: Data }) {
                   : open + " things need a look"}
             </strong>
             <p>
-              Rescan after a change. These checks can’t tell whether an
-              anti-cheat will accept your PC.
+              The display and restart checks update when you come back to
+              Atrium. Rescan after other changes. These checks can’t tell
+              whether an anti-cheat will accept your PC.
             </p>
           </span>
           {playable.length ? (
