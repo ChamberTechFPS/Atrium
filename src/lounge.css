@@ -269,6 +269,29 @@ path.roomSun {
   background: var(--hover);
 }
 
+/* Where to start, for a first visit. */
+.whereToStart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  padding: 22px 0;
+  border-top: 1px solid var(--border);
+}
+.whereToStart .grow {
+  flex: 1 1 280px;
+}
+.whereToStart h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.whereToStart p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .profileStrip {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -337,6 +360,10 @@ path.roomSun {
   padding: 34px 0;
   border-top: 1px solid var(--border);
 }
+#checkup-title {
+  outline: none;
+  scroll-margin-top: calc(var(--nav-height) + 24px);
+}
 .loungeSection h2 {
   margin: 0;
   font: 400 22px/1.25 var(--display);
@@ -378,6 +405,9 @@ path.roomSun {
 }
 .lounge .line small {
   font-size: 13px;
+}
+/* A verified or refused change keeps the colour it has in History. */
+.lounge .line small:not(.good, .attention) {
   color: var(--muted);
 }
 .desktop .lounge .panel {
@@ -433,8 +463,10 @@ path.roomSun {
   color: var(--ink);
 }
 .desktop .lounge .hardwareStrip > span {
+  min-width: 0;
   padding: 0;
   border: 0;
+  overflow-wrap: anywhere;
 }
 .desktop .lounge .hardwareStrip > svg {
   display: block;

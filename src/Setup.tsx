@@ -20,12 +20,14 @@ import {
   esportsRules,
   esportsSummary,
   features,
+  readAnswers,
   recommend,
   summarize,
   symptoms,
 } from "./recommend.mjs";
 import { byEvidence } from "./evidence.mjs";
 import { EvidenceCounts, EvidenceIcon } from "./EvidenceTag";
+import { stored } from "./app/storage.mjs";
 import type { Data } from "./main";
 import "./setup.css";
 
@@ -39,6 +41,7 @@ const defaults: Record<string, string> = Object.fromEntries(
 );
 
 export type SetupResult = {
+  answers: Record<string, string>;
   rules: Record<string, string>;
   oled: string;
   esports: boolean;
@@ -101,10 +104,11 @@ export function Setup({
   const [step, setStep] = useState(0);
   const [reading, busy] = useState(false),
     [error, fail] = useState("");
-  const [answers, setAnswers] = useState<Record<string, string>>({
+  const [answers, setAnswers] = useState<Record<string, string>>(() => ({
     ...defaults,
+    ...readAnswers(stored.setupAnswers.read()),
     oled,
-  });
+  }));
   const [auto, watch] = useState(detect);
   const [esports, preset] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -193,6 +197,7 @@ export function Setup({
   const summary = summarize(data.windows, rules);
   const submit = (review: boolean) =>
     finish({
+      answers,
       rules: personalized.rules,
       oled: answers.oled,
       detect: auto,
@@ -435,13 +440,7 @@ export function Setup({
             </>
           )}
           <div className="wizActions">
-            <button
-              className="text"
-              onClick={() => {
-                preset(false);
-                setStep(step - 1);
-              }}
-            >
+            <button className="text" onClick={() => setStep(step - 1)}>
               <ArrowLeft />
               Back
             </button>

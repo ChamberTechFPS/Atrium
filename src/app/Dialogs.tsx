@@ -42,6 +42,8 @@ export function Dialogs({
       return <ImportDialog app={app} profile={dialog.profile} />;
     case "hardware":
       return <HardwareDialog app={app} />;
+    case "restart":
+      return <RestartDialog app={app} />;
     case "studio":
       return (
         <Modal
@@ -89,6 +91,29 @@ function UndoDialog({ app, target }: { app: Atrium; target: UndoTarget }) {
       <button className="primary" onClick={() => app.undo(target)}>
         Restore
       </button>
+    </Modal>
+  );
+}
+
+/** What waits for a restart. The restart itself stays with the person at the PC. */
+function RestartDialog({ app }: { app: Atrium }) {
+  const names = app.awaitingRestart;
+  return (
+    <Modal title="Restart to finish" close={app.closeDialog}>
+      <p>
+        Atrium wrote {names.length === 1 ? "this setting" : "these settings"},
+        but Windows only starts using {names.length === 1 ? "it" : "them"} after
+        a restart. Restart before you test a game.
+      </p>
+      <ul className="removeList">
+        {names.map((name) => (
+          <li key={name}>{name}</li>
+        ))}
+      </ul>
+      <p>
+        Save your work, then choose Restart in the Start menu. Shut down isn’t
+        enough while Fast Startup is on.
+      </p>
     </Modal>
   );
 }

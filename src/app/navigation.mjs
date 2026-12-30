@@ -126,6 +126,20 @@ export const inTopic = (topic, row) =>
 export const destinations = [
   { name: "Home", aliases: ["Dashboard"], open: { page: "home" } },
   {
+    name: "PC check-up",
+    parent: "Home",
+    aliases: [
+      "Checkup",
+      "Refresh rate",
+      "XMP",
+      "EXPO",
+      "Memory speed",
+      "Graphics driver",
+    ],
+    open: { page: "home", section: "checkup" },
+  },
+  { name: "Changed back", parent: "Home", open: { page: "home" } },
+  {
     name: "Playbook",
     aliases: [
       "Set up Windows",
@@ -163,7 +177,11 @@ export const destinations = [
     aliases: ["Test results", "Performance history", "Before and after"],
     open: { page: "replay" },
   },
-  { name: "Benchmark", open: { page: "benchmark" } },
+  {
+    name: "Benchmark",
+    aliases: ["FPS", "Frame rate", "1% low", "Stutter"],
+    open: { page: "benchmark" },
+  },
   {
     name: "Run history",
     parent: "Benchmark",
@@ -194,7 +212,7 @@ export const destinations = [
   {
     name: "Recovery",
     parent: "History",
-    aliases: ["Undo", "Backups", "Restore originals"],
+    aliases: ["Undo", "Restore settings", "Backups", "Restore originals"],
     open: { page: "history" },
   },
   {

@@ -127,7 +127,8 @@ label:hover,
 select:hover {
   background: var(--hover);
 }
-button:disabled {
+button:disabled,
+label:has(> input[type="file"].visuallyHidden:disabled) {
   opacity: 0.45;
   cursor: default;
 }

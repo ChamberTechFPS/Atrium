@@ -25,7 +25,7 @@
  * @property {boolean} xmp Sold with an XMP or EXPO profile.
  */
 /** @typedef {{ device?: string, gpus: { name: string }[] }} Hardware */
-/** @typedef {Facts & { hw: Hardware, now: Date }} PC */
+/** @typedef {Facts & { hw: Hardware, now: Date, integrityOffByChoice: boolean }} PC */
 /** @typedef {"fix" | "consider" | "good" | "unknown"} Level */
 /**
  * A page of Windows Settings that `open_settings` knows, or a place inside Atrium.
@@ -363,13 +363,15 @@ function driverAge({ gpu, now }) {
 }
 
 /** @param {PC} pc */
-function memoryIntegrity({ security }) {
+function memoryIntegrity({ security, integrityOffByChoice }) {
   const why =
     "It keeps harmful drivers out of Windows, and some anti-cheat asks for it. It can cost some performance in CPU-heavy games.";
   switch (security.memoryIntegrity) {
     case true:
       return good("Memory Integrity is on", why);
     case false:
+      if (integrityOffByChoice)
+        return good("Memory Integrity is off, as you chose", why);
       return consider(
         "Memory Integrity is off",
         why,
@@ -403,10 +405,17 @@ const checks = [
  * What to tell the player: problems first, each level in order of impact.
  * @param {Facts} facts
  * @param {Hardware} hw
+ * @param {Date} [now]
+ * @param {boolean} [integrityOffByChoice] The Playbook answers ask for Memory Integrity to be off.
  * @returns {Finding[]}
  */
-export function findings(facts, hw, now = new Date()) {
-  const pc = { ...facts, hw, now };
+export function findings(
+  facts,
+  hw,
+  now = new Date(),
+  integrityOffByChoice = false,
+) {
+  const pc = { ...facts, hw, now, integrityOffByChoice };
   return checks
     .flatMap(([id, check]) => {
       const result = check(pc);

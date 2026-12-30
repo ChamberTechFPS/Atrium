@@ -26,6 +26,9 @@ pub struct Specs {
     pub os: Option<String>,
     /// e.g. "24H2 · build 26100".
     pub os_version: Option<String>,
+    /// When Windows last really started, in Unix seconds. Shut down with Fast Startup on only
+    /// hibernates the kernel, so it doesn't count, and it doesn't finish pending changes either.
+    pub booted_at: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -87,6 +90,15 @@ fn iso_date(date: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// The clock when Windows started, from how long it has been running.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn boot_time(now: std::time::SystemTime, uptime_ms: u64) -> Option<u64> {
+    now.checked_sub(std::time::Duration::from_millis(uptime_ms))?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|since| since.as_secs())
 }
 
 /// Windows 11 still calls itself Windows 10 in the registry; the build number tells them apart.
@@ -264,6 +276,10 @@ pub fn read() -> Specs {
         board_maker: text(BIOS, "BaseBoardManufacturer"),
         os: build.map(|b| os_name(b, text(NT, "EditionID").as_deref())),
         os_version,
+        // SAFETY: takes nothing and only returns a number.
+        booted_at: boot_time(std::time::SystemTime::now(), unsafe {
+            windows_sys::Win32::System::SystemInformation::GetTickCount64()
+        }),
     }
 }
 
@@ -306,6 +322,15 @@ mod tests {
             "32.0.12033.1030"
         );
         assert_eq!(driver_label("NVIDIA GeForce RTX 4070", "odd"), "odd");
+    }
+
+    #[test]
+    fn the_boot_time_is_the_clock_minus_the_uptime() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        assert_eq!(boot_time(now, 90_500), Some(1_799_999_909));
+        // A clock that was never set can't say when Windows started.
+        assert_eq!(boot_time(UNIX_EPOCH, 1), None);
     }
 
     #[test]

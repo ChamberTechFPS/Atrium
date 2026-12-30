@@ -11,6 +11,7 @@ import {
   RefreshCw,
   TriangleAlert,
 } from "lucide-react";
+import { stored } from "./app/storage.mjs";
 import { findings } from "./checkup-model.mjs";
 import type { Facts, Finding, Hardware } from "./checkup-model.mjs";
 import "./checkup.css";
@@ -27,7 +28,12 @@ function useCheckup(hw: Hardware) {
   const [result, setResult] = useState<Result | null>();
   const check = useCallback(async () => {
     try {
-      const found = findings(await invoke<Facts>("checkup"), hw);
+      const found = findings(
+        await invoke<Facts>("checkup"),
+        hw,
+        new Date(),
+        stored.playbook.read()?.vbs === true,
+      );
       const fixes = found.filter((f) => f.level === "fix").map((f) => f.id);
       setResult((last) => ({
         found,

@@ -996,15 +996,50 @@ async function playbookFlow(page) {
         r.now = r.want;
         r.supported = !!r.want;
       });
-      fixture.hw.cpu = "A very long processor name with many additional words";
+      // Long words as well as long names, because only a word that breaks needs its own rule.
+      fixture.hw.cpu =
+        "A very long processor name with " + "Processor".repeat(16);
       fixture.hw.gpus[0].name =
-        "A long graphics card name with a lot of characters";
+        "A long graphics card name with " + "Graphics".repeat(18);
       fixture.hw.refresh = 540;
       fixture.hw.width = 3840;
       fixture.hw.height = 2160;
     });
     await click("Rescan");
     await page.getByText("Scan complete.").click();
+    /** Every hardware name stays inside the window and its own row. */
+    const namesFit = async (where) => {
+      for (const width of [1280, 960]) {
+        await page.setViewportSize({ width, height: 680 });
+        const names = page.locator(where).getByText(/(Processor|Graphics){9}/);
+        await names.nth(1).waitFor();
+        const cut = await names.evaluateAll(
+          (all) =>
+            all.filter((el) => {
+              const { left, right } = el.getBoundingClientRect();
+              return (
+                left < 0 ||
+                right > innerWidth ||
+                el.scrollWidth > el.clientWidth + 1
+              );
+            }).length,
+        );
+        assert.equal(cut, 0, where + " cuts off names at " + width);
+        assert.ok(
+          await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+          where + " scrolls sideways at " + width,
+        );
+      }
+    };
+    await namesFit(".hardwareStrip");
+    await click("View system details");
+    await namesFit("dialog .facts");
+    await click("Close");
+    await click("Personalize");
+    await click("Scan my PC");
+    await namesFit(".rigSpecs");
+    await click("Cancel setup");
+    await home();
     // The last test would still name a game, so this PC has none.
     await page.evaluate(() => {
       for (const key of Object.keys(localStorage))

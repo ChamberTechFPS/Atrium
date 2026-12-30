@@ -7,8 +7,9 @@ import {
   RotateCcw,
   TrendingDown,
   TrendingUp,
+  X,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Checkup } from "../Checkup";
 import "../lounge.css";
 import { Explain } from "../Proof";
@@ -440,6 +441,48 @@ function ProfileStrip({ app, data }: { app: Atrium; data: Data }) {
   );
 }
 
+/** One line for someone who hasn't started yet. The first answer, change or "no thanks" ends it. */
+function WhereToStart({ app, data }: { app: Atrium; data: Data }) {
+  const [done, setDone] = useState(stored.startTipDone.read);
+  const started =
+    data.history.length > 0 ||
+    !!stored.playbook.read() ||
+    app.profiles.profiles.some(({ preset }) => preset === "personal");
+  if (done || started) return null;
+  return (
+    <section className="whereToStart" aria-labelledby="start-title">
+      <div className="grow">
+        <h2 id="start-title">Not sure where to start?</h2>
+        <p>
+          Answer the Playbook questions, or let Atrium suggest a small profile
+          for this PC. You review every change first.
+        </p>
+      </div>
+      <div className="actions">
+        <button
+          className="quiet"
+          onClick={() => app.navigate({ page: "playbook" })}
+        >
+          Answer the Playbook questions
+        </button>
+        <button className="text" disabled={app.busy} onClick={app.startSetup}>
+          Suggest a profile
+        </button>
+        <button
+          className="text"
+          aria-label="Dismiss this tip"
+          onClick={() => {
+            stored.startTipDone.write(true);
+            setDone(true);
+          }}
+        >
+          <X />
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** A heading on the left and its rows on the right. */
 function Section({
   title,
@@ -564,11 +607,22 @@ function Shortcuts({ app, hw }: { app: Atrium; hw: Hardware }) {
 }
 
 export function Home({ app, data }: { app: Atrium; data: Data }) {
+  const { route } = app;
+  const toCheckup = route.page === "home" && route.section === "checkup";
+  // Search can ask for the check-up, which sits below the first screen.
+  useEffect(() => {
+    if (!toCheckup) return;
+    const title = document.getElementById("checkup-title")!;
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    title.scrollIntoView();
+  }, [toCheckup]);
   return (
     <div className="lounge">
       <h1 className="visuallyHidden">Home</h1>
       <ChangedBack app={app} />
       <Hero app={app} hw={data.hw} />
+      <WhereToStart app={app} data={data} />
       <ProfileStrip app={app} data={data} />
       <Checkup hw={data.hw} onOpen={app.openNamed} />
       <ThisPC app={app} hw={data.hw} />

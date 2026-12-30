@@ -17,6 +17,7 @@ import {
   errorText,
   ReadableError,
 } from "./problems.mjs";
+import { awaitingRestart } from "./restart.mjs";
 import { countSettings, windowsCatalog } from "./settingText";
 import { stored } from "./storage.mjs";
 import type {
@@ -79,6 +80,8 @@ export function useAtrium() {
   const [practice, setPractice] = useState<{ game?: string; done: string[] }>({
     done: [],
   });
+  // Where someone left the Playbook questions. A new launch starts at the first one again.
+  const [playbookStep, setPlaybookStep] = useState(0);
   const [protections, setProtections] = useState<string[]>(readProtections);
   const [selectedGame, setSelectedGame] = useStored(stored.selectedGame);
   const [pinnedGames, setPinnedGames] = useStored(stored.pinnedGames);
@@ -233,12 +236,19 @@ export function useAtrium() {
       setNotice(describeProblem(error, action)),
     );
   }
+  const setupOpen = useRef(false);
+  useEffect(() => {
+    setupOpen.current = !!setup;
+  }, [setup]);
   /** Rescans for a page that shows failures itself. Rejects with text that is safe to print. */
   async function rescan() {
     try {
       await exclusively(scan);
     } catch (error) {
-      throw new ReadableError(describeProblem(error, "scan"));
+      const problem = describeProblem(error, "scan");
+      // Setup can be left through the logo while it scans, and then it can't show this any more.
+      if (setup && !setupOpen.current) setNotice(problem);
+      throw new ReadableError(problem);
     }
   }
   const rescanWithNotice = () =>
@@ -287,6 +297,11 @@ export function useAtrium() {
       const newest = fresh.history[0];
       const session = newest?.at === lastSession ? undefined : newest;
       if (failure !== undefined && !session) throw failure;
+      // Someone who already uses Atrium doesn't need the first-run welcome again.
+      if (session) {
+        stored.setupComplete.write(true);
+        stored.startTipDone.write(true);
+      }
       setOutcome(applyOutcome({ items, session, warnings }));
     });
   }
@@ -358,8 +373,12 @@ export function useAtrium() {
       message: `${name} is now the active profile. Nothing changes on this PC until you review and apply it.`,
     });
   }
-  const readProfile = (file: File) =>
-    run("profile", async () => {
+  /**
+   * Opens the review of a profile file. Returns what is wrong with a file it can't read, so the
+   * dialog that asked can show it. It touches nothing on the PC, so it also works during a job.
+   */
+  async function readProfile(file: File): Promise<Notice | undefined> {
+    try {
       if (file.size > 100_000)
         throw new ReadableError({
           message:
@@ -367,7 +386,10 @@ export function useAtrium() {
         });
       const profile = parseProfile(JSON.parse(await file.text()));
       setDialog({ kind: "import", profile });
-    });
+    } catch (error) {
+      return describeProblem(error, "profile");
+    }
+  }
   const installCatalog = (files: File[]) =>
     run("catalog", async () => {
       const content = files.find((file) => file.name.endsWith(".json"));
@@ -470,6 +492,7 @@ export function useAtrium() {
   /** Saves the Playbook answers as a profile and opens the review of what it would change. */
   function reviewPlaybook(rules: Rules) {
     profiles.savePlaybook(rules);
+    stored.setupComplete.write(true);
     setDialog({ kind: "review", scope: "windows" });
   }
 
@@ -482,6 +505,7 @@ export function useAtrium() {
   function finishSetup(result: SetupResult) {
     profiles.saveSetup(result);
     setDetectGames(result.detect);
+    stored.setupAnswers.write(result.answers);
     stored.setupComplete.write(true);
     setSetup(null);
     navigate({ page: result.review ? "windows" : "home" });
@@ -549,6 +573,11 @@ export function useAtrium() {
     remindLater,
     setRemindLater,
 
+    awaitingRestart: useMemo(
+      () => awaitingRestart(data?.history ?? [], data?.hw.bootedAt),
+      [data],
+    ),
+
     games,
     game,
     isRunning,
@@ -567,6 +596,9 @@ export function useAtrium() {
     practiceDone: practice.game === game?.slug ? practice.done : [],
     setPracticeDone: (done: string[]) =>
       setPractice({ game: game?.slug, done }),
+
+    playbookStep,
+    setPlaybookStep,
 
     inventory,
     inventoryFailed,
