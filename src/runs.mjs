@@ -169,12 +169,23 @@ export function beforeNext(runs, ticked) {
   );
 }
 
-/** Ticks or unticks a run. One that never was in a test is remembered as left out. */
+/**
+ * Ticks or unticks a run. One that never was in a test is remembered as left out. A run and its
+ * copy are the same measurement, so only one of them can count at a time.
+ */
 export function toggle(runs, run) {
-  const { skipped, ...rest } = run;
-  const next = { ...rest, included: !run.included };
-  if (run.included && !run.tests) next.skipped = true;
-  return beforeNext(runs, run).map((other) => (other === run ? next : other));
+  const flip = (one) => {
+    const { skipped, ...rest } = one;
+    const next = { ...rest, included: !one.included };
+    if (one.included && !one.tests) next.skipped = true;
+    return next;
+  };
+  return beforeNext(runs, run).map((other) =>
+    other === run ||
+    (!run.included && other.included && isDuplicate([run], other))
+      ? flip(other)
+      : other,
+  );
 }
 
 /**
@@ -218,6 +229,66 @@ export function loadRuns(storage, exe) {
   );
 }
 
+/**
+ * Saves the runs of one game. False when storage is full.
+ * @param {Pick<Storage, "setItem">} storage @param {string} exe @param {object[]} runs
+ */
+export function saveRuns(storage, exe, runs) {
+  try {
+    storage.setItem("runs7/" + exe.toLowerCase(), JSON.stringify(runs));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** One saved run takes about this many characters, most of them for its frame times. */
+const RUN_SIZE = 6000;
+/**
+ * Whether this many more runs fit. Asked before a recording, so nobody plays a scene for nothing.
+ * @param {Pick<Storage, "setItem" | "removeItem">} storage @param {number} count
+ */
+export function hasRoom(storage, count) {
+  const key = "room for runs";
+  try {
+    storage.setItem(key, "x".repeat(count * RUN_SIZE));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    storage.removeItem(key);
+  }
+}
+
+/** Older versions saved the date as text in the language of the PC. @param {string} at */
+export const when = (at) =>
+  /^\d{4}-\d\d-\d\dT/.test(at)
+    ? new Date(at).toLocaleString([], {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : at;
+
+/**
+ * What decides whether a recorded run may be compared with another. All of it was read during the
+ * recording, because a driver or a refresh rate can change while Atrium is open.
+ * @param {import("./useRecorder").Recording} recording
+ */
+export function setupOf(recording) {
+  const { width, height, gameBuild, gameChanged } = recording;
+  return {
+    resolution: width ? `${width} × ${height}` : undefined,
+    refresh: recording.refresh || undefined,
+    driver: recording.driver || undefined,
+    windows: recording.windows || undefined,
+    game: gameBuild
+      ? "Steam build " + gameBuild
+      : gameChanged
+        ? "game files from " + when(new Date(gameChanged * 1000).toISOString())
+        : undefined,
+  };
+}
+
 /** Every game with saved runs, by lowercase process name. @param {string[]} keys */
 export const gamesWithRuns = (keys) => [
   ...new Set(
@@ -233,4 +304,20 @@ export function endComparison(runs, id) {
     const { skipped, ...rest } = run;
     return skipped ? { ...rest, aside: [...(run.aside ?? []), id] } : run;
   });
+}
+
+/**
+ * Closes the open comparison like `endComparison` and opens the next one with copies of its after
+ * runs as the before runs. The runs of the closed test stay as they are.
+ */
+export function keepChange(runs, id) {
+  const copies = runs
+    .filter((run) => run.included && run.side === "After")
+    .map(({ tests, aside, skipped, ...run }) => ({
+      ...run,
+      side: "Before",
+      note: "",
+      reused: true,
+    }));
+  return [...copies, ...endComparison(runs, id)];
 }

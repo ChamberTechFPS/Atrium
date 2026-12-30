@@ -210,6 +210,7 @@ export function resultText({ test, game, pc, settings }) {
     line("Average", "fps", result.average),
     line("1% low", "low", result.smoothness),
     `Runs: ${before.length} before, ${after.length} after, ${seconds} seconds each`,
+    result.earlier,
     `Scene: ${known(runs, (run) => run.scenario.trim())}`,
     note && `Note: ${note}`,
     settings.length && `Changed in Atrium: ${settings.join("; ")}`,

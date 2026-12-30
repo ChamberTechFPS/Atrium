@@ -14,6 +14,8 @@ import {
   gamesWithRuns,
   groupOldRuns,
   beforeNext,
+  isDuplicate,
+  keepChange,
   loadRuns,
   toggle,
 } from "../src/runs.mjs";
@@ -327,4 +329,58 @@ test("the run limit removes whole tests and never a run in use", () => {
   const tests = testsOf("cs2.exe", dropOldTests([...more, ...shared], 40));
   assert.equal(tests.find(({ id }) => id === "cs2.exe/t6").before.length, 6);
   assert.ok(!tests.some(({ id }) => id === "cs2.exe/t0"));
+});
+test("a kept change starts the next test with copies and leaves the finished one alone", () => {
+  const open = stored(...trio(0, { included: true, note: "Game Mode" }));
+  const finished = testsOf("cs2.exe", endComparison(open, "a"))[0];
+  let runs = keepChange(open, "a");
+  assert.deepEqual(shape(runs), [
+    ["open", 3, 0, 0],
+    ["finished", 3, 3, 0],
+  ]);
+  const same = () =>
+    assert.deepEqual(
+      testsOf("cs2.exe", runs).find(({ id }) => id === "cs2.exe/a"),
+      finished,
+    );
+  same();
+  // The same capture is still refused, whether it is the original or the copy.
+  for (const run of runs) assert.ok(isDuplicate(runs, { ...run }));
+  runs = [
+    ...stored(
+      run("After", 230, 20, { included: true }),
+      run("After", 231, 21, { included: true }),
+      run("After", 232, 22, { included: true }),
+    ),
+    ...runs,
+  ];
+  const [next] = testsOf("cs2.exe", runs);
+  assert.match(next.result.headline, /^Faster and smoother/);
+  assert.match(next.result.earlier, /earlier test/);
+  assert.equal(finished.result.earlier, "");
+  // Only what was applied after the copied runs were recorded belongs to this test.
+  assert.equal(
+    changesBetween(next, [session(15), session(2)]).sessions.length,
+    1,
+  );
+  const pc = { cpu: "", ramGb: 0, gpus: [] };
+  const text = resultText({ test: next, game: "", pc, settings: [] });
+  assert.match(text, /The before runs are the after runs of an earlier test\./);
+  runs = endComparison(runs, "b");
+  same();
+  assert.deepEqual(shape(runs), Array(2).fill(["finished", 3, 3, 0]));
+  assert.match(testsOf("cs2.exe", runs)[0].result.earlier, /earlier test/);
+  // Without its original, a copy keeps its own test whole.
+  assert.deepEqual(shape(dropOldTests(runs, 6)), [["finished", 3, 3, 0]]);
+});
+test("a run and its copy never count in the same comparison", () => {
+  const open = stored(...trio(0, { included: true }));
+  const runs = keepChange(open, "a");
+  const original = runs.find((r) => r.side === "After");
+  const ticked = toggle(runs, original);
+  assert.deepEqual(shape(ticked)[0], ["open", 2, 1, 1]);
+  assert.equal(
+    ticked.filter((r) => r.included && isDuplicate([original], r)).length,
+    1,
+  );
 });

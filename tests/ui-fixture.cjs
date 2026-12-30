@@ -212,19 +212,36 @@ async function openApp(browser, errors) {
         }
         if (cmd === "session_status") return "";
         if (cmd === "capture") {
-          const { refuse, csv } = window.captures.shift();
+          const { refuse, csv, hold, ...setup } = window.captures.shift();
           args.progress.onmessage({ phase: "record", seconds: 30 });
+          // A test can keep a recording going and end it when it likes.
+          if (hold)
+            await new Promise((finish, stop) => {
+              window.finishCapture = finish;
+              window.stopCapture = stop;
+            });
           if (refuse) throw refuse;
           return {
             csv,
             width: 2560,
             height: 1440,
+            refresh: 240,
+            driver: "560.09",
+            windows: "24H2",
             gameBuild: "123",
             gameChanged: null,
+            ...setup,
           };
         }
+        if (cmd === "cancel_capture") {
+          window.stopCapture?.({ kind: "cancelled" });
+          return null;
+        }
+        if (cmd === "recording_access" && window.access) return window.access;
         if (cmd === "telemetry") {
           window.reads = (window.reads ?? 0) + 1;
+          await new Promise((done) => setTimeout(done, window.readTime ?? 0));
+          if (window.failRead) throw "No readings.";
           return {
             cpu: 25,
             memory: 42,

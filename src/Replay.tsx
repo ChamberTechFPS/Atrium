@@ -301,6 +301,7 @@ function Summary({ test: { result, origin } }: { test: Test }) {
     <>
       {unclear && <p>{result.detail}</p>}
       {result.note && <p>{result.note}</p>}
+      {result.earlier && <p>{result.earlier}</p>}
     </>
   );
 }
@@ -631,6 +632,7 @@ function Conditions({ app, test }: { app: Atrium; test: Test }) {
     [
       "Test",
       origins[test.origin] +
+        (test.result.earlier ? ". " + test.result.earlier.slice(0, -1) : "") +
         (test.leftOut
           ? `. ${plural(test.leftOut, "run")} left out by you`
           : ""),

@@ -8,6 +8,12 @@
   --gain: var(--good);
   --loss: var(--warn);
 }
+.recorderChip {
+  display: contents;
+}
+.deskbar .recorderChip [data-failed] {
+  color: var(--warn);
+}
 .lab7 {
   display: grid;
   gap: 44px;
@@ -198,6 +204,17 @@
 }
 .labRecorder [role="status"]:not(strong) {
   color: var(--ink);
+}
+.lab7 .labChanged {
+  margin-top: 14px;
+  color: var(--slow);
+}
+.labAgain {
+  margin-top: 12px;
+}
+.labGuide [role="status"] {
+  display: block;
+  margin-top: 6px;
 }
 .labRecorder > small {
   margin-top: 18px;

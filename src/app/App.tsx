@@ -11,6 +11,8 @@ import { Replay } from "../Replay";
 import { Setup } from "../Setup";
 import { useAppearance } from "../Studio";
 import { Support } from "../Support";
+import { gameName } from "../tested-games.mjs";
+import { useRecorder, type Recorder } from "../useRecorder";
 import { homeReady } from "./Arrival";
 import { Dialogs } from "./Dialogs";
 import { Finder } from "./Finder";
@@ -27,7 +29,7 @@ import { ResultsPanel } from "./ResultsPanel";
 import { SettingsPage } from "./SettingsPage";
 import { Sidebar } from "./Sidebar";
 import { stored } from "./storage.mjs";
-import type { Data } from "./types";
+import type { Data, Route } from "./types";
 import { useAtrium, type Atrium } from "./useAtrium";
 import { WindowsPage } from "./WindowsPage";
 
@@ -39,10 +41,7 @@ function useHeadingFocus(visit: number) {
     seen.current = visit;
     // Tabs, results and dialogs have already placed the focus themselves.
     if (document.activeElement !== document.body) return;
-    // Benchmark stays mounted while other pages are open, so its heading can be hidden.
-    const heading = [...document.querySelectorAll<HTMLElement>("main h1")].find(
-      (h1) => h1.checkVisibility(),
-    );
+    const heading = document.querySelector<HTMLElement>("main h1");
     if (!heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
@@ -64,6 +63,7 @@ function useNarrow() {
 
 export function App() {
   const app = useAtrium();
+  const recorder = useRecorder(app.profiles.active.name, app.data?.hw);
   const appearance = useAppearance(
     app.visit,
     app.setup ? "home" : app.route.page,
@@ -102,7 +102,7 @@ export function App() {
   if (!app.data) return <FirstScan app={app} brand={brand} />;
   return (
     <>
-      <Shell app={app} data={app.data} brand={brand} />
+      <Shell app={app} data={app.data} brand={brand} recorder={recorder} />
       {dialogs}
     </>
   );
@@ -136,10 +136,12 @@ function Shell({
   app,
   data,
   brand,
+  recorder,
 }: {
   app: Atrium;
   data: Data;
   brand: ReactNode;
+  recorder: Recorder;
 }) {
   const [wideCompact, setWideCompact] = useState(stored.compactSidebar.read);
   const [narrowCompact, setNarrowCompact] = useState(true);
@@ -178,6 +180,7 @@ function Shell({
             <span>Restart to finish</span>
           </button>
         )}
+        <RecorderChip app={app} recorder={recorder} />
         {app.updates.offer && (
           <button
             className="updateChip"
@@ -203,14 +206,49 @@ function Shell({
         {app.outcome && <ResultsPanel app={app} outcome={app.outcome} />}
         <NoticeBar notice={app.scanNotice} dismiss={app.dismissScanNotice} />
         <NoticeBar notice={app.notice} dismiss={app.dismissNotice} />
-        <BenchmarkPage app={app} data={data} />
-        <Page key={app.visit} app={app} data={data} />
+        <Page key={app.visit} app={app} data={data} recorder={recorder} />
       </main>
     </div>
   );
 }
 
-function Page({ app, data }: { app: Atrium; data: Data }) {
+/** What the recorder is doing, on every page, and then how it went. Benchmark itself says more. */
+function RecorderChip({ app, recorder }: { app: Atrium; recorder: Recorder }) {
+  const { step, result, dismissResult } = recorder;
+  const here = app.route.page === "benchmark";
+  useEffect(() => {
+    if (here && result) dismissResult();
+  }, [here, result]);
+  const game = gameName(recorder.exe);
+  const text = step
+    ? step.phase === "pause"
+      ? "Next recording soon"
+      : (step.phase === "switch" ? "Switch to " : "Recording ") + game
+    : !here && result?.text;
+  return (
+    <span className="recorderChip" role={here ? undefined : "status"}>
+      {text && (
+        <button
+          className="liveChip"
+          data-failed={(!step && result?.failed) || undefined}
+          onClick={() => app.navigate({ page: "benchmark" })}
+        >
+          {text}
+        </button>
+      )}
+    </span>
+  );
+}
+
+function Page({
+  app,
+  data,
+  recorder,
+}: {
+  app: Atrium;
+  data: Data;
+  recorder: Recorder;
+}) {
   const { route } = app;
   switch (route.page) {
     case "home":
@@ -234,22 +272,28 @@ function Page({ app, data }: { app: Atrium; data: Data }) {
     case "replay":
       return <Replay app={app} data={data} selected={route.test} />;
     case "benchmark":
-      return null;
+      return <BenchmarkPage app={app} route={route} recorder={recorder} />;
   }
 }
 
-/** Stays mounted after its first visit, so a capture keeps running while other pages are open. */
-function BenchmarkPage({ app, data }: { app: Atrium; data: Data }) {
-  const { route, visit } = app;
-  const open = route.page === "benchmark";
-  const [visited, setVisited] = useState(open);
-  if (open && !visited) setVisited(true);
-  const showHistory = open && route.section === "history";
+function BenchmarkPage({
+  app,
+  route,
+  recorder,
+}: {
+  app: Atrium;
+  route: Extract<Route, { page: "benchmark" }>;
+  recorder: Recorder;
+}) {
+  // Every visit builds the page again, so this runs once per visit.
   useEffect(() => {
-    if (showHistory) document.getElementById("lab-history")?.scrollIntoView();
-  }, [showHistory, visit]);
+    void recorder.checkAccess();
+    if (route.exe) recorder.openGame(route.exe);
+    if (route.section === "history")
+      document.getElementById("lab-history")?.scrollIntoView();
+  }, []);
   return (
-    <div hidden={!open}>
+    <>
       <PageHeader title="Benchmark">
         <button
           className="text"
@@ -260,15 +304,10 @@ function BenchmarkPage({ app, data }: { app: Atrium; data: Data }) {
           Run history
         </button>
       </PageHeader>
-      {(open || visited) && (
-        <Benchmark
-          data={data}
-          profile={app.profiles.active.name}
-          open={open ? route.exe : undefined}
-          visit={visit}
-          seeReplay={(test) => app.navigate({ page: "replay", test })}
-        />
-      )}
-    </div>
+      <Benchmark
+        recorder={recorder}
+        seeReplay={(test) => app.navigate({ page: "replay", test })}
+      />
+    </>
   );
 }

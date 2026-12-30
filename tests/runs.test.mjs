@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isDuplicate, leftOut, restore } from "../src/runs.mjs";
+import {
+  hasRoom,
+  isDuplicate,
+  leftOut,
+  restore,
+  saveRuns,
+  setupOf,
+} from "../src/runs.mjs";
 import { compare } from "../src/verdict.mjs";
 
 /** An imported run exactly as Atrium 0.7 saved it. */
@@ -100,4 +107,65 @@ test("runs left out of the current comparison are counted, older ones are not", 
   const list = [{ skipped: true }, { included: true }, { tests: ["a"] }];
   assert.equal(leftOut([...list, { skipped: true }]), 2);
   assert.equal(leftOut([]), 0);
+});
+
+test("a recorded run keeps the setup read during the recording", () => {
+  const recording = {
+    csv: "",
+    width: 2560,
+    height: 1440,
+    refresh: 240,
+    driver: "570.10",
+    windows: "24H2",
+    gameBuild: "7",
+    gameChanged: null,
+  };
+  const now = setupOf(recording);
+  assert.deepEqual(now, {
+    resolution: "2560 × 1440",
+    refresh: 240,
+    driver: "570.10",
+    windows: "24H2",
+    game: "Steam build 7",
+  });
+  const side = (setup) =>
+    [101, 102, 103].map((fps) => ({
+      ...run07("Before", fps),
+      seconds: 30,
+      setup,
+    }));
+  const then = setupOf({ ...recording, refresh: 60, driver: "560.09" });
+  const { state, problems } = compare(side(then), side(now));
+  assert.equal(state, "invalid");
+  assert.deepEqual(
+    problems.map(({ issue }) => issue),
+    ["different refresh rates", "different graphics drivers"],
+  );
+  // What Windows didn't tell is unknown, not a difference.
+  const unknown = setupOf({
+    ...recording,
+    width: 0,
+    refresh: 0,
+    driver: null,
+    windows: null,
+    gameBuild: null,
+  });
+  assert.ok(Object.values(unknown).every((value) => value === undefined));
+});
+
+test("full storage is noticed before and while saving, and leaves nothing behind", () => {
+  const saved = new Map();
+  const storage = {
+    setItem(key, value) {
+      if (value.length > 10_000) throw Error("QuotaExceededError");
+      saved.set(key, value);
+    },
+    removeItem: (key) => saved.delete(key),
+  };
+  assert.equal(hasRoom(storage, 1), true);
+  assert.equal(hasRoom(storage, 3), false);
+  assert.equal(saved.size, 0);
+  assert.equal(saveRuns(storage, "CS2.exe", [{ fps: 1 }]), true);
+  assert.equal(saveRuns(storage, "CS2.exe", ["x".repeat(20_000)]), false);
+  assert.deepEqual([...saved], [["runs7/cs2.exe", '[{"fps":1}]']]);
 });

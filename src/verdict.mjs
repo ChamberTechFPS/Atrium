@@ -95,7 +95,7 @@ export function describeChange(change) {
 export const typical = (runs, figure) => Math.exp(logs(runs, figure).mean);
 
 /** What differs between the runs, as text, or null when every known value agrees. */
-function difference(before, after, read) {
+function difference(before, after, read, later = "after") {
   const known = (runs) => [
     ...new Set(runs.map(read).filter((value) => value != null && value !== "")),
   ];
@@ -104,7 +104,7 @@ function difference(before, after, read) {
   const all = [...new Set([...left, ...right])];
   if (all.length < 2) return null;
   return left.length === 1 && right.length === 1
-    ? `${left[0]} before, ${right[0]} after.`
+    ? `${left[0]} before, ${right[0]} ${later}.`
     : `${list(all)}.`;
 }
 
@@ -121,7 +121,47 @@ const unchecked = (runs) =>
     ? "Atrium can’t see the resolution, driver or game version of imported runs. Make sure both sides used the same."
     : "";
 
+/** Runs carried over from another test were measured earlier than a reader would think. */
+const carriedOver = (before) =>
+  before.some((run) => run.reused)
+    ? "The before runs are the after runs of an earlier test."
+    : "";
+
 const scene = (run) => run.scenario.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** What Atrium can also check before a recording: the difference, how to read it, and what to do. */
+const pcChecks = {
+  refresh: [
+    "different refresh rates",
+    (run) => run.setup.refresh && `${run.setup.refresh} Hz`,
+    "Set the refresh rate back and record the side that differs again.",
+  ],
+  driver: [
+    "different graphics drivers",
+    (run) => run.setup.driver,
+    "A driver can change the speed on its own. Record new before runs with the driver you have now.",
+  ],
+  windows: [
+    "different Windows versions",
+    (run) => run.setup.windows,
+    "Record new before runs on the Windows version you have now.",
+  ],
+};
+
+/**
+ * What changed on this PC since the before runs, as text. Empty when nothing did, or nobody knows.
+ * @param {import("./Benchmark").Run[]} before @param {import("./Benchmark").Run["setup"]} setup
+ */
+export function changedSince(before, setup) {
+  const now = [{ setup }];
+  const changes = Object.values(pcChecks).flatMap(([issue, read]) => {
+    // Before runs that already differ from each other are the verdict's business.
+    if (!read(now[0]) || difference(before, [], read)) return [];
+    const found = difference(before, now, read, "now");
+    return found ? [`${issue} (${found.slice(0, -1)})`] : [];
+  });
+  return list(changes);
+}
 
 /** Everything that makes a comparison unfair, and what to do about it. */
 function findProblems(before, after) {
@@ -173,26 +213,14 @@ function findProblems(before, after) {
     (run) => run.setup.resolution,
     "Set the resolution back and record the side that differs again.",
   );
-  differs(
-    "different refresh rates",
-    (run) => run.setup.refresh && `${run.setup.refresh} Hz`,
-    "Set the refresh rate back and record the side that differs again.",
-  );
-  differs(
-    "different graphics drivers",
-    (run) => run.setup.driver,
-    "A driver can change the speed on its own. Record new before runs with the driver you have now.",
-  );
+  differs(...pcChecks.refresh);
+  differs(...pcChecks.driver);
   differs(
     "different game versions",
     (run) => run.setup.game,
     "An update can change the speed on its own. Record new before runs on the current version.",
   );
-  differs(
-    "different Windows versions",
-    (run) => run.setup.windows,
-    "Record new before runs on the Windows version you have now.",
-  );
+  differs(...pcChecks.windows);
   const timing = (run) =>
     run.basis === "screen" ? "screen" : (run.metric ?? "").toLowerCase();
   if (new Set(runs.map(timing)).size > 1)
@@ -256,7 +284,14 @@ function explainNoChange(average, runs) {
  * separately, and neither is judged before both sides have enough comparable runs.
  */
 export function compare(before, after) {
-  const waiting = { average: null, smoothness: null, problems: [], note: "" };
+  const earlier = carriedOver(before);
+  const waiting = {
+    average: null,
+    smoothness: null,
+    problems: [],
+    note: "",
+    earlier,
+  };
   const problems = findProblems(before, after);
   if (problems.length)
     return {
@@ -308,6 +343,7 @@ export function compare(before, after) {
       ? "That is clearly more than your repeat runs differ from each other. To be sure, undo the change, record again and check that the difference goes away."
       : explainNoChange(average, [...before, ...after]),
     note: unchecked([...before, ...after]),
+    earlier,
     problems,
     average,
     smoothness,
