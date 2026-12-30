@@ -28,7 +28,7 @@ pub struct Specs {
     pub os_version: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Gpu {
     pub name: String,

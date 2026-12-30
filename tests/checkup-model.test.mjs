@@ -33,6 +33,9 @@ const healthy = {
     channels: { used: 2, available: 2 },
   },
   gpu: { name: RTX, driverVersion: "591.59", driverDate: "2026-11-20" },
+  cards: [
+    { name: RTX, vramGb: 12, driver: "591.59", driverDate: "2026-11-20" },
+  ],
   power: { source: "ac", mode: "balanced" },
   security: { memoryIntegrity: true },
   hags: true,
@@ -44,10 +47,9 @@ const pc = (changes) =>
     Object.entries(healthy).map(([name, fact]) => {
       if (!(name in changes)) return [name, fact];
       const change = changes[name];
-      return [
-        name,
-        change && typeof change === "object" ? { ...fact, ...change } : change,
-      ];
+      const merged =
+        change && typeof change === "object" && !Array.isArray(change);
+      return [name, merged ? { ...fact, ...change } : change];
     }),
   );
 const check = (changes = {}, hw = desktop) => findings(pc(changes), hw, NOW);
@@ -272,6 +274,39 @@ test("GPU scheduling only matters where frame generation needs it", () => {
   assert.equal(scheduling(RTX, true), "good");
 });
 
+test("the card games run on is judged, not the chip a laptop's screen is wired to", () => {
+  const uhd = { name: "Intel(R) UHD Graphics", driverDate: "2026-10-02" };
+  const mobile = "NVIDIA GeForce RTX 4070 Laptop GPU";
+  const optimus = {
+    display: { builtIn: true },
+    gpu: uhd,
+    cards: [
+      { name: mobile, vramGb: 8, driver: "546.33", driverDate: "2023-11-20" },
+      { ...uhd, vramGb: 1, driver: "31.0.101.5590" },
+    ],
+    hags: false,
+  };
+  const age = one("driver-age", optimus, laptop);
+  assert.equal(age.level, "consider");
+  assert.equal(
+    age.title,
+    "Your NVIDIA GeForce RTX 4070 Laptop GPU driver is from November 2023",
+  );
+  assert.match(age.how, /NVIDIA app/);
+  const scheduling = one("gpu-scheduling", optimus, laptop);
+  assert.equal(scheduling.level, "consider");
+  assert.match(scheduling.why, /RTX 4070 Laptop GPU/);
+  // Two real cards: games run on the one with the monitor.
+  const two = {
+    gpu: { name: RTX, driverDate: "2026-11-20" },
+    cards: [
+      { name: "NVIDIA RTX A6000", vramGb: 48, driverDate: "2022-01-01" },
+      { name: RTX, vramGb: 12, driverDate: "2026-11-20" },
+    ],
+  };
+  assert.equal(level("driver-age", two), "good");
+});
+
 test("driver age needs a believable date", () => {
   const driver = (driverDate) => one("driver-age", { gpu: { driverDate } });
   assert.equal(driver("2025-03-14").level, "consider");
@@ -359,6 +394,7 @@ test("a missing fact never looks like a problem", () => {
     }),
     (f) => ({ ...f, gpu: null }),
     (f) => ({ ...f, gpu: f.gpu && { ...f.gpu, driverDate: null } }),
+    (f) => ({ ...f, cards: [] }),
     (f) => ({ ...f, power: { ...f.power, source: null } }),
     (f) => ({ ...f, power: { ...f.power, mode: null } }),
     (f) => ({ ...f, security: { memoryIntegrity: null } }),
@@ -381,6 +417,7 @@ test("a missing fact never looks like a problem", () => {
     display: null,
     memory: null,
     gpu: null,
+    cards: [],
     power: { source: null, mode: null },
     security: { memoryIntegrity: null },
     hags: null,

@@ -12,7 +12,10 @@ use std::{collections::HashSet, sync::LazyLock};
 pub struct Facts {
     display: Option<Display>,
     memory: Option<Memory>,
+    /// The card behind the screen.
     gpu: Option<Gpu>,
+    /// Every card in this PC. A laptop's games often run on another one than its screen.
+    cards: Vec<specs::Gpu>,
     power: Power,
     security: Security,
     /// Hardware-accelerated GPU scheduling. None when no card in this PC supports it.
@@ -97,8 +100,10 @@ pub async fn checkup() -> Facts {
 fn read() -> Facts {
     let screen = isolated(detect::screen);
     let source = isolated(windows::power_source);
+    let cards = isolated(|| Some(specs::gpus())).unwrap_or_default();
     Facts {
-        gpu: isolated(|| gpu(screen.as_ref().map(|s| &s.adapter), specs::gpus())),
+        gpu: gpu(screen.as_ref().map(|s| &s.adapter), &cards),
+        cards,
         display: screen.map(|s| Display {
             width: s.width,
             height: s.height,
@@ -148,7 +153,7 @@ pub fn system_drive() -> Option<(u64, u64)> {
 
 /// The card behind the screen. When the screen is virtual, the PC's main card instead: its driver
 /// is still the one games use.
-fn gpu(adapter: Option<&detect::Adapter>, cards: Vec<specs::Gpu>) -> Option<Gpu> {
+fn gpu(adapter: Option<&detect::Adapter>, cards: &[specs::Gpu]) -> Option<Gpu> {
     if let Some(adapter) = adapter.filter(|a| a.is_basic_display()) {
         return Some(Gpu {
             name: adapter.name.clone(),
@@ -157,10 +162,10 @@ fn gpu(adapter: Option<&detect::Adapter>, cards: Vec<specs::Gpu>) -> Option<Gpu>
         });
     }
     let at = adapter.and_then(|a| cards.iter().position(|card| card.name == a.name));
-    cards.into_iter().nth(at.unwrap_or(0)).map(|card| Gpu {
-        name: card.name,
-        driver_version: card.driver,
-        driver_date: card.driver_date,
+    cards.get(at.unwrap_or(0)).map(|card| Gpu {
+        name: card.name.clone(),
+        driver_version: card.driver.clone(),
+        driver_date: card.driver_date.clone(),
     })
 }
 
@@ -1097,13 +1102,13 @@ mod tests {
             name: name.into(),
             id: String::new(),
         };
-        let name = |adapter: Option<detect::Adapter>| gpu(adapter.as_ref(), cards()).unwrap().name;
+        let name = |adapter: Option<detect::Adapter>| gpu(adapter.as_ref(), &cards()).unwrap().name;
         assert_eq!(name(Some(screen("Small chip"))), "Small chip");
         assert_eq!(name(Some(screen("Virtual Display"))), "Big card");
         assert_eq!(name(None), "Big card");
-        assert!(gpu(None, vec![]).is_none());
+        assert!(gpu(None, &[]).is_none());
 
-        let bare = gpu(Some(&screen("Microsoft Basic Display Adapter")), cards()).unwrap();
+        let bare = gpu(Some(&screen("Microsoft Basic Display Adapter")), &cards()).unwrap();
         assert_eq!(bare.name, "Microsoft Basic Display Adapter");
         assert_eq!(bare.driver_version, None);
     }
@@ -1144,6 +1149,7 @@ mod tests {
                 "display": null,
                 "memory": null,
                 "gpu": null,
+                "cards": [],
                 "power": { "source": null, "mode": null },
                 "security": { "memoryIntegrity": null },
                 "hags": null,

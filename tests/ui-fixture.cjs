@@ -116,6 +116,7 @@ async function openApp(browser, errors) {
         driverVersion: "560.09",
         driverDate: new Date().toISOString().slice(0, 10),
       },
+      cards: structuredClone(fixture.hw.gpus),
       power: { source: "ac", mode: "balanced" },
       security: { memoryIntegrity: null },
       hags: false,

@@ -11,6 +11,7 @@
  *   Soldered memory counts towards the total but isn't a stick.
  * @property {{ name: string, driverVersion: string | null, driverDate: string | null } | null} gpu
  *   The card the screen is connected to.
+ * @property {Card[]} cards Every card in this PC, the one with the most memory first.
  * @property {{ source: "ac" | "battery" | null, mode: "efficiency" | "balanced" | "performance" | null }} power
  * @property {{ memoryIntegrity: boolean | null }} security
  * @property {boolean | null} hags Null when the graphics card doesn't offer it.
@@ -24,6 +25,7 @@
  * @property {number | null} runningMts
  * @property {boolean} xmp Sold with an XMP or EXPO profile.
  */
+/** @typedef {{ name: string, vramGb: number, driver: string, driverDate?: string | null }} Card */
 /** @typedef {{ device?: string, gpus: { name: string }[] }} Hardware */
 /** @typedef {Facts & { hw: Hardware, now: Date }} PC */
 /** @typedef {"fix" | "consider" | "good" | "unknown"} Level */
@@ -70,6 +72,19 @@ const screenName = (hw) => (hw.device === "laptop" ? "screen" : "monitor");
 const pluggedIn = ({ power, hw }) =>
   power.source === "ac" || (!power.source && hw.device === "desktop");
 
+/** @param {{ name: string }} card */
+const isDedicated = ({ name }) =>
+  DEDICATED.test(name) && !INTEGRATED.test(name);
+/**
+ * The card games run on. Laptops often wire the screen to the integrated chip, and games still use
+ * the dedicated one.
+ * @param {PC} pc @returns {{ name: string, driverDate?: string | null } | null}
+ */
+function gameCard({ gpu, cards }) {
+  if (!gpu || NO_DRIVER.test(gpu.name) || isDedicated(gpu)) return gpu;
+  return cards.find(isDedicated) ?? gpu;
+}
+
 /** @param {PC} pc */
 function displayDriver({ gpu }) {
   if (!gpu)
@@ -89,9 +104,7 @@ function displayCable({ display, gpu, hw }) {
   if (hw.device !== "desktop" || !display?.maxRefresh || display.builtIn)
     return null;
   if (!gpu || !INTEGRATED.test(gpu.name)) return null;
-  const card = hw.gpus.find(
-    ({ name }) => DEDICATED.test(name) && !INTEGRATED.test(name),
-  );
+  const card = hw.gpus.find(isDedicated);
   if (!card) return null;
   return fix(
     "Your monitor is plugged into the motherboard",
@@ -313,17 +326,19 @@ function memorySize({ memory }) {
 }
 
 /** @param {PC} pc */
-function gpuScheduling({ gpu, hags }) {
+function gpuScheduling(pc) {
+  const { hags } = pc;
+  const card = gameCard(pc);
   if (hags)
     return good(
       "GPU scheduling is on",
       "Some frame generation features need it.",
     );
-  if (hags === null || !gpu || !/GeForce RTX [45]0\d0/i.test(gpu.name))
+  if (hags === null || !card || !/GeForce RTX [45]0\d0/i.test(card.name))
     return null;
   return consider(
     "GPU scheduling is off",
-    `DLSS Frame Generation on your ${plainName(gpu.name)} doesn’t work without it.`,
+    `DLSS Frame Generation on your ${plainName(card.name)} doesn’t work without it.`,
     "Turn it on if you use frame generation, then restart. If you don’t, leave it.",
     { label: "Show the setting", open: "gpu-scheduling" },
   );
@@ -340,25 +355,30 @@ function whereToUpdate(card) {
 }
 
 /** @param {PC} pc */
-function driverAge({ gpu, now }) {
-  if (!gpu || NO_DRIVER.test(gpu.name)) return null;
-  const released = new Date(gpu.driverDate ?? NaN);
+function driverAge(pc) {
+  const card = gameCard(pc);
+  if (!card || NO_DRIVER.test(card.name)) return null;
+  const released = new Date(card.driverDate ?? NaN);
   // Some drivers that come with Windows carry a made-up date, such as 2006.
   if (!(released.getFullYear() >= 2015))
     return unknown(
       "Graphics driver",
       "Windows doesn’t say when it was released.",
     );
-  const title = `Your graphics driver is from ${released.toLocaleDateString(
-    "en",
-    { month: "long", year: "numeric", timeZone: "UTC" },
-  )}`;
-  if (now.getTime() - released.getTime() <= 365 * DAY)
+  // With more than one card, say whose driver this is.
+  const driver =
+    pc.cards.length > 1 ? plainName(card.name) + " driver" : "graphics driver";
+  const title = `Your ${driver} is from ${released.toLocaleDateString("en", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  })}`;
+  if (pc.now.getTime() - released.getTime() <= 365 * DAY)
     return good(title, "Recent enough for current games.");
   return consider(
     title,
     "Games that came out since then can run worse or crash without a newer one.",
-    `Look for a newer one ${whereToUpdate(gpu.name)}. If there is none, your card gets no more updates and this is fine.`,
+    `Look for a newer one ${whereToUpdate(card.name)}. If there is none, your card gets no more updates and this is fine.`,
   );
 }
 
