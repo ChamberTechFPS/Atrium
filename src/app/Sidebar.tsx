@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   FlaskConical,
   Gamepad2,
   Headset,
@@ -19,6 +20,7 @@ import { version } from "./version";
 
 const icons: Record<PageId, LucideIcon> = {
   home: House,
+  playbook: BookOpen,
   games: Gamepad2,
   windows: SlidersHorizontal,
   replay: Rewind,

@@ -1,0 +1,67 @@
+name: Release
+
+# Builds the installer for a tag such as release-0.1.0 and leaves it in a draft. The update
+# manifest is signed offline afterwards, so nothing here can offer an update to anyone.
+on:
+  push:
+    tags: ["release-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Tag, version and changelog agree
+        shell: bash
+        run: node tools/release.mjs "$TAG" > notes.md
+
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@10.34.10
+          pnpm install --frozen-lockfile
+
+      - name: Windows catalog matches its sources
+        run: node tools/windows.mjs --check
+
+      - name: Build and test the UI
+        run: |
+          pnpm build
+          pnpm test
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+
+      - name: Engine tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Fetch PresentMon
+        run: node tools/fetch-presentmon.mjs
+
+      - name: Build the installer
+        run: pnpm installer
+
+      - name: Leave it in a draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd src-tauri/target/release/bundle/nsis
+          sha256sum *-setup.exe > SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Atrium ${TAG#release-}" --notes-file "$GITHUB_WORKSPACE/notes.md" \
+            *-setup.exe SHA256SUMS.txt

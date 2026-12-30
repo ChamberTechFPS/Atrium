@@ -1,0 +1,183 @@
+[
+  {
+    "id": "outlook-for-windows",
+    "name": "Outlook for Windows",
+    "packages": [
+      "Microsoft.OutlookForWindows",
+      "microsoft.windowscommunicationsapps"
+    ]
+  },
+  {
+    "id": "solitaire-and-casual-games",
+    "name": "Solitaire and casual games",
+    "packages": [
+      "Microsoft.MicrosoftSolitaireCollection"
+    ]
+  },
+  {
+    "id": "microsoft-teams-consumer-app",
+    "name": "Microsoft Teams consumer app",
+    "packages": [
+      "MSTeams",
+      "MicrosoftTeams",
+      "Microsoft.MicrosoftTeams"
+    ]
+  },
+  {
+    "id": "clipchamp",
+    "name": "Clipchamp",
+    "packages": [
+      "Clipchamp.Clipchamp"
+    ]
+  },
+  {
+    "id": "microsoft-copilot-app",
+    "name": "Microsoft Copilot app",
+    "packages": [
+      "Microsoft.Copilot",
+      "Microsoft.Windows.Ai.Copilot.Provider"
+    ]
+  },
+  {
+    "id": "widgets-and-web-experience",
+    "name": "Widgets and web experience",
+    "packages": [
+      "MicrosoftWindows.Client.WebExperience",
+      "Microsoft.WidgetsPlatformRuntime"
+    ]
+  },
+  {
+    "id": "phone-link",
+    "name": "Phone Link",
+    "packages": [
+      "Microsoft.YourPhone"
+    ]
+  },
+  {
+    "id": "bing-and-msn-apps",
+    "name": "Bing and MSN apps",
+    "packages": [
+      "Microsoft.BingNews",
+      "Microsoft.BingWeather",
+      "Microsoft.BingSearch",
+      "Microsoft.BingFinance",
+      "Microsoft.BingSports"
+    ]
+  },
+  {
+    "id": "feedback-hub-and-get-help",
+    "name": "Feedback Hub and Get Help",
+    "packages": [
+      "Microsoft.WindowsFeedbackHub",
+      "Microsoft.GetHelp",
+      "Microsoft.Getstarted"
+    ]
+  },
+  {
+    "id": "media-apps",
+    "name": "Media apps",
+    "packages": [
+      "Microsoft.ZuneVideo",
+      "Microsoft.ZuneMusic",
+      "Microsoft.WindowsSoundRecorder"
+    ]
+  },
+  {
+    "id": "family-people-and-to-do",
+    "name": "Family, People, and To Do",
+    "packages": [
+      "MicrosoftCorporationII.MicrosoftFamily",
+      "Microsoft.People",
+      "Microsoft.Todos"
+    ]
+  },
+  {
+    "id": "power-automate-whiteboard-and-maps",
+    "name": "Power Automate, Whiteboard, and Maps",
+    "packages": [
+      "Microsoft.PowerAutomateDesktop",
+      "Microsoft.Whiteboard",
+      "Microsoft.WindowsMaps"
+    ]
+  },
+  {
+    "id": "office-hub-and-extra-productivity-apps",
+    "name": "Office hub and extra productivity apps",
+    "packages": [
+      "Microsoft.MicrosoftOfficeHub",
+      "Microsoft.MicrosoftPowerBIForWindows"
+    ]
+  },
+  {
+    "id": "spotify",
+    "name": "Spotify",
+    "packages": [
+      "SpotifyAB.SpotifyMusic"
+    ]
+  },
+  {
+    "id": "dev-home",
+    "name": "Dev Home",
+    "packages": [
+      "Microsoft.Windows.DevHome",
+      "MicrosoftCorporationII.DevHome",
+      "Microsoft.DevHome"
+    ]
+  },
+  {
+    "id": "linkedin-and-skype",
+    "name": "LinkedIn and Skype",
+    "packages": [
+      "7EE7776C.LinkedInforWindows",
+      "Microsoft.LinkedIn",
+      "Microsoft.SkypeApp"
+    ]
+  },
+  {
+    "id": "cortana-and-mixed-reality-portal",
+    "name": "Cortana and Mixed Reality Portal",
+    "packages": [
+      "Microsoft.549981C3F5F10",
+      "Microsoft.MixedReality.Portal"
+    ]
+  },
+  {
+    "id": "sticky-notes",
+    "name": "Sticky Notes",
+    "packages": [
+      "Microsoft.MicrosoftStickyNotes"
+    ]
+  },
+  {
+    "id": "alarms-and-clock",
+    "name": "Alarms and Clock",
+    "packages": [
+      "Microsoft.WindowsAlarms"
+    ]
+  },
+  {
+    "id": "quick-assist",
+    "name": "Quick Assist",
+    "packages": [
+      "MicrosoftCorporationII.QuickAssist"
+    ]
+  },
+  {
+    "id": "xbox-app-and-game-pass-app",
+    "name": "Xbox app and Game Pass app",
+    "packages": [
+      "Microsoft.GamingApp",
+      "Microsoft.XboxApp"
+    ]
+  },
+  {
+    "id": "xbox-overlays-and-identity-providers",
+    "name": "Xbox overlays and identity providers",
+    "packages": [
+      "Microsoft.XboxGameOverlay",
+      "Microsoft.XboxGamingOverlay",
+      "Microsoft.XboxIdentityProvider",
+      "Microsoft.XboxSpeechToTextOverlay"
+    ]
+  }
+]

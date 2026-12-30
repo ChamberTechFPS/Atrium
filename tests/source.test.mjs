@@ -26,7 +26,7 @@ test("catalog and offline guide regenerate from pinned inputs", () => {
     "--check",
   ]);
   assert.equal(choices.length, 124);
-  assert.equal(choices.filter((x) => x.fields.length).length, 111);
+  assert.equal(choices.filter((x) => x.fields.length).length, 112);
   assert.equal(new Set(choices.map((d) => d.category)).size, 9);
   const component = read("src/PCSettings.tsx");
   for (const d of choices) {
@@ -75,6 +75,7 @@ test("entries that can lose work, break an input method or slow games down ask f
     "kernel-memory",
     "vbs-on",
     "memory-integrity-on",
+    "updates",
   ])
     assert.equal(definitions[id].impact, "Caution", id);
 });
@@ -147,7 +148,7 @@ test("older profiles do not opt into new changes, guides cannot be imported as w
   const opts = Object.fromEntries(
     fixtures.map((r) => ["windows/" + r.id, "auto"]),
   );
-  assert.equal(picks(plan(fixtures, opts, "windows")).length, 111);
+  assert.equal(picks(plan(fixtures, opts, "windows")).length, 112);
   for (const row of fixtures) {
     if (!row.fields.length)
       assert.equal(

@@ -158,6 +158,16 @@ export function readProtections() {
   } catch {}
   return featureRules.map((f) => f.id);
 }
+/** Returns false when storage is full, and the earlier protections still apply. */
+export function saveProtections(ids) {
+  try {
+    localStorage.setItem("protectedFeatures", JSON.stringify(ids));
+  } catch {
+    return false;
+  }
+  window.dispatchEvent(new Event("atrium-protection"));
+  return true;
+}
 export function protectedBy(id, protections = readProtections()) {
   return featureRules
     .filter((f) => protections.includes(f.id) && f.settings.includes(id))

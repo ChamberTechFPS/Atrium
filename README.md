@@ -22,17 +22,16 @@ Most people think PC optimization isn't worth the trouble. Half the guides out t
 Atrium reads your hardware, suggests the Windows and in-game settings that fit it, explains the trade-off for each one, and only writes what you approve. Every write is read back to confirm it worked, and every original value is saved so you can undo it. Then you can benchmark the same scene before and after, so you get a number instead of a feeling.
 
 > [!NOTE]
-> Atrium is a preview. Builds are unsigned, Windows x64 only, and haven't been tested against every game install out there. Read the [limits](#limits) before you apply anything.
+> Atrium 0.1.0 is the first release. It's unsigned, Windows x64 only, and I haven't tested it against every game install out there. Read the [limits](#limits) before you apply anything.
 
 ## Download
 
-Grab the latest zip from the [Releases page](https://github.com/ChamberTechFPS/Atrium/releases). There's nothing to install.
+1. Get `Atrium_<version>_x64-setup.exe` from the [Releases page](https://github.com/ChamberTechFPS/Atrium/releases/latest).
+2. Close any older copy of Atrium and run it. It installs for your account and doesn't need administrator access.
 
-1. Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if you don't have it. Windows 11 already includes it.
-2. Extract the zip and keep `Atrium.exe` next to `WebView2Loader.dll` and `PresentMon.exe`.
-3. Close any older copy of Atrium, then run `Atrium.exe`.
+The installer is unsigned, so Windows SmartScreen may warn you the first time. Choose **More info → Run anyway** if you trust the download. Scanning is read-only. Atrium only asks for administrator access when you apply or restore a machine-wide setting.
 
-The builds are unsigned, so Windows SmartScreen may warn you the first time. Choose **More info → Run anyway** if you trust the download. Scanning is read-only. Atrium only asks for administrator access when you apply or restore a machine-wide setting.
+After that, Atrium updates itself. It tells you when there's a new version, and **Settings → Updates** installs it. If you used a preview zip, delete its folder. Your profiles and backups carry over.
 
 ## What it does
 
@@ -41,11 +40,13 @@ The builds are unsigned, so Windows SmartScreen may warn you the first time. Cho
   <br><sub>Home screen from an earlier preview.</sub>
 </p>
 
-**Set up for your PC.** A three-step wizard scans your CPU, GPU and driver, RAM, display mode and Windows version, then asks how you use the machine. Xbox, recording, work, controllers and mouse acceleration all change what gets recommended. You get a **Personalized** profile, or the full **Esports** preset if you want everything.
+**Set up for your PC.** A three-step wizard scans your CPU, GPU and driver, RAM, display mode and Windows version, then asks what it can't see: an OLED screen, crackling audio, whether you use Xbox, recording or Edge. You get a **Personalized** profile with only what your answers call for, or the **Esports** preset, a fixed list without the unproven and risky changes.
 
-**111 Windows controls.** Power, scheduling, input, display, services, scheduled tasks and more, each with what you gain, what might break, and when it takes effect. Risky entries are marked **Caution** and need an extra confirmation. The full list is in [WINDOWS.md](WINDOWS.md).
+**The Playbook, as questions.** What do you use, do you want Game Bar, which preinstalled apps can go, which browser do you want? Your answers become a list of changes. Pick **Complete** for everything your answers allow, or **Evidence only** to skip the parts nobody has measured a gain for. You review the list before anything happens. The parts that only suit a fresh Windows, such as boot options, my power plan and OneDrive removal, are left out and listed on the last step. Creating a Windows ISO with your answers baked in is coming soon.
 
-**Per-game settings.** Editable profiles for Call of Duty, Counter-Strike 2, Fortnite and Rocket League, plus a Valorant checklist. Add your own library folders if your games live somewhere unusual.
+**112 Windows controls.** Power, scheduling, input, display, services, scheduled tasks and more, each with what you gain, what might break, and when it takes effect. Risky entries are marked **Caution** and need an extra confirmation. The full list is in [WINDOWS.md](WINDOWS.md).
+
+**Per-game settings.** Editable profiles for Call of Duty, Counter-Strike 2, Fortnite and Rocket League, plus a Valorant checklist. 14 more games are listed as coming soon. Add your own library folders if your games live somewhere unusual.
 
 **Protected features.** Tell Atrium you use Xbox, capture, voice chat, controllers, accessibility tools or work software, and it keeps every profile away from the settings that would break them.
 
@@ -65,7 +66,9 @@ The builds are unsigned, so Windows SmartScreen may warn you the first time. Cho
 - **Every write is verified.** New values are read back. If a group fails, Atrium rolls that group back and tells you.
 - **Originals are kept.** Recovery restores previous values, including removing values that didn't exist before.
 - **No scripts are run.** Atrium never runs the Playbook scripts. Each setting is an individual value you can inspect under **Source & details**.
-- **Offline by design.** No account, no cloud upload, no telemetry, no update client. Catalog updates must carry a valid RSA signature.
+- **Security stays yours.** Atrium never switches off Memory Integrity, Smart App Control, Defender or drive encryption. If you ask for it, you get the steps and make the change yourself.
+- **Updates are signed.** The installer and the game settings come from GitHub, and Atrium only uses them if they carry my signature. That key is kept offline, so a hijacked GitHub account can't push you an update.
+- **No account, no telemetry.** Atrium goes online for updates only. It asks GitHub once at startup, and you can switch that off. If you pick a browser, Windows downloads it.
 
 ## Limits
 
@@ -74,8 +77,10 @@ I'd rather you hear these from me than find out the hard way.
 - **No FPS gain is guaranteed.** Some tweaks can lower performance on some systems. That's why the benchmark exists: measure your own machine.
 - Benchmarks measure frame presentation intervals. They don't measure input latency, and they can't prove what caused a difference.
 - The game catalog hasn't been validated against live installs of every game. Detection can miss non-standard library paths.
-- The **Esports** preset can disable Xbox, Game Pass, recording, Windows Search and accessibility shortcuts. Read the cautions first.
-- Atrium doesn't uninstall apps, replace drivers, close background programs or touch BIOS settings.
+- The **Complete** Playbook includes risky and unproven changes. It can turn off Windows Search and the accessibility shortcuts, and **Remove Xbox → Everything** breaks Game Pass. Protect what you use first and read the cautions.
+- Changing a Playbook answer to No doesn't put the old value back by itself. The review offers to restore it.
+- Undo covers settings, not apps. A preinstalled app you remove has to come back from the Microsoft Store.
+- Atrium doesn't replace drivers, close background programs or touch BIOS settings.
 - Backups can't recover lost work or undo side effects like lost cloud sync.
 
 ## Where the settings come from
@@ -98,13 +103,15 @@ cargo test --offline --manifest-path src-tauri/Cargo.toml
 cargo build --manifest-path src-tauri/Cargo.toml --features custom-protocol
 ```
 
+`node tools/fetch-presentmon.mjs` followed by `pnpm installer` makes the installer. [RELEASING.md](RELEASING.md) covers publishing one.
+
 For development, run `pnpm dev` and `cargo run --manifest-path src-tauri/Cargo.toml` in two terminals. The UI on its own has no hardware bridge. More detail is in the [user guide](GUIDE.md#build-and-test).
 
 **Stack:** Tauri 2, Rust, React 19, TypeScript, Vite.
 
 ## Your data
 
-Profiles, benchmarks and snapshots live in the app's local storage. Recovery files live under `%LOCALAPPDATA%\app.atrium.desktop`, and machine-wide originals under `HKLM\SOFTWARE\Atrium\Recovery`. These stay after you remove the app, so you can still recover. Nothing leaves your PC unless you export it.
+Profiles, benchmarks and snapshots live in the app's local storage. Recovery files live under `%LOCALAPPDATA%\app.atrium.desktop`, and machine-wide originals under `HKLM\SOFTWARE\Atrium\Recovery`. These stay after you remove the app, so you can still recover. Ticking **Delete the application data** in the uninstaller deletes the local storage and the recovery files, and undo stops working. The values under `HKLM` stay either way. Nothing leaves your PC unless you export it.
 
 ## License
 

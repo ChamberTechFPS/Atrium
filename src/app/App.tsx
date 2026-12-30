@@ -21,6 +21,7 @@ import { MatchReady } from "./MatchReady";
 import { Monitor } from "./Monitor";
 import { NoticeBar, NoticeText, ProgressPanel } from "./Notices";
 import { PageHeader } from "./PageHeader";
+import { PlaybookPage } from "./PlaybookPage";
 import { ResultsPanel } from "./ResultsPanel";
 import { SettingsPage } from "./SettingsPage";
 import { Sidebar } from "./Sidebar";
@@ -166,6 +167,14 @@ function Shell({
             Awake session on
           </button>
         )}
+        {app.updates.offer && (
+          <button
+            className="updateChip"
+            onClick={() => app.navigate({ page: "settings" })}
+          >
+            Atrium {app.updates.offer.version} is ready
+          </button>
+        )}
         <small>{app.scannedAt && "Scanned " + app.scannedAt}</small>
         <button
           className="rescan"
@@ -195,6 +204,8 @@ function Page({ app, data }: { app: Atrium; data: Data }) {
   switch (route.page) {
     case "home":
       return <Home app={app} data={data} />;
+    case "playbook":
+      return <PlaybookPage app={app} data={data} />;
     case "games":
       return <Games app={app} slug={route.game} />;
     case "windows":

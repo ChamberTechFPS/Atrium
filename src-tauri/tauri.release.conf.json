@@ -1,0 +1,23 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "ChamberTech",
+    "category": "Utility",
+    "shortDescription": "Windows and game tuning you can review, verify and undo",
+    "resources": {
+      "vendor/PresentMon.exe": "PresentMon.exe",
+      "../WINDOWS.md": "WINDOWS.md",
+      "../licenses/PresentMon-LICENSE.txt": "licenses/PresentMon-LICENSE.txt",
+      "../source/playbook/LICENSE.txt": "licenses/Playbook-LICENSE.txt",
+      "../public/OFL.txt": "licenses/OFL.txt"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}

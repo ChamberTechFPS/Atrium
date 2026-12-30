@@ -1,20 +1,41 @@
 # Atrium user guide
 
-Windows x64 desktop preview 0.7.0 · Tauri 2, Rust, React, TypeScript
+Atrium 0.1.0 for Windows x64 · Tauri 2, Rust, React, TypeScript
 
-Close older copies and open Atrium.exe in the extracted folder. Click or press a key to skip the portal animation. Windows reduced motion skips it automatically.
+Close older copies, run the installer and open Atrium from the Start menu. Click or press a key to skip the portal animation. Windows reduced motion skips it automatically.
 
 Home shows how many selected Windows settings match, how many of those have verified writes in Recovery, and how many need review. Unavailable settings and reversals appear when detected. A match can predate Atrium. The count is not a performance score.
 
 From Games, select any supported title and choose **Pin to Home**. Pinning does not grant write access to unverified files. To measure another game, choose its executable on the Benchmark page. Only the file name is used.
 
-## What's new in 0.7
+## Apply the Playbook
+
+Open **Playbook** in the sidebar. The questions follow the ones in the ChamberTech Playbook.
+
+1. **This PC** asks what you use. Everything you switch on becomes a protected feature, which keeps related settings alone in every profile.
+2. **Gaming** and **Display & input** cover Xbox, Game Bar, mouse acceleration, the accessibility shortcuts and OLED protection. A question is closed when a protected feature needs everything it would change.
+3. **Apps** installs Chrome or Brave through Windows' own package manager and lists the preinstalled apps from the Playbook's list that are on this PC. Nothing is ticked at the start. Removing an app covers your account only, and undo doesn't bring it back.
+4. **Security** can stop automatic Windows updates. Memory Integrity, Smart App Control and drive encryption are yours to change: Atrium adds the steps to your list and opens the right page.
+5. **Review** shows what is left to do. **Complete** includes everything your answers allow. **Evidence only** leaves out unproven and Caution entries that you didn't ask for. Each part has its own button, and **Review changes** opens the same review as every other profile.
+
+Your answers are saved as you go. The profile is called Playbook and is updated when you review again. Anything you took out of it on the Windows page stays out until you add it there again.
+
+Changing an answer to No leaves the current Windows value alone. If Atrium changed it earlier, Review lists it under **Restore earlier changes**. The two screen timeouts exclude each other, so restore the old one before you apply the other.
+ **What Atrium leaves out** lists the parts of the Playbook that only suit a fresh Windows, such as boot options and the power plan. **Create ISO** is coming soon.
+
+## Keep Atrium up to date
+
+Atrium asks GitHub for a newer version once when it starts and shows a button at the top if there is one. **Settings → Updates** has the switch for that, **Check for updates** and **Install update**. Checking also fetches newer game settings. Atrium downloads the installer, compares it with the signed description, closes, installs and opens again. Profiles, benchmarks and recovery files stay. It won't start an update while it is applying settings, changing apps or recording a benchmark.
+
+Updates always install to your account's Atrium folder. A preview zip you still have is left alone, so delete it.
+
+## More tools
 
 - Choose **Explore dashboard** to scan without saving a setup profile. Ctrl+K searches tools, games and settings. Scroll inside the sidebar, collapse its groups or use the icons at its foot for Recovery and Settings.
 - Open **Protected features** before reviewing Esports or imported profiles. Protect Xbox, capture and voice chat, controllers, accessibility and work dependencies. This filters the affected Windows rules across profiles. A filtered copy keeps those exclusions even after the protections are switched off. It cannot restore features already disabled.
 - The dedicated Windows pages show related subsets of PC settings. Some controls appear on multiple pages. Review always covers all pending Windows choices. Review and confirm before applying.
 - **Games → Library folders** accepts up to eight local folders. Detection is bounded by depth and folder count. Custom roots are discovery hints. Writes still require recognized settings files. If several accounts are found, select the intended file. Existing backups remain bound to their original locations.
-- **Match Ready** checks the primary display mode, selected game, Windows servicing restart markers and companion tools. Practice confirmations reset on leaving the page. An optional awake session keeps the PC and display awake while the chosen game runs. It releases the request on exit without switching power plans. Find gateway uses Windows PowerShell locally. Only the separate Test action sends ten ICMP probes to the displayed private IPv4 gateway. Results describe the first hop only.
+- **Match Ready** checks the primary display mode, selected game, Windows servicing restart markers and companion tools. Practice confirmations last until you choose another game or close Atrium. An optional awake session keeps the PC and display awake while the chosen game runs. It releases the request on exit without switching power plans. Find gateway uses Windows PowerShell locally. Only the separate Test action sends ten ICMP probes to the displayed private IPv4 gateway. Results describe the first hop only.
 - **Monitoring** shows CPU, memory and the busiest Windows GPU engine when counters are available. **Applications** and **Drivers** show read-only registry inventories. Installed entries may be inactive or incomplete.
 - **Trusted sessions** saves the latest scan locally for later comparisons. Rescan before saving. Profiles describe intended changes. Snapshots describe observed values. Only Recovery performs restores. Individual undo is available for reported items in the latest Windows-only session. An older or mixed session can require whole-session recovery.
 - **ChamberTech** reads the deployment receipt and latest local Verify report when available. Preview the support JSON before saving or sharing it. Signed recommendations require a JSON envelope with kind set to atrium-recommendation-v1, profile set to a format 1 profile, and a separate 512-byte RSA SHA-256 signature from the trusted ChamberTech catalog signer over the exact JSON bytes. Review exclusions before saving as a local profile. Importing does not apply changes.
@@ -29,18 +50,18 @@ Atrium uses the busiest swap chain by frame count, requires at least 100 positiv
 
 ## Set up your PC
 
-Open **Personalize** on Home or **Run setup again** in Settings. First-time users start in the wizard. The scan reads CPU, graphics adapters and drivers, RAM, display mode, Windows version, device type and the availability of Windows controls. You can correct the device type. Choose whether you use an OLED display. Windows display mode alone does not identify panel technology.
+Open **Personalize** on Home or **Run setup again** in Settings. First-time users start in the wizard. The scan reads CPU, graphics adapters and drivers, RAM, display mode, Windows version, device type and the availability of Windows controls. To protect controllers, accessibility tools or work software, use **Protected features**.
 
-1. **Hardware** starts with Responsive selected. Efficient keeps the existing power plan's device savings. You can turn off running-game detection.
-2. **Usage** asks about Xbox, recording or streaming, work or school, controllers and mouse acceleration. Yes and Not sure preserve the related features. For example, recording or working on the PC excludes foreground CPU priority changes. Unknown device types avoid desktop power changes.
-3. **Profile** shows the proposed changes and explains the choices. Pick **Save for later** to go to Home, or **Save & review** to open the confirmation screen. Neither option applies tweaks. Expand a category in review to see each benefit and trade-off. Only **Apply and verify** begins the write.
+1. The first step asks whether you use an OLED screen, because Windows can't tell, and whether you notice problems such as a USB device that cuts out or crackling audio. Each one you pick adds the setting that can fix it. You can also turn off running-game detection.
+2. The second step asks about Xbox, recording or streaming, Microsoft Edge, tips and app suggestions, animations and mouse acceleration. Yes and Not sure leave the related settings alone.
+3. The last step shows the proposed changes and explains the choices. Pick **Save for later** to go to Home, or **Save & review** to open the confirmation screen. Neither option applies tweaks. Expand a category in review to see each benefit and trade-off. Only **Apply and verify** begins the write.
 
-**Personalized** is a starting point for Windows. It keeps the active profile’s game rules. The recommendations use a local set of rules, without benchmarking or predicting FPS. Desktop power decisions consider CPU cores, multi-chip X3D, memory and workload. Windows 11 graphics suggestions consider the listed driver and adapter. Seeing a driver cannot prove that a game supports a feature. Services, scheduled tasks, security changes and all Caution entries are excluded. Running setup again preserves older profiles and reuses an identical unedited recommendation.
+**Personalized** is a starting point for Windows. It keeps the active profile’s game rules. The recommendations use a local set of rules, without benchmarking or predicting FPS. Multi-chip X3D processors keep Game Bar, which picks the cores a game runs on. Windows 11 graphics suggestions consider the listed driver and adapter. Seeing a driver cannot prove that a game supports a feature. Services, scheduled tasks, security changes and all Caution entries are excluded. Running setup again preserves older profiles and reuses an identical unedited recommendation.
 
-**Esports** is a separate built-in preset. It includes every applicable Playbook control, including optional service changes. It ignores the usage answers but honors Protected features. This can disable Xbox, Game Pass, recording, Windows Search and keyboard accessibility shortcuts. Faster shutdown can cause lost work. Review the cautions first. Selecting a preset never restores earlier values. Use Recovery to reverse prior changes.
+**Esports** is a separate built-in preset. It ignores the usage answers but honors Protected features. For the full Playbook, use the Playbook page. Selecting a preset never restores earlier values. Use Recovery to reverse prior changes.
 
-- The 111 controls include 109 with Playbook sources. The two GameOptimizer-only protection settings and 13 guide-only entries are excluded from Esports.
-- With OLED selected, 108 candidates include auto-hide and a five-minute timeout. With a non-OLED screen, 107 candidates include keeping the display awake on AC. Not sure leaves all three display choices alone, for 106 candidates. Hardware checks, unavailable controls and values that already match reduce the actual change count.
+- The 112 controls include 110 with Playbook sources. Esports picks the ones with evidence or a clear preference. It leaves out unproven entries, Caution entries, security settings and the 12 guides.
+- With OLED selected, Esports adds taskbar auto-hide and a five-minute timeout. Hardware checks, unavailable controls and values that already match reduce the actual change count.
 - Esports is always available from the profile selector. Editing it creates a copy. Export saves the resolved settings as a normal profile. Rerun setup on a different PC to tailor recommendations to its hardware.
 
 ## Choose what to tune
@@ -55,22 +76,22 @@ PC settings has nine categories. **Add** saves a choice to the active profile. C
 
 Game settings retains **Keep current** and **Show pending only**. Expand **Recent changes** on Home or open **Recovery** to see change reports. Undo applies to the last session, which can include both scopes in older versions.
 
-Close any older copy of Atrium first. Run `Atrium.exe` beside `WebView2Loader.dll` with Microsoft Edge WebView2 Runtime installed. This unsigned development build needs no installation. Start it normally. Scanning is read-only. Machine-wide changes request administrator access at apply or restore time.
+Start Atrium normally, not as administrator. Scanning is read-only. Machine-wide changes request administrator access at apply or restore time.
 
 ## What this build covers
 
 - Setup and a local dashboard for the CPU, graphics adapters, memory, active display mode, board and OS.
-- 111 Windows controls from the two source projects, including all ten GameOptimizer definitions. Recording is split into per-account and machine policy choices. All 20 Playbook service changes and nine scheduled tasks are individually selectable if readable. Service changes affect startup type. They leave running services alone.
-- 13 guide-only entries explain the remaining setup actions, including app removal, disabling security protections, boot changes and replacing power plans. Atrium never runs the Playbook scripts. It tunes individual values on the active power plan, mostly on AC power. The OLED screen timeout covers AC and battery. Switch back to the same plan for recovery. The processor option skips X3D CPUs with more than eight cores. The paging choice requires at least 8 GB of installed RAM.
+- 112 Windows controls from the two source projects, including all ten GameOptimizer definitions. Recording is split into per-account and machine policy choices. All 20 Playbook service changes and nine scheduled tasks are individually selectable if readable. Service changes affect startup type. They leave running services alone.
+- 12 guide-only entries explain the remaining setup actions, including disabling security protections, boot changes and replacing power plans. Atrium never runs the Playbook scripts. It tunes individual values on the active power plan, mostly on AC power. The OLED screen timeout covers AC and battery. Switch back to the same plan for recovery. The processor option skips X3D CPUs with more than eight cores. The paging choice requires at least 8 GB of installed RAM.
 - New values are verified by reading them back. Windows policy, OS build, drivers and hardware can affect whether a setting actually takes effect. PC tweaks are optional and may reduce performance. Leave services, accessibility settings, power and security options alone unless the trade-off suits your system.
 - Four editable game profiles plus a Valorant checklist. Close a game before editing. Unknown or missing keys, multiple file copies and read-only files can block automatic changes. Changing settings can alter visuals and gameplay. No FPS gain is guaranteed.
 - The editor saves profiles locally. Export and import profile JSON through Profiles. Automatic values are recalculated on the destination. Only values defined by the shipped rules or signed game catalog are supported.
-- Settings accepts a GameOptimizer catalog JSON and detached RSA signature together. The release keys are public verification keys from the original project. The app contains no private keys or update client.
+- Game settings update from GitHub, or from a catalog JSON and its RSA signature that you import together. The app contains the public key only.
 - Recovery saves original values and ten recent sessions. It checks for newer edits. Each game file is one recovery unit. Related Windows values are changed together. On a failed write, Atrium tries to roll back that group and keeps verified changes from other groups. Review any warnings before retrying. Undo restores values, including deleting previously absent values. Empty registry keys can remain. Backups cannot restore lost work or undo side effects such as lost cloud synchronization.
 
 ## Scope and limits
 
-The source catalog has not been validated against live installations of all games. Detection may miss nonstandard library paths. Atrium does not uninstall apps, replace drivers, close background programs or alter BIOS settings. No cloud upload is required.
+The source catalog has not been validated against live installations of all games. Detection may miss nonstandard library paths. Atrium does not replace drivers, close background programs or alter BIOS settings.
 
 ## Source map
 
@@ -79,6 +100,8 @@ The source catalog has not been validated against live installations of all game
 - Only these two projects supply tuning definitions. Run `node tools/windows.mjs` to regenerate src/windows.json and WINDOWS.md. The Rust engine compiles the catalog into the executable. Game catalog updates do not replace Windows targets. See src-tauri/src/system.rs and src-tauri/src/system/native.rs. The architectural banner is generated artwork. The icon is a placeholder.
 
 ## Build and test
+
+[RELEASING.md](RELEASING.md) explains how to build the installer and publish an update.
 
 Use Node 22.12+ or 24, pnpm, a current Rust toolchain, WebView2 and the matching Windows linker. This workspace also has a machine-local PowerShell environment in .local.ps1 for the portable GNU tools.
 
@@ -95,4 +118,4 @@ The optional read-only Windows probe runs with `cargo test --offline --manifest-
 
 ## Local data
 
-The in-app privacy policy is available before setup and in Settings. Profiles, display preference and running-game detection use the app's local WebView storage. Saved benchmarks, protection preferences and trusted snapshots use local WebView storage and can include hardware information and notes. Custom libraries are stored locally. Exported profiles contain rule choices and can reflect your usage preferences. Recovery files and imported catalog data live under %LOCALAPPDATA%/app.atrium.desktop. Backups can contain complete configuration files and Windows settings. Machine-wide changes also keep previous values under HKLM\\SOFTWARE\\Atrium\\Recovery for verification by the administrator helper. These local snapshots persist after undo and removal of the app. Removing backups can prevent recovery. No accounts, cloud upload or telemetry are built into Atrium.
+The in-app privacy policy is available before setup and in Settings. Profiles, display preference and running-game detection use the app's local WebView storage. Saved benchmarks, protection preferences and trusted snapshots use local WebView storage and can include hardware information and notes. Custom libraries are stored locally. Exported profiles contain rule choices and can reflect your usage preferences. Recovery files and imported catalog data live under %LOCALAPPDATA%/app.atrium.desktop. Backups can contain complete configuration files and Windows settings. Machine-wide changes also keep previous values under HKLM\\SOFTWARE\\Atrium\\Recovery for verification by the administrator helper. These local snapshots persist after undo and removal of the app. Ticking **Delete the application data** in the uninstaller deletes everything except the HKLM values, and undo stops working. Removing backups can prevent recovery. No accounts, cloud upload or telemetry are built into Atrium.

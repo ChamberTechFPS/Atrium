@@ -25,6 +25,15 @@
   min-height: 0;
   padding-bottom: 0;
 }
+.updateOffer ul {
+  margin: 8px 0;
+  padding-left: 18px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.sheet .line > :is(.primary, .quiet) {
+  flex: none;
+}
 .colophon {
   margin: 24px 0 0;
   max-width: none;

@@ -950,12 +950,18 @@ for (const [id, key, value, label, benefit, risk] of [
     value === "normal" ? "Normal" : "Disabled",
   );
 }
-guide(
+// The Playbook sets NoAutoUpdate to 1, which stops Windows from looking for updates at all and makes
+// it ignore the "notify" option next to it. With 0, Windows keeps looking and tells you.
+define(
   "updates",
-  "Automatic Windows updates",
-  "The Playbook can stop automatic updates so you choose when to install them.",
-  "Missing security fixes leave the PC exposed. Pause updates or set active hours in Settings instead.",
-  "7-security.yml",
+  "Install Windows updates yourself",
+  "Windows tells you about updates instead of downloading and installing them.",
+  "You miss security fixes until you install them yourself, and Settings says your organization manages updates.",
+  [{ ...regs[7][7], set: "0" }, regs[7][8]],
+  "Playbook · " + task(7).slice(0, -4),
+  "Caution",
+  "Restart",
+  "Notify only",
 );
 group = "Background apps";
 reg(
@@ -1042,16 +1048,31 @@ guide(
 );
 const apps = [
   ...raw("source/playbook/Invoke-BalancedDebloat.ps1.txt").matchAll(
-    /New-DebloatTarget -DisplayName '([^']+)'/g,
+    /New-DebloatTarget -DisplayName '([^']+)' -AppxNames @\(([^)]+)\)/g,
   ),
-].map((m) => m[1]);
+].map(([, name, packages]) => ({
+  id: name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, ""),
+  name,
+  packages: [...packages.matchAll(/'([^']+)'/g)].map((m) => m[1]),
+}));
+// The names reach the Windows package manager, so none may be a pattern.
+assert(
+  apps.length === 22 &&
+    apps.every(
+      ({ packages }) =>
+        packages.length && packages.every((name) => /^[\w.]+$/.test(name)),
+    ),
+);
 guide(
   "inbox",
   "Preinstalled app cleanup",
   "Uninstall preinstalled apps you never use in Settings > Apps > Installed apps.",
   "An app’s data goes with it, and some apps only come back through the Microsoft Store.",
   "Invoke-BalancedDebloat.ps1",
-  apps.slice(0, -2),
+  apps.slice(0, -2).map((app) => app.name),
 );
 guide(
   "xbox-apps",
@@ -1059,7 +1080,7 @@ guide(
   "The optional Xbox list removes the Xbox app and Game Bar.",
   "Breaks Game Pass, sign-in and cloud saves. Ryzen 9 X3D processors need Game Bar to pick the right cores.",
   "Invoke-BalancedDebloat.ps1",
-  apps.slice(-2),
+  apps.slice(-2).map((app) => app.name),
 );
 group = "Services";
 // Caution marks services that something on a home PC can depend on.
@@ -1332,7 +1353,8 @@ for (const entry of list) {
   });
 }
 // Account for each registry operation, including the security options which
-// conflict with GameOptimizer's positive protection settings at the same paths.
+// conflict with GameOptimizer's positive protection settings at the same paths and the update
+// policy that Atrium sets to "keep looking".
 const referenceOnly = [
   "Debugger",
   "OneDriveSetup",
@@ -1343,9 +1365,8 @@ const referenceOnly = [
   "DisableAntiSpyware",
   "DisableRealtimeMonitoring",
   "DisableAntiVirus",
-  "NoAutoUpdate",
-  "AUOptions",
   "PreventDeviceEncryption",
+  "NoAutoUpdate",
 ];
 const unmatched = [];
 for (const [step, values] of Object.entries(regs)) {
@@ -1421,6 +1442,7 @@ for (const category of new Set(list.map((x) => x.category))) {
 }
 for (const [file, data] of [
   ["src/windows.json", JSON.stringify(list, null, 2) + "\n"],
+  ["src/apps.json", JSON.stringify(apps, null, 2) + "\n"],
   ["WINDOWS.md", summary.join("\n") + "\n"],
 ]) {
   if (process.argv.includes("--check"))

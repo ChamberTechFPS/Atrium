@@ -1,6 +1,6 @@
 [package]
 name = "atrium"
-version = "0.7.0"
+version = "0.1.0"
 description = "Atrium"
 edition = "2021"
 publish = false
@@ -19,6 +19,11 @@ sha2 = { version = "0.10", features = ["oid"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+windows = { version = "0.62", features = [
+  "ApplicationModel",
+  "Foundation_Collections",
+  "Management_Deployment",
+] }
 windows-sys = { version = "0.59", features = [
   "Wdk_Graphics_Direct3D",
   "Wdk_System_SystemInformation",
@@ -26,6 +31,7 @@ windows-sys = { version = "0.59", features = [
   "Win32_Devices_Display",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
+  "Win32_Networking_WinHttp",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Diagnostics_ToolHelp",

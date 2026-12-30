@@ -78,7 +78,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "atrium"
-version = "0.7.0"
+version = "0.1.0"
 dependencies = [
  "rsa",
  "serde",
@@ -86,6 +86,7 @@ dependencies = [
  "sha2",
  "tauri",
  "tauri-build",
+ "windows",
  "windows-sys 0.59.0",
  "winreg 0.55.0",
 ]

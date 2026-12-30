@@ -66,172 +66,453 @@ function captureOf(ms, run, seconds = 25) {
 const security = require("../src/windows.json").find(
   (d) => d.category === "Windows security" && d.fields.length,
 ).id;
+/** A window with Atrium in it. Every one starts with its own storage and the same example PC. */
+async function openApp(browser, errors) {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 820 },
+  });
+  page.setDefaultTimeout(4000);
+  page.on("pageerror", (err) => errors.push(err.message));
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname !== "atrium.test") return route.abort();
+    return route.fulfill({
+      path: path.join(
+        "dist",
+        url.pathname === "/" ? "index.html" : url.pathname,
+      ),
+    });
+  });
+  await page.addInitScript((fixture) => {
+    window.isTauri = true;
+    window.example = fixture;
+    // A new PC with two mistakes people really make: 60 Hz on a 240 Hz monitor, and XMP off.
+    const stick = (slot) => ({
+      slot,
+      sizeGb: 16,
+      ratedMts: 6000,
+      runningMts: 4800,
+      xmp: true,
+    });
+    window.facts = {
+      display: {
+        width: 2560,
+        height: 1440,
+        refresh: 60,
+        maxRefresh: 240,
+        builtIn: false,
+      },
+      memory: {
+        totalGb: 32,
+        modules: [stick("DIMM_A2"), stick("DIMM_B2")],
+        emptySlots: 2,
+        channels: { used: 2, available: 2 },
+      },
+      gpu: {
+        name: "NVIDIA GeForce RTX 4070",
+        driverVersion: "560.09",
+        driverDate: new Date().toISOString().slice(0, 10),
+      },
+      power: { source: "ac", mode: "balanced" },
+      security: { memoryIntegrity: null },
+      hags: false,
+      storage: { freeGb: 180, totalGb: 930 },
+    };
+    window.__TAURI_INTERNALS__ = {
+      transformCallback: () => 0,
+      invoke: async (cmd, args) => {
+        if (cmd === "scan" && window.failScan) {
+          window.failScan = false;
+          throw Error("Test scan failed");
+        }
+        if (cmd === "scan") return fixture;
+        if (cmd === "running") return window.running ?? [];
+        if (cmd === "checkup") return window.facts;
+        if (cmd === "open_settings") {
+          window.settingsPage = args.page;
+          return null;
+        }
+        if (cmd === "open_source") {
+          window.openedSource = args.url;
+          return null;
+        }
+        if (cmd === "inventory")
+          return {
+            apps: [["Sample app", "1.0", "Vendor"]],
+            startup: [["Example", "PC"]],
+            drivers: [["Sample GPU", "123", "Graphics", "Vendor"]],
+            helpers: ["obs64.exe"],
+            maxHz: 240,
+            scheme: "381b4222",
+            disk: [100e9, 200e9],
+            restart: false,
+          };
+        if (cmd === "check_update") {
+          window.updateChecks = (window.updateChecks ?? 0) + 1;
+          return window.offer === undefined
+            ? {
+                version: "0.1.1",
+                size: 12e6,
+                notes: ["Faster scans.", "More games."],
+              }
+            : window.offer;
+        }
+        if (cmd === "update_games") {
+          const updated = window.offer !== null;
+          return { version: fixture.version, updated };
+        }
+        if (cmd === "install_update") {
+          window.updateStarted = true;
+          args.progress.onmessage(5e6);
+          throw "Atrium couldn't reach GitHub. Check your internet connection, then try again.";
+        }
+        if (cmd === "playbook_apps") {
+          window.programs ??= {
+            apps: [
+              "clipchamp",
+              "spotify",
+              "sticky-notes",
+              "xbox-app-and-game-pass-app",
+              "xbox-overlays-and-identity-providers",
+            ],
+            browsers: ["chrome"],
+            winget: true,
+          };
+          return structuredClone(window.programs);
+        }
+        if (cmd === "remove_apps") {
+          window.removed = args.ids;
+          return args.ids.map((id) => {
+            const removed = id !== "spotify";
+            if (removed)
+              window.programs.apps = window.programs.apps.filter(
+                (other) => other !== id,
+              );
+            const detail = "Windows kept Spotify. Close it and try again.";
+            return { id, removed, detail: removed ? null : detail };
+          });
+        }
+        if (cmd === "install_browser") {
+          window.programs.browsers.push(args.id);
+          return null;
+        }
+        if (cmd === "session_status") return "";
+        if (cmd === "capture") {
+          const { refuse, csv } = window.captures.shift();
+          args.progress.onmessage({ phase: "record", seconds: 30 });
+          if (refuse) throw refuse;
+          return {
+            csv,
+            width: 2560,
+            height: 1440,
+            gameBuild: "123",
+            gameChanged: null,
+          };
+        }
+        if (cmd === "telemetry")
+          return {
+            cpu: 25,
+            memory: 42,
+            gpu: 35,
+            total: 32e9,
+            free: 18e9,
+            source: "AC power",
+          };
+        if (cmd === "playbook")
+          return {
+            present: true,
+            hasReport: true,
+            receipt: {
+              version: "1.4.0",
+              mode: "Traditional",
+              schema: 1,
+              options: [],
+            },
+            report: {
+              version: "1.4.0",
+              summary: { total: 10, failed: 0, warnings: 1 },
+            },
+          };
+        if (cmd === "apply") {
+          window.applied = args;
+          const refused = window.refuse ?? [];
+          const rows = (changes, extra) =>
+            changes.map((change) => ({
+              id: change.id,
+              before: change.now,
+              after: change.value,
+              ...(refused.includes(change.id)
+                ? {
+                    status: "Not changed",
+                    detail: "Windows kept the old value.",
+                  }
+                : { status: "Verified" }),
+              ...extra(change),
+            }));
+          const game = fixture.games.find((g) => g.slug === args.slug);
+          fixture.history.unshift({
+            at: Date.now() / 1000,
+            changes: args.windows.length
+              ? args.windows.map(({ id }) => ({ id }))
+              : [{ id: args.slug }],
+            report: args.windows.length
+              ? rows(args.windows, () => ({}))
+              : rows(args.game, (change) => ({
+                  id: args.slug,
+                  key: change.id,
+                  label: game.rows.find((r) => r.id === change.id).name,
+                })),
+          });
+          for (const change of args.windows)
+            if (!refused.includes(change.id))
+              fixture.windows.find(({ id }) => id === change.id).now =
+                change.value;
+          return [];
+        }
+        if (cmd === "undo") {
+          window.undone = args;
+          if (args.settings)
+            fixture.original = fixture.original.filter(
+              (id) => !args.settings.includes(id),
+            );
+          else fixture.history.shift();
+          return window.undoNotes ?? [];
+        }
+        throw Error(cmd);
+      },
+    };
+  }, structuredClone(data));
+  await page.goto("https://atrium.test/");
+  return page;
+}
+/** The Playbook questions, the updates and the games that are still to come, on a fresh PC. */
+async function playbookFlow(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const click = (name) => button(name).click();
+  const toggle = (name) => page.getByRole("switch", { name });
+  const rail = (name) =>
+    page.locator(".rail").getByRole("button", { name, exact: true }).click();
+  const heading = (name) =>
+    page.getByRole("heading", { name, exact: true }).waitFor();
+  const shot = async (name) => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: ".tools/" + name + ".png", fullPage: true });
+  };
+  const total = (label) =>
+    page
+      .locator(".soFar dl > div")
+      .filter({ hasText: label })
+      .locator("dd")
+      .innerText();
+
+  await page.evaluate(() => localStorage.setItem("complete", "true"));
+  await page.reload();
+  await heading("Home");
+  await button("Atrium 0.1.1 is ready").waitFor();
+  assert.equal(await page.evaluate(() => window.updateChecks), 1);
+  await rail("Playbook");
+  await heading("What do you use on this PC?");
+  const iso = page.locator(".isoCard");
+  assert.ok(await iso.getByRole("button", { name: "Create ISO" }).isDisabled());
+  await iso.getByText("Coming soon").waitFor();
+  const everything = await total("Windows settings");
+  await toggle(/^Accessibility & touch/).click();
+  assert.equal(
+    await page.evaluate(() => localStorage.protectedFeatures),
+    '["access"]',
+  );
+  assert.notEqual(await total("Windows settings"), everything);
+  await shot("playbook1");
+
+  await click("Continue");
+  await heading("Xbox and Game Bar");
+  assert.equal(
+    await toggle(/^Turn off Game Bar/).getAttribute("aria-checked"),
+    "true",
+  );
+  const xbox = page.getByRole("group", { name: "Remove Xbox" });
+  await xbox.getByRole("button", { name: "Everything" }).click();
+  await shot("playbook2");
+  assert.equal(await total("Apps to remove"), "2");
+  await xbox.getByRole("button", { name: "Keep" }).click();
+  await click("Continue");
+  assert.ok(await toggle(/^Turn off mouse acceleration/).isDisabled());
+  await page.getByText("Kept, because you use Accessibility & touch.").first();
+  await shot("playbook3");
+  await click("Continue");
+
+  await heading("Browser and preinstalled apps");
+  assert.equal(await page.locator(".playApps label").count(), 3);
+  assert.equal(await page.locator(".playApps input:checked").count(), 0);
+  await click("Select all");
+  await page.getByLabel(/^Sticky Notes/).uncheck();
+  await click("Brave");
+  await shot("playbook4");
+  await click("Continue");
+  for (const name of [/^Install Windows updates/, /^Turn off Memory Integrity/])
+    assert.equal(await toggle(name).getAttribute("aria-checked"), "false");
+  await toggle(/^Turn off Memory Integrity/).click();
+  await shot("playbook5");
+  await click("Continue");
+
+  await heading("Your Playbook");
+  const complete = await total("Windows settings");
+  await page.getByRole("button", { name: /^Evidence only/ }).click();
+  assert.ok(parseInt(await total("Windows settings")) < parseInt(complete));
+  await page.getByRole("button", { name: /^Complete/ }).click();
+  await page.locator(".playLeftOut summary").click();
+  await shot("playbook6");
+  await click("Turn off Memory Integrity in Windows");
+  assert.equal(await page.evaluate(() => window.settingsPage), "security");
+
+  await click("Remove 2 apps");
+  await heading("Remove 2 apps?");
+  assert.equal(await page.evaluate(() => window.removed), undefined);
+  await shot("playbookRemove");
+  await page
+    .locator("dialog")
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await page.getByText("Removed Clipchamp.").waitFor();
+  await page.getByText("Windows kept Spotify.", { exact: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.removed), [
+    "clipchamp",
+    "spotify",
+  ]);
+  // The page stays where it was, and what is left is counted again.
+  await button("Remove 1 app").waitFor();
+  await click("Install");
+  await page.getByText("Brave is installed.").waitFor();
+  await page.locator(".playTask").getByText("Done").waitFor();
+
+  await click("Review " + (await total("Windows settings")));
+  const apply = button("Apply and verify");
+  assert.ok(await apply.isDisabled());
+  await page.locator(".pcConsent input").check();
+  await apply.click();
+  await page
+    .locator(".results")
+    .getByText(/changes verified/)
+    .waitFor();
+  const sent = await page.evaluate(() => window.applied.windows);
+  const ids = sent.map(({ id }) => id);
+  assert.equal(ids.length, parseInt(complete));
+  for (const id of ["access-sticky", "mouse-accel-off", "updates", "vbs-on"])
+    assert.ok(!ids.includes(id), id);
+  assert.ok(ids.includes("game-capture-off") && ids.includes("power-display"));
+  assert.equal(await total("Windows settings"), "All set");
+  await shot("playbookDone");
+
+  // Changing an answer offers to restore what it changed.
+  await page.evaluate(
+    () => (window.example.original = ["power-display", "tips"]),
+  );
+  await click("Rescan");
+  await click("3 Display & input");
+  await toggle(/^Protect an OLED screen/).click();
+  await click("6 Review");
+  await page.getByText("The new screen timeout waits for this.").waitFor();
+  await shot("playbookRestore");
+  await click("Restore 1 setting");
+  await click("Restore");
+  await button("Restore 1 setting").waitFor({ state: "detached" });
+  // Leaving a timeout out is not the same as waiting for the other one.
+  await page.evaluate(() => (window.example.original = ["power-oled"]));
+  await click("Rescan");
+  await page.getByRole("button", { name: /^Evidence only/ }).click();
+  await click("3 Display & input");
+  await toggle(/^Protect an OLED screen/).click();
+  await click("6 Review");
+  await button("Restore 2 settings").or(button("Restore 1 setting")).waitFor();
+  assert.equal(await page.getByText(/screen timeout/).count(), 0);
+  await page.getByRole("button", { name: /^Complete/ }).click();
+  await page.getByText("The new screen timeout waits for this.").waitFor();
+  await page.evaluate(() => (window.example.original = []));
+  await click("Rescan");
+  await button("Restore 1 setting").waitFor({ state: "detached" });
+  await click("3 Display & input");
+  await toggle(/^Protect an OLED screen/).click();
+  await click("6 Review");
+  assert.deepEqual(await page.evaluate(() => window.undone.settings), [
+    "power-display",
+  ]);
+  await click("3 Display & input");
+  await toggle(/^Protect an OLED screen/).click();
+
+  // Game Bar stays for a protected feature, whatever was answered before.
+  await click("2 Gaming");
+  await xbox.getByRole("button", { name: "Everything" }).click();
+  await click("1 This PC");
+  await toggle(/^Recording & voice chat/).click();
+  assert.equal(await total("Apps to remove"), "2");
+  await click("2 Gaming");
+  assert.ok(
+    await xbox.getByRole("button", { name: "Everything" }).isDisabled(),
+  );
+  await xbox.getByRole("button", { name: "Keep" }).click();
+  await click("1 This PC");
+  await toggle(/^Recording & voice chat/).click();
+  // The answers and the profile they made are still there after a restart.
+  await page.reload();
+  await heading("Home");
+  assert.equal(
+    await page.locator(".profileSelect option:checked").textContent(),
+    "Playbook",
+  );
+  await rail("Playbook");
+  await click("5 Security");
+  assert.equal(
+    await toggle(/^Turn off Memory Integrity/).getAttribute("aria-checked"),
+    "true",
+  );
+
+  await rail("Games");
+  const coming = page.getByRole("list", { name: "Coming soon" });
+  assert.equal(await coming.getByRole("listitem").count(), 14);
+  assert.equal(await coming.getByRole("button").count(), 0);
+  assert.equal(await page.locator(".line.game").count(), 5);
+  await shot("gamesSoon");
+
+  await rail("Settings");
+  await page.getByText("Faster scans.").waitFor();
+  await shot("settingsUpdate");
+  await click("Check for updates");
+  await page.getByText("Your game settings were updated.").waitFor();
+  await click("Install update");
+  await page.getByText(/couldn.t reach GitHub/).waitFor();
+  assert.ok(await page.evaluate(() => window.updateStarted));
+  await page.evaluate(() => (window.offer = null));
+  await click("Check for updates");
+  await page.getByText(/You have the newest Atrium/).waitFor();
+  assert.equal(await page.locator(".updateChip").count(), 0);
+  await toggle(/^Look for a new version/).click();
+  await page.reload();
+  await heading("Home");
+  assert.equal(await page.evaluate(() => window.updateChecks), undefined);
+
+  await page.setViewportSize({ width: 960, height: 680 });
+  await rail("Playbook");
+  for (let step = 1; step <= 6; step++) {
+    await page
+      .locator(".playSteps button")
+      .nth(step - 1)
+      .click();
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+  }
+  await shot("playbookNarrow");
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
   try {
-    const page = await browser.newPage({
-      viewport: { width: 1280, height: 820 },
-    });
-    page.setDefaultTimeout(4000);
     const errors = [];
-    page.on("pageerror", (err) => errors.push(err.message));
-    await page.route("**/*", (route) => {
-      const url = new URL(route.request().url());
-      if (url.hostname !== "atrium.test") return route.abort();
-      return route.fulfill({
-        path: path.join(
-          "dist",
-          url.pathname === "/" ? "index.html" : url.pathname,
-        ),
-      });
-    });
-    await page.addInitScript((fixture) => {
-      window.isTauri = true;
-      window.example = fixture;
-      // A new PC with two mistakes people really make: 60 Hz on a 240 Hz monitor, and XMP off.
-      const stick = (slot) => ({
-        slot,
-        sizeGb: 16,
-        ratedMts: 6000,
-        runningMts: 4800,
-        xmp: true,
-      });
-      window.facts = {
-        display: {
-          width: 2560,
-          height: 1440,
-          refresh: 60,
-          maxRefresh: 240,
-          builtIn: false,
-        },
-        memory: {
-          totalGb: 32,
-          modules: [stick("DIMM_A2"), stick("DIMM_B2")],
-          emptySlots: 2,
-          channels: { used: 2, available: 2 },
-        },
-        gpu: {
-          name: "NVIDIA GeForce RTX 4070",
-          driverVersion: "560.09",
-          driverDate: new Date().toISOString().slice(0, 10),
-        },
-        power: { source: "ac", mode: "balanced" },
-        security: { memoryIntegrity: null },
-        hags: false,
-        storage: { freeGb: 180, totalGb: 930 },
-      };
-      window.__TAURI_INTERNALS__ = {
-        transformCallback: () => 0,
-        invoke: async (cmd, args) => {
-          if (cmd === "scan" && window.failScan) {
-            window.failScan = false;
-            throw Error("Test scan failed");
-          }
-          if (cmd === "scan") return fixture;
-          if (cmd === "running") return window.running ?? [];
-          if (cmd === "checkup") return window.facts;
-          if (cmd === "open_settings") {
-            window.settingsPage = args.page;
-            return null;
-          }
-          if (cmd === "open_source") {
-            window.openedSource = args.url;
-            return null;
-          }
-          if (cmd === "inventory")
-            return {
-              apps: [["Sample app", "1.0", "Vendor"]],
-              startup: [["Example", "PC"]],
-              drivers: [["Sample GPU", "123", "Graphics", "Vendor"]],
-              helpers: ["obs64.exe"],
-              maxHz: 240,
-              scheme: "381b4222",
-              disk: [100e9, 200e9],
-              restart: false,
-            };
-          if (cmd === "session_status") return "";
-          if (cmd === "capture") {
-            const { refuse, csv } = window.captures.shift();
-            args.progress.onmessage({ phase: "record", seconds: 30 });
-            if (refuse) throw refuse;
-            return {
-              csv,
-              width: 2560,
-              height: 1440,
-              gameBuild: "123",
-              gameChanged: null,
-            };
-          }
-          if (cmd === "telemetry")
-            return {
-              cpu: 25,
-              memory: 42,
-              gpu: 35,
-              total: 32e9,
-              free: 18e9,
-              source: "AC power",
-            };
-          if (cmd === "playbook")
-            return {
-              present: true,
-              hasReport: true,
-              receipt: {
-                version: "1.4.0",
-                mode: "Traditional",
-                schema: 1,
-                options: [],
-              },
-              report: {
-                version: "1.4.0",
-                summary: { total: 10, failed: 0, warnings: 1 },
-              },
-            };
-          if (cmd === "apply") {
-            window.applied = args;
-            const refused = window.refuse ?? [];
-            const rows = (changes, extra) =>
-              changes.map((change) => ({
-                id: change.id,
-                before: change.now,
-                after: change.value,
-                ...(refused.includes(change.id)
-                  ? {
-                      status: "Not changed",
-                      detail: "Windows kept the old value.",
-                    }
-                  : { status: "Verified" }),
-                ...extra(change),
-              }));
-            const game = fixture.games.find((g) => g.slug === args.slug);
-            fixture.history.unshift({
-              at: Date.now() / 1000,
-              changes: args.windows.length
-                ? args.windows.map(({ id }) => ({ id }))
-                : [{ id: args.slug }],
-              report: args.windows.length
-                ? rows(args.windows, () => ({}))
-                : rows(args.game, (change) => ({
-                    id: args.slug,
-                    key: change.id,
-                    label: game.rows.find((r) => r.id === change.id).name,
-                  })),
-            });
-            for (const change of args.windows)
-              if (!refused.includes(change.id))
-                fixture.windows.find(({ id }) => id === change.id).now =
-                  change.value;
-            return [];
-          }
-          if (cmd === "undo") {
-            window.undone = args;
-            fixture.history.shift();
-            return window.undoNotes ?? [];
-          }
-          throw Error(cmd);
-        },
-      };
-    }, data);
-    await page.goto("https://atrium.test/");
+    const fresh = await openApp(browser, errors);
+    await playbookFlow(fresh);
+    await fresh.close();
+    const page = await openApp(browser, errors);
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).click();
     const answer = (question, option) =>
@@ -315,7 +596,7 @@ const security = require("../src/windows.json").find(
     await home();
     assert.equal(await page.locator("aside.rail").count(), 1);
     assert.equal(await page.getByText("Offline by design").count(), 0);
-    assert.equal(await page.locator(".railItem").count(), 10);
+    assert.equal(await page.locator(".railItem").count(), 11);
     const rail = (label) =>
       page
         .locator(".rail")
@@ -600,7 +881,7 @@ const security = require("../src/windows.json").find(
     await click("Disable Xbox game saves");
     await find.fill("");
     await filter.selectOption("guide");
-    assert.equal(await page.locator(".pcCard").count(), 13);
+    assert.equal(await page.locator(".pcCard").count(), 12);
     assert.equal(await page.locator(".pcCard .choosePC").count(), 0);
     await filter.selectOption("blocked");
     assert.equal(await page.locator(".pcCard").count(), 1);
@@ -795,6 +1076,7 @@ const security = require("../src/windows.json").find(
     assert.deepEqual(await page.evaluate(() => window.undone), {
       original: false,
       only: null,
+      settings: null,
     });
     await click("Dismiss results");
     const regame = await page.evaluate(() => window.applied);

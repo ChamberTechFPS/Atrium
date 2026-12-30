@@ -10,6 +10,7 @@
  */
 export const pages = [
   { id: "home", name: "Home" },
+  { id: "playbook", name: "Playbook" },
   { id: "games", name: "Games" },
   { id: "windows", name: "Windows" },
   { id: "replay", name: "Replay" },
@@ -125,6 +126,18 @@ export const inTopic = (topic, row) =>
 export const destinations = [
   { name: "Home", aliases: ["Dashboard"], open: { page: "home" } },
   {
+    name: "Playbook",
+    aliases: [
+      "Set up Windows",
+      "Debloat",
+      "Remove preinstalled apps",
+      "Install a browser",
+      "ISO",
+      "USB installer",
+    ],
+    open: { page: "playbook" },
+  },
+  {
     name: "Games",
     aliases: ["Game settings", "Library folders"],
     open: { page: "games" },
@@ -195,14 +208,20 @@ export const destinations = [
     aliases: [
       "ChamberTech",
       "Support report",
-      "Playbook",
+      "Verification report",
       "Signed recommendation",
     ],
     open: { page: "support" },
   },
   {
     name: "Settings",
-    aliases: ["Game catalog", "Run setup again", "About Atrium"],
+    aliases: [
+      "Updates",
+      "Check for updates",
+      "Game catalog",
+      "Run setup again",
+      "About Atrium",
+    ],
     open: { page: "settings" },
   },
   {

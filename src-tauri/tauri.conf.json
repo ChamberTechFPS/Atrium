@@ -1,6 +1,6 @@
 {
   "productName": "Atrium",
-  "version": "0.7.0",
+  "version": "0.1.0",
   "identifier": "app.atrium.desktop",
   "build": { "frontendDist": "../dist", "devUrl": "http://localhost:5173" },
   "app": {

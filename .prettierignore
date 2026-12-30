@@ -2,6 +2,7 @@
 catalog.json
 tweaks.json
 src/windows.json
+src/apps.json
 source/
 games/
 dist/

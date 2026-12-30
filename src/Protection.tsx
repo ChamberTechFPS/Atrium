@@ -5,6 +5,7 @@ import {
   definitions,
   filteredRules,
   readProtections,
+  saveProtections,
 } from "./model.mjs";
 import "./protection.css";
 
@@ -27,9 +28,7 @@ export function Protection({
   }
   function toggle(id: string) {
     const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
-    try {
-      localStorage.setItem("protectedFeatures", JSON.stringify(next));
-    } catch {
+    if (!saveProtections(next)) {
       fail(
         "Could not save this preference. Your previous protections still apply.",
       );
@@ -37,7 +36,6 @@ export function Protection({
     }
     fail("");
     setIds(next);
-    window.dispatchEvent(new Event("atrium-protection"));
   }
   return (
     <section className="featureGuard" aria-label="Protected features">

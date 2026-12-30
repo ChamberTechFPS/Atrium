@@ -5,10 +5,18 @@ export function Privacy() {
   return (
     <>
       <p>
-        Atrium runs offline without accounts, analytics or telemetry. It reads
-        hardware and driver information, game locations, supported settings and
-        running game names on this PC. It uses them to prepare your plan and
-        avoid changing open games.
+        Atrium has no accounts, analytics or telemetry. It reads hardware and
+        driver information, game locations, supported settings and running game
+        names on this PC. It uses them to prepare your plan and avoid changing
+        open games. None of it leaves this PC.
+      </p>
+      <p>
+        Atrium goes online for updates only. When it starts, it asks GitHub
+        whether there is a newer version. You can switch that off in Settings.
+        Checking for updates and installing one also contact GitHub. Like any
+        website, GitHub sees your internet address. Atrium sends its name and
+        nothing else about you or this PC. If you install a browser on the
+        Playbook page, Windows downloads it from its maker.
       </p>
       <p>
         The setup scan includes your device type. The Monitor page reads
@@ -27,8 +35,8 @@ export function Privacy() {
       </p>
       <p>
         Atrium exports profiles, benchmarks, snapshots and support reports to
-        local files when you ask. Review them before you share them. Signed
-        catalogs and recommendations are imported from disk.
+        local files when you ask. Review them before you share them.
+        Recommendations from a technician are imported from disk.
       </p>
     </>
   );

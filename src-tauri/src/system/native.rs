@@ -297,7 +297,8 @@ fn task_state(xml: &str) -> R<String> {
         .0;
     if settings.contains("<Enabled>false</Enabled>") {
         Ok("0".into())
-    } else if settings.contains("<Enabled>true</Enabled>") {
+    } else if settings.contains("<Enabled>true</Enabled>") || !settings.contains("<Enabled>") {
+        // Windows leaves the element out while a task is on, which is its default.
         Ok("1".into())
     } else {
         Err(UNFAMILIAR.into())
@@ -417,5 +418,14 @@ fn power(name: &str, set: Option<&str>) -> R<String> {
 #[test]
 fn task_settings_not_trigger() {
     assert_eq!(task_state("<Triggers><Enabled>false</Enabled></Triggers><Settings><Enabled>true</Enabled></Settings>").unwrap(),"1");
-    assert!(task_state("<Settings></Settings>").is_err());
+    assert_eq!(
+        task_state("<Settings><Hidden>true</Hidden></Settings>").unwrap(),
+        "1"
+    );
+    assert_eq!(
+        task_state("<Settings><Enabled>false</Enabled></Settings>").unwrap(),
+        "0"
+    );
+    assert!(task_state("<Settings><Enabled>maybe</Enabled></Settings>").is_err());
+    assert!(task_state("<Task></Task>").is_err());
 }

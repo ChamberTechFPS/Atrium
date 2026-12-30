@@ -12,6 +12,7 @@ function describeProfile({ name, preset }: Profile, hw?: Hardware) {
     return esportsSummary(hw) + " It ignores your setup answers.";
   if (preset === "personal")
     return "Built from your hardware and setup answers.";
+  if (preset === "playbook") return "Built from your Playbook answers.";
   if (name === "Competitive")
     return "A lightweight starting point with a few Windows choices.";
   return "Your own choices.";

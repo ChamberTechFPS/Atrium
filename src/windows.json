@@ -2034,17 +2034,31 @@
   },
   {
     "id": "updates",
-    "name": "Automatic Windows updates",
+    "name": "Install Windows updates yourself",
     "category": "Network & updates",
-    "why": "The Playbook can stop automatic updates so you choose when to install them.",
-    "risk": "Missing security fixes leave the PC exposed. Pause updates or set active hours in Settings instead.",
-    "impact": "Guide",
-    "when": "Manual",
-    "target": "Manual",
+    "why": "Windows tells you about updates instead of downloading and installing them.",
+    "risk": "You miss security fixes until you install them yourself, and Settings says your organization manages updates.",
+    "impact": "Caution",
+    "when": "Restart",
+    "target": "Notify only",
     "source": "Playbook · 7-security.yml",
-    "admin": false,
-    "fields": [],
-    "details": [],
+    "admin": true,
+    "fields": [
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+        "name": "NoAutoUpdate",
+        "type": "dword",
+        "set": "0"
+      },
+      {
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+        "name": "AUOptions",
+        "type": "dword",
+        "set": "2"
+      }
+    ],
     "evidence": "preference",
     "evidenceNote": "A matter of control, not speed.",
     "evidenceSource": null

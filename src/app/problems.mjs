@@ -19,6 +19,14 @@ const unfinished = {
   gateway: "The network check didn’t finish. Try again.",
   library: "Atrium couldn’t update the library folders. Try again.",
   records: "Atrium couldn’t read the local records. Refresh to try again.",
+  update: "Atrium couldn’t finish the update. Nothing was changed. Try again.",
+  updateCheck: "Atrium couldn’t check for updates. Try again later.",
+  programs: "Atrium couldn’t read which apps are installed. Try again.",
+  remove:
+    "Atrium couldn’t finish removing those apps. Check what is left, then try again.",
+  browser: "Atrium couldn’t install the browser. Try again.",
+  settingsPage:
+    "Windows didn’t open Settings. Open it from the Start menu instead.",
   game: "Atrium can’t read this game’s settings file. Start the game once, close it, then rescan.",
   setting: "Windows couldn’t verify this setting.",
 };

@@ -1,7 +1,9 @@
 import { ArrowLeft, ArrowRight, Pin, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Discovery } from "../Discovery";
+import "../playbook.css";
 import { Explain } from "../Proof";
+import { stillComing } from "../upcoming.mjs";
 import { GameRow } from "./GameRow";
 import {
   Answers,
@@ -31,6 +33,7 @@ export function Games({ app, slug }: { app: Atrium; slug?: string }) {
 function GameList({ app }: { app: Atrium }) {
   const installed = app.games.filter((game) => game.found);
   const others = app.games.filter((game) => !game.found);
+  const coming = stillComing(app.games);
   const rows = (games: Game[]) => (
     <div className="gameShelf">
       {games.map((game) => (
@@ -52,6 +55,19 @@ function GameList({ app }: { app: Atrium }) {
           <h2 className="shelfTitle">Other supported games</h2>
           {rows(others)}
           <p>Missing a game? Launch it once, close it, then rescan.</p>
+        </>
+      )}
+      {coming.length > 0 && (
+        <>
+          <h2 className="shelfTitle">Coming soon</h2>
+          <ul className="gameShelf comingShelf" aria-label="Coming soon">
+            {coming.map(({ slug, name }) => (
+              <li key={slug} className="line">
+                <strong>{name}</strong>
+                <span className="soon">Coming soon</span>
+              </li>
+            ))}
+          </ul>
         </>
       )}
       <Discovery app={app} />

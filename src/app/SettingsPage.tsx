@@ -11,6 +11,7 @@ export function SettingsPage({ app, data }: { app: Atrium; data: Data }) {
     <>
       <PageHeader title="Settings" />
       <div className="sheet">
+        <Updates app={app} data={data} />
         <Section title="Look">
           <SettingsRow
             name="Appearance Studio"
@@ -51,10 +52,10 @@ export function SettingsPage({ app, data }: { app: Atrium; data: Data }) {
           </button>
           <div className="line">
             <div className="grow">
-              <strong>Game catalog · version {data.version}</strong>
+              <strong>Import game settings from a file</strong>
               <p>
-                Select an updated catalog and its signature file together.
-                Atrium checks the signature before it installs.
+                For a PC without internet. Select catalog.json and its .sig file
+                together. Atrium checks the signature before it installs.
               </p>
             </div>
             <FileButton
@@ -62,7 +63,7 @@ export function SettingsPage({ app, data }: { app: Atrium; data: Data }) {
               multiple
               onPick={app.installCatalog}
             >
-              Import update
+              Import files
             </FileButton>
           </div>
         </Section>
@@ -78,13 +79,88 @@ export function SettingsPage({ app, data }: { app: Atrium; data: Data }) {
             open={() => app.open({ kind: "privacy" })}
           />
           <p className="colophon">
-            Atrium {version} · Preview
+            Atrium {version}
             <br />
             Created by ChamberTech
           </p>
         </Section>
       </div>
     </>
+  );
+}
+
+/** A catalog's version is the moment it was made, in seconds since 1970. */
+const catalogDate = (version: number) =>
+  new Date(version * 1000).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+/** Atrium itself and its game settings. Both come from GitHub and have to be signed. */
+function Updates({ app, data }: { app: Atrium; data: Data }) {
+  const { offer, automatic, setAutomatic } = app.updates;
+  return (
+    <Section title="Updates">
+      {offer && (
+        <div className="line updateOffer">
+          <div className="grow">
+            <strong>Atrium {offer.version} is ready</strong>
+            {offer.notes.length > 0 && (
+              <ul>
+                {offer.notes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            )}
+            <p>
+              Your settings, profiles and backups stay. Atrium closes, installs
+              the update and opens again.
+            </p>
+          </div>
+          <button
+            className="primary"
+            disabled={app.busy}
+            onClick={() => app.installUpdate(offer)}
+          >
+            Install update
+          </button>
+        </div>
+      )}
+      <div className="line">
+        <div className="grow">
+          <strong>Atrium {version}</strong>
+          <p>
+            Looks on GitHub for a newer Atrium and newer game settings. Yours
+            are from {catalogDate(data.version)}.
+          </p>
+        </div>
+        <button
+          className="quiet"
+          disabled={app.busy}
+          onClick={app.checkForUpdates}
+        >
+          Check for updates
+        </button>
+      </div>
+      <button
+        className="line"
+        role="switch"
+        aria-checked={automatic}
+        onClick={() => setAutomatic(!automatic)}
+      >
+        <div className="grow">
+          <strong>Look for a new version when Atrium starts</strong>
+          <p>
+            Asks GitHub once. Atrium sends nothing about you or this PC, and
+            installs nothing until you say so.
+          </p>
+        </div>
+        <span className={automatic ? "switch on" : "switch"}>
+          {automatic ? "On" : "Off"}
+        </span>
+      </button>
+    </Section>
   );
 }
 

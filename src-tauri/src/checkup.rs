@@ -450,13 +450,16 @@ fn structures(tables: &[u8]) -> impl Iterator<Item = Structure<'_>> {
 }
 
 /// The Settings pages the check-up links to. The page sends a name from this list, never an address.
-const PAGES: [(&str, &str); 6] = [
+const PAGES: [(&str, &str); 9] = [
     ("display", "ms-settings:display-advanced"),
     ("graphics", "ms-settings:display-advancedgraphics"),
     ("power", "ms-settings:powersleep"),
     ("security", "ms-settings:windowsdefender"),
     ("storage", "ms-settings:storagesense"),
     ("update", "ms-settings:windowsupdate"),
+    ("apps", "ms-settings:appsfeatures"),
+    ("browser", "ms-settings:defaultapps"),
+    ("encryption", "ms-settings:deviceencryption"),
 ];
 
 fn settings_address(page: &str) -> Option<&'static str> {
@@ -719,7 +722,12 @@ mod tests {
     fn only_cited_pages_open() {
         assert!(CITED.len() > 40);
         assert!(CITED.iter().all(|url| url.starts_with("https://")));
-        for other in ["", "https://example.com/", "file:///C:/Windows/System32/calc.exe", "calc.exe"] {
+        for other in [
+            "",
+            "https://example.com/",
+            "file:///C:/Windows/System32/calc.exe",
+            "calc.exe",
+        ] {
             assert!(!CITED.contains(other));
         }
     }

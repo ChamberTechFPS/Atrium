@@ -1,8 +1,24 @@
 # Changelog
 
-Every Atrium build so far is a Windows x64 preview. Each release zip contains `Atrium.exe`, `WebView2Loader.dll`, the user guide and the bundled license files. Builds are unsigned.
+## 0.1.0 · First release
 
-## 0.7.0 · Explore, protect and prepare
+The Playbook and GameOptimizer in one app. The version starts again at 0.1.0 because this is the first real release. Everything before it was a preview, listed at the end.
+
+- **Playbook page.** Answer a few questions and get the ChamberTech Playbook as a list of changes. Parts that only suit a fresh Windows are left out and listed. You review every change first, and Atrium can undo the Windows settings afterwards.
+- **Remove preinstalled apps and install a browser** from the same page. It only lists apps that are on your PC, and nothing is ticked for you.
+- **Updates from inside the app.** Atrium tells you when there's a new version, then downloads, checks and installs it. New game settings arrive the same way.
+- **Stop automatic Windows updates** is now a setting you can apply and undo. That makes 112 Windows settings.
+- **Coming soon.** Creating a Windows ISO and 14 more games show up greyed out until they're ready.
+- **Every setting says how much is known about it**, from proven to unproven. Presets leave the unproven and risky ones out.
+- **Replay** shows your benchmark runs side by side and says whether the difference is real.
+- **A checkup on Home** finds mistakes that cost you FPS, like a 240 Hz monitor running at 60 Hz or memory below its rated speed.
+- Fixed: Atrium called scheduled tasks unavailable when they were switched on.
+
+## Previews
+
+The builds below came before 0.1.0. They were unsigned zips, and they don't update themselves.
+
+### Preview 0.7.0 · Explore, protect and prepare
 
 - **Explore dashboard** lets you scan without saving a setup profile. **Ctrl+K** searches tools, games and settings. The sidebar scrolls, its groups collapse, and Recovery and Settings are pinned at its foot.
 - **Protected features** keeps Xbox, capture and voice chat, controllers, accessibility and work dependencies safe across every profile, including Esports and imported profiles. It can't restore features that were already disabled.
@@ -14,7 +30,7 @@ Every Atrium build so far is a Windows x64 preview. Each release zip contains `A
 - **ChamberTech** page reads the deployment receipt and latest Verify report, previews the support JSON before saving, and imports signed recommendations without applying them.
 - Benchmark now stores up to 40 runs per game with notes, recommends three runs per side, compares medians, flags overlapping ranges and adds a 0.1% low (needs 1,000 frames).
 
-## 0.6.0 · Benchmark and Changed back
+### Preview 0.6.0 · Benchmark and Changed back
 
 - New **Benchmark** page. Record Before and After with the bundled Intel PresentMon 2.6.1, or import a PresentMon CSV. Reports average FPS and 1% lows from frame presentation intervals.
 - **Changed back** on Home spots settings that a Windows update, another app or a game menu reversed, and offers to re-apply only those.
@@ -24,21 +40,21 @@ Every Atrium build so far is a Windows x64 preview. Each release zip contains `A
 - The Hardware step's default is now called **Responsive**.
 - Much smaller executable: about 8 MB, down from about 35 MB.
 
-## 0.5.0 · Home redesign
+### Preview 0.5.0 · Home redesign
 
 Not released as a download. Its changes shipped in 0.6.0.
 
 - Home brings the selected profile, pending Windows choices, display mode, detected games and recent changes together, based on the research in [DESIGN.md](DESIGN.md).
 - First version tracked in this repository.
 
-## 0.4.0 · Setup wizard and presets
+### Preview 0.4.0 · Setup wizard and presets
 
 - Three-step setup: **Hardware**, **Usage** and **Profile**. The scan reads CPU, GPU and driver, RAM, display mode, Windows version and device type. You can correct the device type and say whether you use an OLED display.
 - **Personalized** profile built from local rules for your hardware and answers. Services, scheduled tasks, security changes and Caution entries are left out.
 - **Esports** preset with every applicable Playbook control. Editing it creates a copy.
 - Neither option applies anything until **Apply and verify**.
 
-## 0.3.0 · Full Windows catalog
+### Preview 0.3.0 · Full Windows catalog
 
 - Grew from a small subset to **111 Windows controls** across nine categories, including all ten GameOptimizer definitions, 20 Playbook service changes and nine scheduled tasks.
 - 13 guide-only entries explain setup actions Atrium won't do for you.
@@ -48,13 +64,13 @@ Not released as a download. Its changes shipped in 0.6.0.
 - Recovery keeps ten sessions, rolls back a failed group, and refuses to overwrite newer edits.
 - Offline Windows guide (`WINDOWS.md`) and the Playbook license now ship in the zip.
 
-## 0.2.0 · PC and game scopes
+### Preview 0.2.0 · PC and game scopes
 
 - Home splits tuning into **PC settings** and **Game settings**, each with its own review and confirmation.
 - **Keep current** protects a setting. **Show pending only** hides unchanged ones.
 - **Recent changes** on Home and Recovery show previous and new values with verification results.
 
-## 0.1.0 · First preview
+### Preview 0.1.0 · First preview
 
 - Setup and a local dashboard for CPU, graphics, memory, display mode, motherboard and Windows version.
 - A small current-user Windows set: Game Mode, menu delay and minimize animations. No administrator access needed.

@@ -651,9 +651,12 @@ mod tests {
             "current catalog key is RSA-4096"
         );
         assert!(CURRENT_MODULUS_HEX.chars().all(|c| c.is_ascii_hexdigit()));
+        // Empty until a rotation, then a second key of the same size.
         assert!(
-            SPARE_MODULUS_HEX.is_empty(),
-            "fill SPARE_MODULUS_HEX only when rotating"
+            SPARE_MODULUS_HEX.is_empty()
+                || (SPARE_MODULUS_HEX.len() * 4 == 4096
+                    && SPARE_MODULUS_HEX != CURRENT_MODULUS_HEX
+                    && SPARE_MODULUS_HEX.chars().all(|c| c.is_ascii_hexdigit()))
         );
     }
 

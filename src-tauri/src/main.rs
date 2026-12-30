@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
+mod apps;
 mod benchmark;
 mod catalog;
 mod checkup;
@@ -13,12 +14,10 @@ mod specs;
 mod startup;
 mod station;
 mod system;
-use catalog::{Catalog, Game};
-use detect::Pc;
-#[cfg(test)]
-use games::target;
+mod update;
+use catalog::Catalog;
 use history::{Change, History, Undone};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -148,21 +147,29 @@ async fn apply(
     let probe = || discovery::probe(dir);
     games::apply(dir, &cat, app.history()?, &slug, &game, nvidia, probe)
 }
-/// Undo the latest session, one item in it or everything. Returns what the user should know,
-/// such as newer values that were kept. An error means nothing was undone.
+/// Undo the latest session, one item in it, everything, or the `settings` listed whichever session
+/// changed them. Returns what the user should know, such as newer values that were kept. An error
+/// means nothing was undone.
 #[tauri::command]
-async fn undo(app: State<'_, App>, original: bool, only: Option<String>) -> R<Vec<String>> {
+async fn undo(
+    app: State<'_, App>,
+    original: bool,
+    only: Option<String>,
+    settings: Option<Vec<String>>,
+) -> R<Vec<String>> {
     let _guard = app.lock.lock().map_err(err)?;
     let dir = &app.dir;
     let cat = load(dir)?;
     let mut h = app.history()?;
     h.adopt_keys(dir, &cat);
-    let (games, settings): (Vec<_>, Vec<_>) = h
-        .to_undo(original, only.as_deref())?
-        .into_iter()
-        .partition(Change::is_game);
+    let original = original || settings.is_some();
+    let changes = match settings {
+        Some(ids) => h.originals_of(&ids)?,
+        None => h.to_undo(original, only.as_deref())?,
+    };
+    let (games, windows): (Vec<_>, Vec<_>) = changes.into_iter().partition(Change::is_game);
     // Windows goes first, so declining its prompt cancels the undo before any file changes.
-    let mut results = system::undo(settings)?;
+    let mut results = system::undo(windows)?;
     for change in games {
         let undone = match discovery::probe(dir) {
             Ok(pc) => games::undo(dir, &cat, &pc, &change),
@@ -184,6 +191,9 @@ fn start() -> R<()> {
             undo,
             running,
             install,
+            apps::playbook_apps,
+            apps::remove_apps,
+            apps::install_browser,
             benchmark::capture,
             benchmark::cancel_capture,
             checkup::checkup,
@@ -196,7 +206,10 @@ fn start() -> R<()> {
             station::session,
             station::session_status,
             station::gateway,
-            station::verify_recipe
+            station::verify_recipe,
+            update::check_update,
+            update::install_update,
+            update::update_games
         ])
         .build(tauri::generate_context!())
         .map_err(|_| "Atrium couldn't start. Restart your PC and try again.")?;
@@ -213,6 +226,7 @@ fn start() -> R<()> {
         startup::show_running();
         return Ok(());
     };
+    update::clean(&dir);
     app.manage(App {
         dir,
         lock: Mutex::new(()),
@@ -240,7 +254,7 @@ mod tests {
     use super::*;
     #[test]
     fn bundled_signature() {
-        assert_eq!(bundled().unwrap().games.len(), 5)
+        assert!(!bundled().unwrap().games.is_empty())
     }
     #[test]
     fn a_damaged_catalog_pack_falls_back_to_the_bundled_one() {

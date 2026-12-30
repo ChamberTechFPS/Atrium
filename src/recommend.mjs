@@ -110,7 +110,7 @@ const makesFrames = (hw) =>
     (gpu) => gpu.driver && /\bRTX\s*[45]0[5-9]0(?!\d)/i.test(gpu.name),
   );
 // Only one of the two chiplets has the extra cache, and Windows uses Game Bar to pick it.
-const needsGameBar = (hw) => /x3d/i.test(hw.cpu ?? "") && hw.cores > 8;
+export const needsGameBar = (hw) => /x3d/i.test(hw.cpu ?? "") && hw.cores > 8;
 
 /** What the Esports preset does, in one sentence. */
 export const esportsSummary = (hw = {}) =>

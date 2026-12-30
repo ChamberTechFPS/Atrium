@@ -9,3 +9,4 @@ src-tauri/gen/
 preview/
 Atrium-*-preview.zip
 preview-*/
+src-tauri/vendor/

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { acceptSecurity } from "../model.mjs";
+import { appNames } from "../playbook.mjs";
 import { AppearanceStudio, type AppearanceState } from "../Studio";
 import { hardwareParts } from "./hardware";
 import { Modal } from "./Modal";
@@ -35,6 +36,8 @@ export function Dialogs({
       return <ProfilesDialog app={app} />;
     case "new-profile":
       return <NewProfileDialog app={app} />;
+    case "remove-apps":
+      return <RemoveAppsDialog app={app} ids={dialog.ids} />;
     case "import":
       return <ImportDialog app={app} profile={dialog.profile} />;
     case "hardware":
@@ -67,7 +70,9 @@ function UndoDialog({ app, target }: { app: Atrium; target: UndoTarget }) {
       ? "last session"
       : target === "originals"
         ? "original settings"
-        : names[0];
+        : names.length === 1
+          ? names[0]
+          : names.length + " settings";
   const listed = names.slice(0, 6).join(", ");
   return (
     <Modal title={`Restore ${subject}?`} close={app.closeDialog}>
@@ -83,6 +88,36 @@ function UndoDialog({ app, target }: { app: Atrium; target: UndoTarget }) {
       </p>
       <button className="primary" onClick={() => app.undo(target)}>
         Restore
+      </button>
+    </Modal>
+  );
+}
+
+function RemoveAppsDialog({ app, ids }: { app: Atrium; ids: string[] }) {
+  return (
+    <Modal
+      title={
+        ids.length === 1
+          ? `Remove ${appNames[ids[0]]}?`
+          : `Remove ${ids.length} apps?`
+      }
+      close={app.closeDialog}
+    >
+      <ul className="removeList">
+        {ids.map((id) => (
+          <li key={id}>{appNames[id]}</li>
+        ))}
+      </ul>
+      <p>
+        Atrium can’t undo this. Data that only exists in an app goes with it.
+        You can install most of them again from the Microsoft Store.
+      </p>
+      <button
+        className="primary"
+        disabled={app.busy}
+        onClick={() => app.removeApps(ids)}
+      >
+        Remove
       </button>
     </Modal>
   );

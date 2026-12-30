@@ -65,16 +65,16 @@ test("the preset policy alone can bring back an Esports preset with every Playbo
   };
   const combined = new Set();
   for (const [oled, count] of [
-    ["yes", 108],
-    ["no", 107],
-    ["unknown", 106],
+    ["yes", 109],
+    ["no", 108],
+    ["unknown", 107],
   ]) {
     const chosen = selected(esportsRules(oled, {}, everything));
     assert.equal(chosen.length, count, oled);
     chosen.forEach((id) => combined.add(id));
   }
   assert.deepEqual([...combined].sort(), playbook.map((d) => d.id).sort());
-  assert.equal(combined.size, 109);
+  assert.equal(combined.size, 110);
 });
 test("GPU scheduling is only suggested for cards that support DLSS Frame Generation", () => {
   const answers = answersWith("no");

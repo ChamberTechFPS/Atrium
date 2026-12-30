@@ -2,10 +2,10 @@
 
 Most Windows tweaks do not make games faster. Every entry says how much is known about it:
 
-- **Proven** (1 of 111 controls): A measured or documented benefit in games.
-- **Situational** (23 of 111 controls): Helps certain hardware or fixes a specific problem.
-- **Preference** (48 of 111 controls): Taste, privacy or convenience. Do not expect higher FPS.
-- **Unproven** (39 of 111 controls): No credible evidence, or Windows already does it. Never part of a preset.
+- **Proven** (1 of 112 controls): A measured or documented benefit in games.
+- **Situational** (23 of 112 controls): Helps certain hardware or fixes a specific problem.
+- **Preference** (49 of 112 controls): Taste, privacy or convenience. Do not expect higher FPS.
+- **Unproven** (39 of 112 controls): No credible evidence, or Windows already does it. Never part of a preset.
 
 **Caution** marks an entry that can break something you use, lose data or make games run worse. It needs an extra confirmation. Presets never pick a Caution or unproven entry, but you can still choose one yourself.
 
@@ -112,7 +112,7 @@ The catalog combines [Playbook](https://github.com/ChamberTechFPS/Playbook/tree/
 | Restore automatic maintenance | **Situational.** Only does something if another tool turned maintenance off. [Source](https://learn.microsoft.com/en-us/windows/win32/taskschd/task-maintenence) | Removes an override that stops Windows from running its own upkeep. | Upkeep can use the disk while the PC is idle. | Admin · Restart | Playbook · 4-registry.yml |
 | Restore TCP auto-tuning | **Situational.** Already the Windows default, so it only helps if another tool limited it. [Source](https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-tuning-nics) | Lets Windows size its download buffer to your connection. | Custom network tuning is gone until you undo this. | Admin · New connections | Playbook · 9-network.yml |
 | Disable peer update sharing | **Preference.** By default Windows only shares inside your own network, so your internet connection is not used. [Source](https://learn.microsoft.com/en-us/windows/deployment/do/waas-delivery-optimization-reference) | Stops this PC from sharing Windows updates with other PCs. | Other PCs at home download every update themselves. | Admin · Restart | Playbook · 5-privacy.yml |
-| Automatic Windows updates | **Preference.** A matter of control, not speed. | The Playbook can stop automatic updates so you choose when to install them. | Missing security fixes leave the PC exposed. Pause updates or set active hours in Settings instead. | Guide only | Playbook · 7-security.yml |
+| Install Windows updates yourself **△ Caution** | **Preference.** A matter of control, not speed. | Windows tells you about updates instead of downloading and installing them. | You miss security fixes until you install them yourself, and Settings says your organization manages updates. | Admin · Restart | Playbook · 7-security.yml |
 | Remove multimedia network throttling **△ Caution** | **Unproven.** The cap still allows about 10,000 packets per second, far more than online games send. [Source](https://learn.microsoft.com/en-us/archive/blogs/markrussinovich/vista-multimedia-playback-and-network-throughput) | Lifts a cap on network packets that Windows applies while sound or video plays. | An independent test found that network drivers held up the processor longer without the cap. | Admin · Restart | GameOptimizer + Playbook |
 | Clear legacy TCP delay overrides | **Unproven.** Windows 11 does not read the first value, and the second belongs to a messaging feature most PCs lack. | Removes two old TCP settings that other tweaking tools add. | Custom network tuning is gone until you undo this. | Admin · Restart | Playbook · 4-registry.yml |
 | Disable TCP congestion notifications | **Unproven.** Windows leaves this off by default, so most PCs see no change. [Source](https://en.wikipedia.org/wiki/Explicit_Congestion_Notification) | Stops Windows from using early congestion signals from routers. | If it was on, Windows loses an early warning on busy networks. | Admin · New connections | Playbook · 9-network.yml |

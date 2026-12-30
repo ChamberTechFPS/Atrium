@@ -12,6 +12,7 @@ const rooms = {
 type Room = keyof typeof rooms;
 const roomOf: Record<PageId, Room> = {
   home: "lounge",
+  playbook: "studio",
   games: "studio",
   windows: "studio",
   replay: "replay",

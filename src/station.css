@@ -172,6 +172,14 @@ body[data-motion="off"] .deskbar {
   color: var(--soft);
   font-size: 13px;
 }
+.deskbar .updateChip {
+  margin-left: 18px;
+  padding: 8px 14px;
+  border-color: var(--tint-line);
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 13px;
+}
 .deskbar .rescan {
   margin-right: -12px;
 }

@@ -19,7 +19,7 @@ use std::{
 };
 use tauri::ipc::Channel;
 
-const TOOL_HASH: &str = "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a";
+pub const TOOL_HASH: &str = "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a";
 /// The Windows trace session. Only Atrium uses this name, so a leftover one is safe to end.
 const SESSION: &str = "AtriumCapture";
 const SETTLE_SECONDS: u32 = 5;
@@ -31,7 +31,8 @@ const STOP_LIMIT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(100);
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-static RECORDING: Mutex<()> = Mutex::new(());
+/// Held during a recording. An update of Atrium waits for it.
+pub static RECORDING: Mutex<()> = Mutex::new(());
 static CANCELLED: AtomicBool = AtomicBool::new(false);
 
 /// What the recording is doing now. `seconds` is 0 when the player decides how long it takes.
@@ -194,9 +195,11 @@ fn presentmon() -> R<PathBuf> {
         .map_err(err)?
         .with_file_name("PresentMon.exe");
     let bytes = fs::read(&tool)
-        .map_err(|_| "PresentMon.exe is missing. Keep it in the same folder as Atrium.exe.")?;
+        .map_err(|_| "PresentMon.exe is missing from Atrium's folder. Install Atrium again.")?;
     if digest(&bytes) != TOOL_HASH {
-        return Err("PresentMon.exe is not the copy that came with Atrium. Extract the original download again.".into());
+        return Err(
+            "PresentMon.exe is not the copy that came with Atrium. Install Atrium again.".into(),
+        );
     }
     Ok(tool)
 }

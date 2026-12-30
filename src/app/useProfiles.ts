@@ -55,11 +55,16 @@ export function useProfiles(
         rules: setRule(active.rules, key, mode),
       });
     setProfiles((all) =>
-      all.map((profile, i) =>
-        i === activeIndex
-          ? { name: profile.name, rules: setRule(profile.rules, key, mode) }
-          : profile,
-      ),
+      all.map((profile, i) => {
+        if (i !== activeIndex) return profile;
+        const rules = setRule(profile.rules, key, mode);
+        // An edited Playbook stays the Playbook, and the next review keeps the edit.
+        if (profile.preset !== "playbook") return { name: profile.name, rules };
+        const edits = key.startsWith("windows/")
+          ? { ...profile.edits, [key]: mode }
+          : profile.edits;
+        return { ...profile, rules, edits };
+      }),
     );
   }
   function remove(index: number) {
@@ -90,16 +95,33 @@ export function useProfiles(
     setOled(result.oled);
     stored.oled.write(result.oled);
   }
+  /** Keeps one profile for the Playbook questions, updates it and activates it. */
+  function savePlaybook(windowsRules: Rules) {
+    const index = profiles.findIndex((p) => p.preset === "playbook");
+    // Its own game choices stay. A new one starts with those of the active profile.
+    const gameRules = Object.fromEntries(
+      Object.entries((profiles[index] ?? active).rules).filter(
+        ([key]) => !key.startsWith("windows/"),
+      ),
+    );
+    const rules = { ...gameRules, ...windowsRules };
+    if (index < 0) return add({ name: "Playbook", rules, preset: "playbook" });
+    setProfiles(profiles.map((p, i) => (i === index ? { ...p, rules } : p)));
+    setChosen(index);
+    return profiles[index].name;
+  }
   return {
     profiles,
     active,
     activeIndex,
     isEsports,
+    playbookEdits: profiles.find((p) => p.preset === "playbook")?.edits ?? {},
     oled,
     select: setChosen,
     add,
     remove,
     setMode,
     saveSetup,
+    savePlaybook,
   };
 }

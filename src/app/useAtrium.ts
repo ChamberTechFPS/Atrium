@@ -1,4 +1,4 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   parseProfile,
@@ -7,6 +7,7 @@ import {
   protectedBy,
   readProtections,
 } from "../model.mjs";
+import { appNames } from "../playbook.mjs";
 import type { SetupResult } from "../Setup";
 import { findDestination } from "./navigation.mjs";
 import { applyOutcome, countChanges, undoOutcome } from "./outcome.mjs";
@@ -27,11 +28,14 @@ import type {
   Outcome,
   Profile,
   Route,
+  Rules,
   Scope,
   UndoTarget,
+  Update,
 } from "./types";
 import { useAwakeSession, useInventory } from "./useBackend";
 import { useProfiles } from "./useProfiles";
+import { useUpdates } from "./useUpdates";
 import { usePolling, useWindowInFront } from "./useWindowActivity";
 
 type Action = Parameters<typeof describeProblem>[1];
@@ -88,6 +92,7 @@ export function useAtrium() {
   const { inventory, failed: inventoryFailed } = useInventory(data);
   const session = useAwakeSession(!!data);
   const inFront = useWindowInFront();
+  const updates = useUpdates(native && !!data && !setup);
 
   const { rules } = profiles.active;
   const windows = useMemo<Item[]>(
@@ -291,7 +296,9 @@ export function useAtrium() {
     const lastSession = data?.history[0]?.changes.map((change) => change.id);
     const ids =
       typeof target === "object"
-        ? [target.setting]
+        ? "restore" in target
+          ? target.restore
+          : [target.setting]
         : ((target === "originals" ? data?.original : lastSession) ?? []);
     return ids.map((id) => {
       const setting = windowsCatalog[id];
@@ -318,7 +325,14 @@ export function useAtrium() {
       try {
         notes = await invoke<string[] | null>("undo", {
           original: target === "originals",
-          only: typeof target === "object" ? target.setting : null,
+          only:
+            typeof target === "object" && "setting" in target
+              ? target.setting
+              : null,
+          settings:
+            typeof target === "object" && "restore" in target
+              ? target.restore
+              : null,
         });
       } catch (error) {
         // An undo can stop partway, so show what is set now next to the reason.
@@ -374,6 +388,90 @@ export function useAtrium() {
       await scan();
       setNotice({ message });
     });
+
+  /** Looks for a newer Atrium and newer game settings, and says what it found. */
+  const checkForUpdates = () =>
+    run("updateCheck", async () => {
+      const [offer, games] = await Promise.allSettled([
+        updates.check(),
+        invoke<{ version: number; updated: boolean }>("update_games"),
+      ]);
+      const gamesUpdated = games.status === "fulfilled" && games.value.updated;
+      if (gamesUpdated) await scan();
+      const failure = [offer, games].find((r) => r.status === "rejected");
+      const news = gamesUpdated
+        ? "Your game settings were updated. Review them on the Games page."
+        : "";
+      if (failure) {
+        const problem = describeProblem(failure.reason, "updateCheck");
+        setNotice({
+          ...problem,
+          message: [news, problem.message].filter(Boolean).join(" "),
+        });
+      } else if (offer.status === "fulfilled" && offer.value)
+        setNotice(news ? { message: news } : undefined);
+      else
+        setNotice({
+          message:
+            news || "You have the newest Atrium and the newest game settings.",
+        });
+    });
+  const installUpdate = (update: Update) =>
+    run("update", async () => {
+      const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1);
+      const show = (received: number) =>
+        setProgress({
+          title: "Updating to Atrium " + update.version,
+          detail: `Downloaded ${megabytes(received)} of ${megabytes(update.size)} MB. Atrium then closes, installs the update and opens again.`,
+        });
+      show(0);
+      const progress = new Channel<number>();
+      progress.onmessage = show;
+      await invoke("install_update", { progress });
+    });
+
+  const openSettings = (page: string) =>
+    invoke("open_settings", { page }).catch((error) =>
+      setNotice(describeProblem(error, "settingsPage")),
+    );
+  async function removeApps(ids: string[]) {
+    setDialog(undefined);
+    // Progress and results appear at the top of the page.
+    window.scrollTo(0, 0);
+    await run("remove", async () => {
+      setProgress({
+        title: `Removing ${ids.length === 1 ? appNames[ids[0]] : ids.length + " apps"}`,
+        detail: "Windows removes them from your account. This takes a moment.",
+      });
+      const results = await invoke<
+        { id: string; removed: boolean; detail: string | null }[]
+      >("remove_apps", { ids });
+      const gone = results.filter((r) => r.removed).map((r) => appNames[r.id]);
+      const kept = results.flatMap((r) => (r.removed ? [] : (r.detail ?? "")));
+      setNotice({
+        message: [gone.length && `Removed ${gone.join(", ")}.`, ...kept]
+          .filter(Boolean)
+          .join(" "),
+      });
+    });
+  }
+  function installBrowser(id: string, name: string) {
+    window.scrollTo(0, 0);
+    return run("browser", async () => {
+      setProgress({
+        title: "Installing " + name,
+        detail:
+          "Windows downloads it from its maker. It may ask for permission.",
+      });
+      await invoke("install_browser", { id });
+      setNotice({ message: name + " is installed." });
+    });
+  }
+  /** Saves the Playbook answers as a profile and opens the review of what it would change. */
+  function reviewPlaybook(rules: Rules) {
+    profiles.savePlaybook(rules);
+    setDialog({ kind: "review", scope: "windows" });
+  }
 
   function startSetup() {
     if (jobRunning.current) return;
@@ -480,6 +578,13 @@ export function useAtrium() {
     undo,
     undoSubjects,
     installCatalog,
+    updates,
+    checkForUpdates,
+    installUpdate,
+    openSettings,
+    removeApps,
+    installBrowser,
+    reviewPlaybook,
 
     setup,
     startSetup,

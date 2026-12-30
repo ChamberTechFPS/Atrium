@@ -29,6 +29,7 @@ import { ProfileSelect } from "./ProfileSelect";
 import { Room } from "./Room";
 import { SessionList } from "./SessionList";
 import { countSettings } from "./settingText";
+import { stored } from "./storage.mjs";
 import type { Data, Game, Hardware, Inventory, Item, Session } from "./types";
 import type { Atrium } from "./useAtrium";
 
@@ -323,6 +324,8 @@ function profileSummary({ profiles, data }: Atrium) {
   if (profiles.isEsports) return esportsSummary(data?.hw);
   if (profiles.active.preset === "personal")
     return "Tailored to your hardware and the way you play.";
+  if (profiles.active.preset === "playbook")
+    return "Built from your answers on the Playbook page.";
   if (profiles.active.name === "Competitive")
     return "A lightweight starting point. Personalize it to match your hardware and habits.";
   return "Your saved choices. Review them before applying.";
@@ -522,6 +525,13 @@ function Shortcuts({ app, hw }: { app: Atrium; hw: Hardware }) {
   const groups = app.protections.length;
   const [lastSession] = useState(lastTrusted);
   const shortcuts = [
+    {
+      name: "Playbook",
+      hint: stored.playbook.read()
+        ? "Change your answers"
+        : "Set up Windows with a few questions",
+      open: () => app.navigate({ page: "playbook" }),
+    },
     {
       name: "Match Ready",
       hint: matchReadyHint(hw, app.inventory),

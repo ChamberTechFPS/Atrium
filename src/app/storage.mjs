@@ -24,7 +24,10 @@ const isProfile = (value) =>
   typeof value.name === "string" &&
   isRecord(value.rules) &&
   Object.values(value.rules).every((mode) => typeof mode === "string") &&
-  (value.preset === undefined || typeof value.preset === "string");
+  (value.preset === undefined || typeof value.preset === "string") &&
+  (value.edits === undefined ||
+    (isRecord(value.edits) &&
+      Object.values(value.edits).every((mode) => typeof mode === "string")));
 
 /** Keeps the readable profiles. @param {unknown} raw */
 export function parseProfiles(raw) {
@@ -91,4 +94,7 @@ export const stored = {
   oled: entry("oled", text("unknown")),
   compactSidebar: entry("compactSidebar", flag(false)),
   trustedSessions: entry("atrium.trusted.1", trustedSessions),
+  /** What the Playbook questions were answered with. Its page checks every value. */
+  playbook: entry("atrium.playbook.1", (raw) => (isRecord(raw) ? raw : null)),
+  checkUpdates: entry("atrium.updates", flag(true)),
 };

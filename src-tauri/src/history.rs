@@ -194,10 +194,12 @@ impl History {
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok((Self::default(), None)),
-            Err(_) => return Err(format!(
+            Err(_) => {
+                return Err(format!(
                 "Atrium can't open its change history. Close any program using {}, then try again.",
                 path.display()
-            )),
+            ))
+            }
         };
         let problem = match Self::parse(&bytes) {
             Ok(history) => return Ok((history, None)),
@@ -361,6 +363,20 @@ impl History {
             })
             .map(|c| vec![c])
             .ok_or_else(|| "This change isn't part of the latest session. Scan again.".into())
+    }
+
+    /// The original values of just these settings.
+    pub fn originals_of(&self, ids: &[String]) -> R<Vec<Change>> {
+        let wanted: Vec<_> = self
+            .original
+            .iter()
+            .filter(|(id, _)| ids.contains(id))
+            .map(|(_, change)| change.clone())
+            .collect();
+        if wanted.is_empty() {
+            return Err("Atrium has no earlier values for these settings. Scan again.".into());
+        }
+        Ok(wanted)
     }
 
     /// Update the journal to match an undo and collect what the user should know. An error means
@@ -754,6 +770,24 @@ mod tests {
         undo_latest(&mut h);
         assert_eq!(h.original["x"].before.as_deref(), Some("0"));
         assert_eq!(h.original["x"].after, "1");
+    }
+
+    #[test]
+    fn chosen_originals_leave_the_other_settings_applied() {
+        let setting = |id: &str| Change::setting(id, Some("0".into()), "1".into());
+        let mut h = History::default();
+        h.record(vec![setting("x"), setting("y")], vec![]);
+        h.record(vec![setting("z")], vec![]);
+        assert!(h.originals_of(&["other".into()]).is_err());
+        let chosen = h
+            .originals_of(&["x".into(), "z".into(), "other".into()])
+            .unwrap();
+        assert_eq!(chosen.len(), 2);
+        let undone = chosen.into_iter().map(|c| (c, Undone::Restored)).collect();
+        h.settle(true, undone).unwrap();
+        assert_eq!(h.original.keys().collect::<Vec<_>>(), ["y"]);
+        assert_eq!(h.sessions.len(), 1);
+        assert_eq!(h.sessions[0].changes[0].id, "y");
     }
 
     #[test]

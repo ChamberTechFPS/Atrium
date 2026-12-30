@@ -2,7 +2,13 @@ import type { PCInfo } from "../PCSettings";
 import type { Field } from "../trusted-model.mjs";
 
 export type Rules = Record<string, string>;
-export type Profile = { name: string; rules: Rules; preset?: string };
+export type Profile = {
+  name: string;
+  rules: Rules;
+  preset?: string;
+  /** Windows choices made by hand in the Playbook profile. They outlast new answers. */
+  edits?: Rules;
+};
 /** A profile read from a file. `security` lists the Windows protections it asks to switch. */
 export type ImportedProfile = Profile & { security: string[] };
 
@@ -109,8 +115,19 @@ export type Telemetry = {
   source: string;
 };
 
+/** The Playbook's apps and browsers on this PC. */
+export type Programs = {
+  apps: string[];
+  browsers: string[];
+  /** Whether Windows can install a browser. */
+  winget: boolean;
+};
+/** A newer version of Atrium. */
+export type Update = { version: string; size: number; notes: string[] };
+
 export type PageId =
   | "home"
+  | "playbook"
   | "games"
   | "windows"
   | "replay"
@@ -121,7 +138,7 @@ export type PageId =
   | "support"
   | "settings";
 export type Route =
-  | { page: "home" | "match" | "support" | "settings" }
+  | { page: "home" | "playbook" | "match" | "support" | "settings" }
   | { page: "games"; game?: string }
   | { page: "windows"; view?: "protected"; topic?: string; search?: string }
   /** `test` is the id of the test to open. */
@@ -134,11 +151,17 @@ export type Route =
 /** What a review or an apply covers. Windows and games never mix. */
 export type Scope = "windows" | { game: string };
 /** `setting` is a Windows setting's id, or "game/key" for one setting of a game. */
-export type UndoTarget = "session" | "originals" | { setting: string };
+export type UndoTarget =
+  | "session"
+  | "originals"
+  | { setting: string }
+  /** Original values of these settings, whichever session changed them. */
+  | { restore: string[] };
 export type Dialog =
   | { kind: "review"; scope: Scope; resetsOnly?: boolean }
   | { kind: "undo"; target: UndoTarget }
   | { kind: "import"; profile: ImportedProfile }
+  | { kind: "remove-apps"; ids: string[] }
   | {
       kind:
         | "profiles"
