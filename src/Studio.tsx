@@ -1,6 +1,7 @@
 import { Check, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PageId } from "./app/types";
+import { playTone } from "./tones";
 import "./studio.css";
 
 /** The light in each room: accent, secondary and background. */
@@ -98,30 +99,14 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 export const motionAllowed = ({ motion }: Appearance) =>
   motion && !reducedMotion.matches;
 
-let audio: AudioContext | undefined;
-let playing = 0;
-function playClick() {
-  try {
-    const context = (audio ??= new AudioContext());
-    void context.resume().catch(() => {});
-    const tone = context.createOscillator();
-    const volume = context.createGain();
-    const start = context.currentTime;
-    tone.frequency.value = 640;
-    tone.frequency.exponentialRampToValueAtTime(450, start + 0.07);
-    volume.gain.setValueAtTime(0, start);
-    volume.gain.linearRampToValueAtTime(0.035, start + 0.006);
-    volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
-    tone.connect(volume).connect(context.destination);
-    playing++;
-    // An idle audio context keeps the sound device awake.
-    tone.onended = () => {
-      if (!--playing) void context.suspend().catch(() => {});
-    };
-    tone.start();
-    tone.stop(start + 0.1);
-  } catch {}
-}
+const playClick = () =>
+  playTone(0.1, (pitch, volume, start) => {
+    pitch.value = 640;
+    pitch.exponentialRampToValueAtTime(450, start + 0.07);
+    volume.setValueAtTime(0, start);
+    volume.linearRampToValueAtTime(0.035, start + 0.006);
+    volume.exponentialRampToValueAtTime(0.0001, start + 0.09);
+  });
 
 /** Cards that light up under the pointer. studio.css draws the light at --spot. */
 const litCards = ".station .chart";
