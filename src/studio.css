@@ -35,13 +35,6 @@ dialog.utility {
 .desktop .brand span {
   color: var(--ink);
 }
-body .primary {
-  background: color-mix(in srgb, var(--accent) 64%, white);
-  color: var(--on-accent);
-}
-body .primary:hover {
-  background: var(--ink);
-}
 .desktop .panel,
 .desktop .hardwareStrip {
   background-color: var(--card);
