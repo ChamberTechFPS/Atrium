@@ -209,7 +209,8 @@ async function openApp(browser, errors) {
             gameChanged: null,
           };
         }
-        if (cmd === "telemetry")
+        if (cmd === "telemetry") {
+          window.reads = (window.reads ?? 0) + 1;
           return {
             cpu: 25,
             memory: 42,
@@ -217,7 +218,9 @@ async function openApp(browser, errors) {
             total: 32e9,
             free: 18e9,
             source: "AC power",
+            ...window.load,
           };
+        }
         if (cmd === "playbook")
           return {
             present: true,
@@ -624,6 +627,43 @@ async function playbookFlow(page) {
     await page.getByText("Sample GPU", { exact: true }).waitFor();
     await view("Live readings");
     await page.getByText("35%", { exact: true }).waitFor();
+    // Numbers count to a new reading in front and jump to it behind another window.
+    await page.evaluate(() => {
+      const cpu = document.querySelector(".chart strong > span");
+      window.texts = [];
+      new MutationObserver(() => window.texts.push(cpu.textContent)).observe(
+        cpu,
+        { childList: true, characterData: true, subtree: true },
+      );
+    });
+    const cpuReads = async (cpu) => {
+      const from = await page.evaluate((cpu) => {
+        window.texts.length = 0;
+        window.load = { cpu };
+        return window.reads;
+      }, cpu);
+      // The third reading has begun, so the count to the first one is long over.
+      await page.waitForFunction((n) => window.reads >= n, from + 3);
+      return page.evaluate(() => [...window.texts]);
+    };
+    const counted = await cpuReads(80.6);
+    assert.equal(counted.at(-1), "81%");
+    assert.ok(counted.length > 2, "counts up in front");
+    assert.equal(new Set(counted).size, counted.length);
+    assert.deepEqual(await cpuReads(81.2), [], "same number, no writes");
+    assert.deepEqual(await cpuReads(null), ["—"]);
+    assert.deepEqual(await cpuReads(20), ["20%"], "nothing to count from");
+    await page.evaluate(() => (document.body.dataset.motion = "off"));
+    assert.deepEqual(await cpuReads(60), ["60%"]);
+    await page.evaluate(() => {
+      document.body.dataset.motion = "on";
+      document.hasFocus = () => false;
+    });
+    assert.deepEqual(await cpuReads(30.5), ["31%"], "jumps behind");
+    assert.deepEqual(await cpuReads(null), ["—"]);
+    assert.deepEqual(await cpuReads(70), ["70%"]);
+    await page.evaluate(() => delete document.hasFocus);
+    assert.ok((await cpuReads(25)).length > 2, "counts again in front");
     await rail("Support");
     await page.getByText("Review the verification report").waitFor();
     await shot("chamber7");
