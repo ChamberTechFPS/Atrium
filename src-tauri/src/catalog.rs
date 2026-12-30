@@ -475,6 +475,30 @@ impl FileTarget {
         std::iter::once(&self.path).chain(&self.also)
     }
 
+    /// True when both paths are this file, only below another folder: Windows moved Documents, say.
+    /// The folder of a Steam account counts as part of the file, because another account's file is
+    /// another file.
+    pub fn same_below_root(&self, a: &Path, b: &Path) -> bool {
+        let (a, b) = (parts(a), parts(b));
+        self.paths()
+            .filter_map(|p| split_token(p))
+            .any(|(token, rest)| {
+                let rest = rest.to_lowercase();
+                let mut tail: Vec<&str> = rest.split('/').collect();
+                if token == "steamuserdata" {
+                    tail.insert(0, "*");
+                }
+                a.len() > tail.len()
+                    && b.len() > tail.len()
+                    && a[a.len() - tail.len()..] == b[b.len() - tail.len()..]
+                    && tail
+                        .iter()
+                        .rev()
+                        .zip(a.iter().rev())
+                        .all(|(want, part)| *want == "*" || want == part)
+            })
+    }
+
     /// Every copy of the file on this PC, from `path` and `also`. If none exists yet, `path`
     /// as `expand_all` gives it, so the game reads as "Launch once" like any missing file.
     pub fn copies(&self, roots: &HashMap<&str, PathBuf>) -> Result<Vec<PathBuf>, String> {
@@ -493,6 +517,17 @@ impl FileTarget {
             Ok(found)
         }
     }
+}
+
+/// A path the way Windows compares it, ignoring case.
+fn parts(path: &Path) -> Vec<String> {
+    path.components()
+        .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+        .collect()
+}
+
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    parts(a) == parts(b)
 }
 
 /// Every copy of one game file path. A `*` folder matches each folder there that holds the
@@ -858,6 +893,38 @@ mod tests {
         assert!(!ok("{install}/cfg/x.cfg", "{documents}/G", false));
         assert!(!ok("{documents}/G/x.cfg", "{install}/cfg", false));
         assert!(!ok("{documents}/G/x.cfg", "{documents}/G", true));
+    }
+
+    #[test]
+    fn a_file_is_the_same_below_another_root_but_not_for_another_account() {
+        let file = |path: &str| -> FileTarget {
+            serde_json::from_value(
+                serde_json::json!({ "path": path, "format": "ini", "settings": [] }),
+            )
+            .unwrap()
+        };
+        let same = |f: &FileTarget, a: &str, b: &str| f.same_below_root(Path::new(a), Path::new(b));
+        let docs = file("{documents}/My Games/x.ini");
+        let old = r"C:\Users\me\Documents\My Games\x.ini";
+        assert!(same(
+            &docs,
+            old,
+            r"C:\Users\me\OneDrive\Documents\my games\X.ini"
+        ));
+        assert!(!same(&docs, old, r"C:\Users\me\Documents\Other\x.ini"));
+        // An update of the catalog pointed the game at another file.
+        assert!(!same(
+            &docs,
+            r"C:\Docs\My Games\y.ini",
+            r"D:\Docs\My Games\y.ini"
+        ));
+        let steam = file("{steamuserdata}/730/x.txt");
+        let user = r"C:\Steam\userdata\101\730\x.txt";
+        assert!(same(&steam, user, r"D:\Steam\userdata\101\730\x.txt"));
+        assert!(!same(&steam, user, r"C:\Steam\userdata\102\730\x.txt"));
+        let siege = file("{documents}/Siege/*/x.ini");
+        assert!(same(&siege, r"C:\Siege\a\x.ini", r"D:\Siege\a\x.ini"));
+        assert!(!same(&siege, r"C:\Siege\a\x.ini", r"D:\Siege\b\x.ini"));
     }
 
     #[test]

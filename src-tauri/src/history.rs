@@ -79,6 +79,17 @@ pub enum Undone {
     Blocked(String),
 }
 
+impl Undone {
+    /// Say which setting or game the note is about.
+    pub fn named(self, name: &str) -> Self {
+        match self {
+            Self::Restored => Self::Restored,
+            Self::Kept(note) => Self::Kept(format!("{name}: {note}")),
+            Self::Blocked(why) => Self::Blocked(format!("{name}: {why}")),
+        }
+    }
+}
+
 enum Unreadable {
     Damaged,
     Newer,
@@ -107,6 +118,11 @@ impl Change {
         }
     }
 
+    /// Tells the app that this can't be undone right now, and what was saved.
+    pub fn blocked(&self, why: &str, saved: Vec<String>) -> Value {
+        json!({"id": self.id, "why": why, "saved": saved})
+    }
+
     pub fn is_game(&self) -> bool {
         !self.location.is_empty()
     }
@@ -114,6 +130,8 @@ impl Change {
     /// Add a newer change to the same target: the oldest values stay and the latest writes win.
     fn extend(&mut self, newer: &Change) {
         self.after = newer.after.clone();
+        // A game's file can have moved with its folder since the first write.
+        self.location = newer.location.clone();
         if let (Some(keys), Some(more)) = (&mut self.keys, &newer.keys) {
             for edit in more {
                 match keys.iter_mut().find(|k| k.same_key(edit)) {
@@ -379,6 +397,22 @@ impl History {
         Ok(wanted)
     }
 
+    /// Everything an undo of this setting or game could start from, the original first.
+    pub fn changes_of<'s>(&'s self, id: &'s str) -> impl Iterator<Item = &'s Change> {
+        let original = self.original.get(id).into_iter();
+        original.chain(changes_to(&self.sessions, id))
+    }
+
+    /// Give up on undoing one setting or game, so it no longer stands before older sessions or
+    /// keeps the setting from changing again. Nothing on the PC changes.
+    pub fn forget(&mut self, id: &str) -> R<()> {
+        if self.changes_of(id).next().is_none() {
+            return Err("This change isn't in the history anymore. Scan again.".into());
+        }
+        self.forget_everywhere(&HashSet::from([id]));
+        Ok(())
+    }
+
     /// Update the journal to match an undo and collect what the user should know. An error means
     /// nothing was undone, and the journal stays as it was.
     pub fn settle(&mut self, original: bool, results: Vec<(Change, Undone)>) -> R<Vec<String>> {
@@ -398,15 +432,14 @@ impl History {
             return Err(notes.join(" "));
         }
         if original {
-            self.forget_everywhere(&finished);
+            self.forget_everywhere(&finished.iter().map(|c| c.id.as_str()).collect());
         } else {
             self.forget_latest(&finished);
         }
         Ok(notes)
     }
 
-    fn forget_everywhere(&mut self, finished: &[Change]) {
-        let ids: HashSet<&str> = finished.iter().map(|c| c.id.as_str()).collect();
+    fn forget_everywhere(&mut self, ids: &HashSet<&str>) {
         self.original.retain(|id, _| !ids.contains(id.as_str()));
         for s in &mut self.sessions {
             s.changes.retain(|c| !ids.contains(c.id.as_str()));

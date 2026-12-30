@@ -26,12 +26,15 @@ type Refusals = BTreeMap<String, String>;
 
 const UNFAMILIAR: &str =
     "Windows stores this setting in a form Atrium doesn't recognize, so it was left alone.";
+const UNKNOWN: &str = "This version of Atrium doesn't know this setting, so it stays as it is.";
 const OLD_BACKUP: &str = "The backup of this setting doesn't match this version of Atrium.";
 
 /// Everything a change does to Windows. Tests swap in a PC that only exists in memory.
 trait Windows {
     fn read(&self, d: &Definition) -> R<State>;
     fn write(&self, d: &Definition, from: &State, to: &State) -> R<()>;
+    /// The protected original of a machine-wide setting.
+    fn backup(&self, hash: &str) -> R<State>;
     /// Make machine-wide changes with administrator rights and return why any were refused. An
     /// error means nothing was changed.
     fn elevated(&self, undo: bool, changes: &[&Change]) -> R<Refusals>;
@@ -50,6 +53,9 @@ impl Windows for ThisPc {
             |i| d.fields[i].read(),
             |i, v| d.fields[i].write(v),
         )
+    }
+    fn backup(&self, hash: &str) -> R<State> {
+        Vault::open().original(hash)
     }
     fn elevated(&self, undo: bool, changes: &[&Change]) -> R<Refusals> {
         if changes.is_empty() {
@@ -362,6 +368,24 @@ impl Definition {
             },
         }
     }
+    /// What a backup holds, so the user can set it by hand.
+    fn saved(&self, before: &State) -> Vec<String> {
+        let Ok(values) = self.unpack(before) else {
+            return before.iter().cloned().collect();
+        };
+        let raw = |(f, v): (&Field, &State)| {
+            format!("{}: {}", f.label(), v.as_deref().unwrap_or("not set"))
+        };
+        let described = self.describe(before);
+        match self.fields[0].kind.as_str() {
+            "power" | "service" | "task" | "tcp" | "shell" => vec![described],
+            _ if values.len() > 1 => self.fields.iter().zip(&values).map(raw).collect(),
+            _ => vec![format!(
+                "{described} ({})",
+                raw((&self.fields[0], &values[0]))
+            )],
+        }
+    }
     /// What undo writes. Each value that is still the one Atrium wrote gets its original back, and
     /// one that something else has changed since stays.
     fn roll_back(&self, original: &State, wrote: &State, now: &State) -> R<Rollback> {
@@ -475,18 +499,20 @@ fn eligible(d: &Definition, hw: &Specs, h: &History, now: &State) -> R<()> {
     if let Some(original) = h.original.get(&d.id) {
         if d.plan(&original.before) != d.plan(now) {
             return Err(
-                "Atrium changed this in another power plan. Switch back to that plan first.".into(),
+                "Atrium changed this in another power plan. Switch back to that plan, or forget that change in History.".into(),
             );
         }
     }
     Ok(())
 }
-pub fn scan(hw: &Specs, h: &History) -> Vec<Value> {
+/// Every setting as it is now, and the changes that can't be undone right now.
+pub fn scan(hw: &Specs, h: &History) -> (Vec<Value>, Vec<Value>) {
     // Starting COM once is quicker than once per task. If it fails, each read copes on its own.
     let _com = tasks::Com::start();
     // One answer for every TCP field of this scan only: whatever changes Windows reads it again.
     let dump = LazyCell::new(native::tcp_dump);
-    scan_with(|f| read_shared(f, &dump), hw, h)
+    let backup = |hash: &str| ThisPc.backup(hash);
+    scan_with(|f| read_shared(f, &dump), backup, hw, h)
 }
 fn read_shared<F: FnOnce() -> R<String>>(f: &Field, dump: &LazyCell<R<String>, F>) -> R<State> {
     match f.kind.as_str() {
@@ -494,26 +520,45 @@ fn read_shared<F: FnOnce() -> R<String>>(f: &Field, dump: &LazyCell<R<String>, F
         _ => f.read(),
     }
 }
-fn scan_with(read: impl Fn(&Field) -> R<State>, hw: &Specs, h: &History) -> Vec<Value> {
-    OPTIONS
+fn scan_with(
+    read: impl Fn(&Field) -> R<State>,
+    backup: impl Fn(&str) -> R<State>,
+    hw: &Specs,
+    h: &History,
+) -> (Vec<Value>, Vec<Value>) {
+    let mut blocked = vec![];
+    let rows = OPTIONS
         .iter()
         .map(|d| {
-            scan_one(d, &read, hw, h).unwrap_or_else(
+            let now = match d.fields.is_empty() {
+                true => Err("Guide only".into()),
+                false => d.fields.iter().map(&read).collect::<R<_>>(),
+            };
+            let now = now.and_then(|values| d.pack(values));
+            // A session can be stuck on its own, when only its backup is missing.
+            let stuck =
+                h.changes_of(&d.id)
+                    .find_map(|c| match plan_undo(d, c, now.clone(), &backup) {
+                        Err(Undone::Blocked(why)) => Some(why),
+                        _ => None,
+                    });
+            if let (Some(why), Some(first)) = (stuck, h.changes_of(&d.id).next()) {
+                blocked.push(first.blocked(&why, d.saved(&first.before)));
+            }
+            scan_one(d, now, hw, h).unwrap_or_else(
                 |why| json!({"id":d.id,"now":null,"want":"","supported":false,"issue":why}),
             )
         })
-        .collect()
+        .collect();
+    let unknown = h
+        .original
+        .values()
+        .filter(|c| !c.is_game() && lookup(&c.id).is_err());
+    blocked.extend(unknown.map(|c| c.blocked(UNKNOWN, c.before.iter().cloned().collect())));
+    (rows, blocked)
 }
-fn scan_one(
-    d: &Definition,
-    read: impl Fn(&Field) -> R<State>,
-    hw: &Specs,
-    h: &History,
-) -> R<Value> {
-    if d.fields.is_empty() {
-        return Err("Guide only".into());
-    }
-    let now = d.pack(d.fields.iter().map(read).collect::<R<_>>()?)?;
+fn scan_one(d: &Definition, now: R<State>, hw: &Specs, h: &History) -> R<Value> {
+    let now = now?;
     eligible(d, hw, h, &now)?;
     let want = d.desired(&now)?;
     let reset = changed_back(d, h, &now, &want);
@@ -685,7 +730,11 @@ fn undo_on(pc: &impl Windows, changes: Vec<Change>) -> R<Vec<(Change, Undone)>> 
     let planned: Vec<_> = changes
         .into_iter()
         .map(|c| {
-            let plan = plan_undo(pc, &c);
+            let plan = match lookup(&c.id) {
+                Ok(d) => plan_undo(d, &c, pc.read(d), |hash| pc.backup(hash))
+                    .map_err(|settled| settled.named(&d.name)),
+                Err(_) => Err(Undone::Blocked(UNKNOWN.into()).named(&c.id)),
+            };
             (c, plan)
         })
         .collect();
@@ -700,7 +749,10 @@ fn undo_on(pc: &impl Windows, changes: Vec<Change>) -> R<Vec<(Change, Undone)>> 
         .map(|(c, plan)| {
             let undone = plan.map_or_else(
                 |settled| settled,
-                |restore| finish_undo(pc, restore, refusals.remove(&c.id)),
+                |restore| {
+                    let name = &restore.d.name;
+                    finish_undo(pc, restore, refusals.remove(&c.id)).named(name)
+                },
             );
             (c, undone)
         })
@@ -708,31 +760,38 @@ fn undo_on(pc: &impl Windows, changes: Vec<Change>) -> R<Vec<(Change, Undone)>> 
 }
 
 /// Look before writing. An error is the final result, because there is nothing to write.
-fn plan_undo(pc: &impl Windows, c: &Change) -> Result<Restore, Undone> {
-    let d = lookup(&c.id).map_err(|_| {
-        let why = "This version of Atrium doesn't know this setting, so it stays as it is.";
-        Undone::Blocked(format!("{}: {why}", c.id))
-    })?;
-    let blocked = |why: String| Undone::Blocked(format!("{}: {why}", d.name));
-    let now = pc.read(d).map_err(blocked)?;
+fn plan_undo(
+    d: &'static Definition,
+    c: &Change,
+    now: R<State>,
+    backup: impl Fn(&str) -> R<State>,
+) -> Result<Restore, Undone> {
+    let now = now.map_err(Undone::Blocked)?;
     if d.plan(&now) != d.plan(&c.before) {
-        let why = "This belongs to another power plan. Switch back to that plan, then undo again.";
-        return Err(blocked(why.into()));
+        let why = "This belongs to another power plan. Switch back to that plan and undo again, or forget this change in History.";
+        return Err(Undone::Blocked(why.into()));
     }
     let undo = d
         .roll_back(&c.before, &Some(c.after.clone()), &now)
-        .map_err(blocked)?;
+        .map_err(Undone::Blocked)?;
     if now == undo.target {
-        return Err(settled(d, undo.note));
+        return Err(settled(undo.note));
+    }
+    // The elevated copy trusts nothing else, so don't ask for permission in vain.
+    if d.admin {
+        backup(&helper::fingerprint(&c.id, &c.before)).map_err(|why| {
+            Undone::Blocked(format!(
+                "{why} The value before Atrium was {}. Set it yourself, then forget this change in History.",
+                d.saved(&c.before).join(", ")
+            ))
+        })?;
     }
     Ok(Restore { d, now, undo })
 }
 
 /// Windows holds what this undo was meant to leave.
-fn settled(d: &Definition, note: Option<String>) -> Undone {
-    note.map_or(Undone::Restored, |note| {
-        Undone::Kept(format!("{}: {note}", d.name))
-    })
+fn settled(note: Option<String>) -> Undone {
+    note.map_or(Undone::Restored, Undone::Kept)
 }
 
 fn finish_undo(pc: &impl Windows, restore: Restore, refusal: Option<String>) -> Undone {
@@ -743,10 +802,11 @@ fn finish_undo(pc: &impl Windows, restore: Restore, refusal: Option<String>) -> 
         pc.write(d, &now, &undo.target).err()
     };
     if pc.read(d) == Ok(undo.target) {
-        return settled(d, undo.note);
+        return settled(undo.note);
     }
-    let why = why.unwrap_or_else(|| "Windows didn't put this back and gave no reason.".into());
-    Undone::Blocked(format!("{}: {why}", d.name))
+    Undone::Blocked(
+        why.unwrap_or_else(|| "Windows didn't put this back and gave no reason.".into()),
+    )
 }
 
 #[cfg(test)]
@@ -784,6 +844,9 @@ mod tests {
             }
             self.set(&d.id, to.clone());
             Ok(())
+        }
+        fn backup(&self, hash: &str) -> R<State> {
+            self.vault.vault.original(hash)
         }
         fn elevated(&self, undo: bool, changes: &[&Change]) -> R<Refusals> {
             if changes.is_empty() {
@@ -823,6 +886,24 @@ mod tests {
         }
         fn get(&self, id: &str) -> State {
             self.values.borrow()[id].clone()
+        }
+        /// What a scan says can't be undone: the ID, the reason and what was saved.
+        fn blocked(&self) -> Vec<(String, String, Value)> {
+            let read = |f: &Field| {
+                let d = OPTIONS
+                    .iter()
+                    .find(|d| d.fields.iter().any(|x| std::ptr::eq(x, f)));
+                let d = d.unwrap();
+                let at = d.fields.iter().position(|x| std::ptr::eq(x, f)).unwrap();
+                Ok(d.unpack(&self.read(d)?)?[at].clone())
+            };
+            let backup = |hash: &str| self.backup(hash);
+            let (_, blocked) = scan_with(read, backup, &Specs::default(), &self.journal());
+            let text = |v: &Value| v.as_str().unwrap().to_owned();
+            blocked
+                .into_iter()
+                .map(|b| (text(&b["id"]), text(&b["why"]), b["saved"].clone()))
+                .collect()
         }
         fn journal(&self) -> History {
             let (journal, notice) = History::open(&self.dir, Vec::new).unwrap();
@@ -1038,6 +1119,55 @@ mod tests {
     }
 
     #[test]
+    fn forgetting_a_blocked_change_frees_the_sessions_before_it() {
+        let pc = FakePc::new(
+            "forget",
+            &[("game-mode-on", "0"), ("power-display", "home|900")],
+        );
+        pc.apply(&["game-mode-on"]).unwrap();
+        pc.apply(&["power-display"]).unwrap();
+        assert!(pc.blocked().is_empty());
+        // The plan is gone, or just not active. Windows doesn't say which.
+        pc.set("power-display", some("travel|60"));
+        assert!(pc.undo(false).is_err());
+        assert!(pc.undo(false).is_err(), "still in the way");
+        let blocked = pc.blocked();
+        let [(id, why, saved)] = &blocked[..] else {
+            panic!("{blocked:?}")
+        };
+        assert_eq!((id.as_str(), saved), ("power-display", &json!(["900 sec"])));
+        assert!(why.contains("another power plan"));
+
+        let mut journal = pc.journal();
+        journal.forget(id).unwrap();
+        assert!(journal.forget(id).is_err(), "only once");
+        journal.save(&pc.dir).unwrap();
+        assert!(pc.blocked().is_empty());
+        assert_eq!(pc.get("power-display"), some("travel|60"));
+        // The same setting can change again, and the older session is in reach.
+        pc.apply(&["power-display"]).unwrap();
+        assert_eq!(pc.undo(false), Ok(vec![]));
+        assert_eq!(pc.get("power-display"), some("travel|60"));
+        assert_eq!(pc.undo(false), Ok(vec![]));
+        assert_eq!(pc.get("game-mode-on"), some("0"));
+    }
+
+    #[test]
+    fn a_setting_this_version_does_not_know_can_be_forgotten() {
+        let pc = FakePc::new("unknown", &[]);
+        let mut journal = pc.journal();
+        journal.record(
+            vec![Change::setting("retired", some("7"), "8".into())],
+            vec![],
+        );
+        journal.save(&pc.dir).unwrap();
+        let blocked = pc.blocked();
+        assert_eq!(blocked[0].0, "retired");
+        assert_eq!(blocked[0].2, json!(["7"]));
+        assert_eq!(pc.undo(false), Err(format!("retired: {UNKNOWN}")));
+    }
+
+    #[test]
     fn a_missing_protected_backup_names_the_old_value() {
         let mut pc = FakePc::new("missing-backup", &[("gpu-scheduling", "1")]);
         pc.apply(&["gpu-scheduling"]).unwrap();
@@ -1045,6 +1175,7 @@ mod tests {
         let error = pc.undo(false).unwrap_err();
         assert!(error.contains("backup of this setting is missing"));
         assert!(error.contains("Off (HwSchMode: 1)"), "{error}");
+        assert_eq!(pc.blocked()[0].2, json!(["Off (HwSchMode: 1)"]));
         assert_eq!(pc.get("gpu-scheduling"), some("2"), "nothing was written");
         assert_eq!(pc.journal().sessions.len(), 1);
     }
@@ -1318,7 +1449,10 @@ mod tests {
             _ => Err("not in this test".into()),
         };
         let is_tcp = |id: &str| lookup(id).is_ok_and(|d| d.fields[0].kind == "tcp");
-        let rows = scan_with(tcp_only, &Specs::default(), &History::default());
+        let no_backup = |_: &str| Err("not in this test".into());
+        let h = History::default();
+        let (rows, blocked) = scan_with(tcp_only, no_backup, &Specs::default(), &h);
+        assert!(blocked.is_empty());
         assert_eq!(rows.len(), OPTIONS.len());
         let rows = rows
             .into_iter()
@@ -1345,7 +1479,7 @@ mod tests {
     fn probe() {
         let hw = specs::read();
         println!("Device type {}", hw.device);
-        let rows = scan(&hw, &History::default());
+        let (rows, _) = scan(&hw, &History::default());
         for r in &rows {
             if r["supported"] == false && lookup(r["id"].as_str().unwrap()).is_ok() {
                 println!("{} {}", r["id"], r["issue"])

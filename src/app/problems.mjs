@@ -96,7 +96,7 @@ const known = [
   ],
   [
     /^Recovery is linked to another settings file/,
-    "The backup belongs to another settings file. Choose the original one in Games → Library folders.",
+    "The backup belongs to another settings file. Choose the original one in Games → Library folders, or forget that change in History.",
   ],
   [
     /^Selected file missing|^Rescan to choose an existing file/,
