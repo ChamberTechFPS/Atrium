@@ -402,7 +402,13 @@ run({
       runs: { "cs2.exe": three("Before", 200, { setup }) },
       captures: [recording(7, 1, newDriver)],
     });
+    // The PC the scan found: 240 Hz.
+    await page.evaluate(() => {
+      window.facts.display.refresh = 240;
+      window.dispatchEvent(new Event("focus"));
+    });
     const line = page.locator(".labChanged");
+    await line.getByText(/240 Hz now/).waitFor();
     assert.match(
       await line.innerText(),
       /refresh rates \(60 Hz before, 240 Hz now\)\. Runs/,

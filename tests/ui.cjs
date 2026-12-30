@@ -1006,6 +1006,7 @@ async function playbookFlow(page) {
         "A very long processor name with " + "Processor".repeat(16);
       fixture.hw.gpus[0].name =
         "A long graphics card name with " + "Graphics".repeat(18);
+      window.facts.cards = structuredClone(fixture.hw.gpus);
       fixture.hw.refresh = 540;
       fixture.hw.width = 3840;
       fixture.hw.height = 2160;

@@ -9,7 +9,6 @@ import {
   Info,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Facts } from "../checkup-model.mjs";
 import { definitions, featureRules, saveProtections } from "../model.mjs";
 import {
   appNames,
@@ -70,27 +69,6 @@ function usePrograms(busy: boolean) {
     };
   }, [busy]);
   return programs;
-}
-
-/** What Windows says about Memory Integrity, read again when people come back from its settings. */
-function useMemoryIntegrity(asked: boolean) {
-  const [on, setOn] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (!asked) return;
-    let current = true;
-    const read = () =>
-      invoke<Facts>("checkup").then(
-        ({ security }) => current && setOn(security.memoryIntegrity),
-        () => current && setOn(null),
-      );
-    void read();
-    window.addEventListener("focus", read);
-    return () => {
-      current = false;
-      window.removeEventListener("focus", read);
-    };
-  }, [asked]);
-  return on;
 }
 
 export function PlaybookPage({ app, data }: { app: Atrium; data: Data }) {
@@ -549,7 +527,7 @@ function ReviewStep(props: StepProps) {
     rules,
   );
   const remove = appsToRemove(answers, programs?.apps ?? [], app.protections);
-  const integrity = useMemoryIntegrity(answers.vbs);
+  const integrity = app.facts?.security.memoryIntegrity;
   const { browser } = answers;
   const hasBrowser = !!programs?.browsers.includes(browser);
   const facts = [
