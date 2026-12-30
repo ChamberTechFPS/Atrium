@@ -80,6 +80,12 @@ static OPTIONS: LazyLock<Vec<Definition>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../src/windows.json")).expect("compiled PC catalog")
 });
 
+/// What undo would leave in Windows, and what it has to say about values it keeps.
+struct Rollback {
+    target: State,
+    note: Option<String>,
+}
+
 fn lookup(id: &str) -> R<&'static Definition> {
     OPTIONS
         .iter()
@@ -100,6 +106,28 @@ impl Field {
                     .map(|(_, v)| v.trim())
             }
             _ => value.as_deref(),
+        }
+    }
+    /// The value from before. Of the DirectX preferences only Atrium's own flag goes back once
+    /// another one has changed.
+    fn original(&self, old: &State, now: &State) -> R<State> {
+        if let ("merge", Some(flag), Some(preferences)) = (self.kind.as_str(), &self.set, now) {
+            if merge(old.as_deref().unwrap_or_default(), flag)? != *preferences {
+                return Ok(Some(unmerge(preferences, flag, self.own(old))));
+            }
+        }
+        Ok(old.clone())
+    }
+    /// What to call this value where a card's name covers several.
+    fn label(&self) -> &str {
+        match (self.kind.as_str(), self.name.as_str()) {
+            ("power", "max") => "maximum speed",
+            ("power", "min") => "minimum speed",
+            ("power", "parking") => "core parking",
+            ("power", "display") => "on AC power",
+            ("power", "battery-display") => "on battery",
+            (_, "") => "(Default)",
+            (_, name) => name,
         }
     }
 }
@@ -155,8 +183,16 @@ fn unmerge(preferences: &str, flag: &str, old: Option<&str>) -> String {
 }
 impl Definition {
     fn compatible(&self, hw: &Specs) -> R<()> {
-        if self.id == "kernel-memory" && hw.ram_gb.unwrap_or_default() < 8 {
-            return Err("This needs at least 8 GB of memory.".into());
+        if self.id == "kernel-memory" {
+            let Some(ram_gb) = hw.ram_gb else {
+                return Err(
+                    "This needs at least 8 GB of memory, and Atrium couldn't read how much this PC has."
+                        .into(),
+                );
+            };
+            if ram_gb < 8 {
+                return Err("This needs at least 8 GB of memory.".into());
+            }
         }
         if self.id == "power-processor"
             && (hw.cores == 0
@@ -326,32 +362,57 @@ impl Definition {
             },
         }
     }
-    /// True when every value comes from one of the `known` states. A crash or a denied write can
-    /// leave a mix of old and applied values. Anything else was changed outside Atrium.
-    fn is_mix_of(&self, current: &State, known: &[&State]) -> bool {
-        let unpacked: R<Vec<_>> = known.iter().map(|s| self.unpack(s)).collect();
-        let (Ok(now), Ok(known)) = (self.unpack(current), unpacked) else {
-            return false;
-        };
-        self.fields
-            .iter()
-            .enumerate()
-            .all(|(i, f)| known.iter().any(|k| f.own(&k[i]) == f.own(&now[i])))
-    }
-    /// What undo writes: the original. Of the DirectX preferences only Atrium's own flag goes
-    /// back once another one has changed.
-    fn rolled_back(&self, original: &State, now: &State) -> R<State> {
-        let mut values = self.unpack(original)?;
-        for ((f, old), now) in self.fields.iter().zip(&mut values).zip(self.unpack(now)?) {
-            let (Some(flag), Some(preferences)) = (&f.set, now) else {
-                continue;
-            };
-            let before = old.as_deref().unwrap_or_default();
-            if f.kind == "merge" && merge(before, flag)? != preferences {
-                *old = Some(unmerge(&preferences, flag, f.own(old)));
+    /// What undo writes. Each value that is still the one Atrium wrote gets its original back, and
+    /// one that something else has changed since stays.
+    fn roll_back(&self, original: &State, wrote: &State, now: &State) -> R<Rollback> {
+        let (old, wrote, now) = (
+            self.unpack(original)?,
+            self.unpack(wrote)?,
+            self.unpack(now)?,
+        );
+        let mut values = now.clone();
+        let (mut restored, mut kept) = (0, vec![]);
+        for (i, f) in self.fields.iter().enumerate() {
+            let (was, set, is) = (f.own(&old[i]), f.own(&wrote[i]), f.own(&now[i]));
+            if is == was {
+                // Back already, or never different.
+                restored += usize::from(was != set);
+            } else if is == set {
+                values[i] = f.original(&old[i], &now[i])?;
+                restored += 1;
+            } else if was != set || self.inseparable() {
+                if !kept.contains(&f.label()) {
+                    kept.push(f.label());
+                }
             }
         }
-        self.pack(values)
+        let note = match kept.len() {
+            0 => None,
+            _ if restored == 0 || self.inseparable() => {
+                values = now;
+                Some("This changed after Atrium set it, so the newer setting was kept.".into())
+            }
+            1 => Some(format!(
+                "The value {} changed after Atrium set it, so the newer one was kept. The rest is back.",
+                kept[0]
+            )),
+            _ => {
+                Some(format!(
+                    "The values {} changed after Atrium set them, so the newer ones were kept. The rest is back.",
+                    kept.join(", ")
+                ))
+            }
+        };
+        let target = self.pack(values)?;
+        Ok(Rollback { target, note })
+    }
+    /// Groups that hold one choice in several values. Half an old one mixed with half a newer one
+    /// would be a choice nobody made, so they go back together or not at all.
+    fn inseparable(&self) -> bool {
+        matches!(
+            self.id.as_str(),
+            "mouse-accel-off" | "visual-effects" | "updates"
+        )
     }
     /// The power plan a value belongs to. None for anything but power settings.
     fn plan(&self, state: &State) -> Option<String> {
@@ -487,7 +548,8 @@ fn originals_in(pc: &impl Windows, vault: &Vault) -> Vec<Change> {
         let (Ok(now), Some(wrote)) = (pc.read(d), wrote) else {
             continue;
         };
-        if now != original && d.is_mix_of(&now, &[&original, &wrote]) {
+        let left = d.roll_back(&original, &wrote, &now);
+        if left.is_ok_and(|undo| undo.target != now) {
             // Windows lists the oldest backup first, and that's the original.
             found
                 .entry(&d.id)
@@ -611,7 +673,7 @@ fn apply_on(
 struct Restore {
     d: &'static Definition,
     now: State,
-    target: State,
+    undo: Rollback,
 }
 
 /// Put settings back, each on its own, so one that can't go back doesn't stop the rest. An error
@@ -657,26 +719,31 @@ fn plan_undo(pc: &impl Windows, c: &Change) -> Result<Restore, Undone> {
         let why = "This belongs to another power plan. Switch back to that plan, then undo again.";
         return Err(blocked(why.into()));
     }
-    let target = d.rolled_back(&c.before, &now).map_err(blocked)?;
-    if now == target {
-        return Err(Undone::Restored);
+    let undo = d
+        .roll_back(&c.before, &Some(c.after.clone()), &now)
+        .map_err(blocked)?;
+    if now == undo.target {
+        return Err(settled(d, undo.note));
     }
-    if !d.is_mix_of(&now, &[&c.before, &Some(c.after.clone())]) {
-        let why = "This changed after Atrium set it, so the newer setting was kept.";
-        return Err(Undone::Kept(format!("{}: {why}", d.name)));
-    }
-    Ok(Restore { d, now, target })
+    Ok(Restore { d, now, undo })
+}
+
+/// Windows holds what this undo was meant to leave.
+fn settled(d: &Definition, note: Option<String>) -> Undone {
+    note.map_or(Undone::Restored, |note| {
+        Undone::Kept(format!("{}: {note}", d.name))
+    })
 }
 
 fn finish_undo(pc: &impl Windows, restore: Restore, refusal: Option<String>) -> Undone {
-    let Restore { d, now, target } = restore;
+    let Restore { d, now, undo } = restore;
     let why = if d.admin {
         refusal
     } else {
-        pc.write(d, &now, &target).err()
+        pc.write(d, &now, &undo.target).err()
     };
-    if pc.read(d) == Ok(target) {
-        return Undone::Restored;
+    if pc.read(d) == Ok(undo.target) {
+        return settled(d, undo.note);
     }
     let why = why.unwrap_or_else(|| "Windows didn't put this back and gave no reason.".into());
     Undone::Blocked(format!("{}: {why}", d.name))
@@ -937,6 +1004,67 @@ mod tests {
     }
 
     #[test]
+    fn undo_of_a_group_keeps_only_the_values_that_changed() {
+        // One in the user's own registry, one machine-wide that goes through the helper.
+        for (id, kept) in [
+            ("game-capture-off", "AppCaptureEnabled"),
+            ("activity", "PublishUserActivities"),
+        ] {
+            let pc = FakePc::new("group", &[(id, r#"["1",null]"#)]);
+            assert_eq!(pc.apply(&[id]), Ok(vec![]));
+            assert_eq!(pc.get(id), some(r#"["0","0"]"#));
+            // The user turned one of the two back on, which is neither value Atrium knows.
+            pc.set(id, some(r#"["0","1"]"#));
+            let notes = pc.undo(false).unwrap();
+            assert_eq!(pc.get(id), some(r#"["1","1"]"#));
+            assert_eq!(notes.len(), 1);
+            assert!(notes[0].contains(kept), "{notes:?}");
+            assert!(notes[0].ends_with("The rest is back."), "{notes:?}");
+            assert!(pc.journal().original.is_empty());
+        }
+    }
+
+    #[test]
+    fn values_that_belong_together_are_kept_together() {
+        let id = "mouse-accel-off";
+        let pc = FakePc::new("together", &[(id, r#"["1","6","10"]"#)]);
+        pc.apply(&[id]).unwrap();
+        // Another program set its own curve. Mixing in the old one would give neither.
+        let theirs = some(r#"["2","4","0"]"#);
+        pc.set(id, theirs.clone());
+        let notes = pc.undo(false).unwrap();
+        assert_eq!(pc.get(id), theirs);
+        assert!(notes[0].ends_with("so the newer setting was kept."));
+    }
+
+    #[test]
+    fn a_missing_protected_backup_names_the_old_value() {
+        let mut pc = FakePc::new("missing-backup", &[("gpu-scheduling", "1")]);
+        pc.apply(&["gpu-scheduling"]).unwrap();
+        pc.vault = TestVault::new("missing-backup-empty");
+        let error = pc.undo(false).unwrap_err();
+        assert!(error.contains("backup of this setting is missing"));
+        assert!(error.contains("Off (HwSchMode: 1)"), "{error}");
+        assert_eq!(pc.get("gpu-scheduling"), some("2"), "nothing was written");
+        assert_eq!(pc.journal().sessions.len(), 1);
+    }
+
+    #[test]
+    fn an_unreadable_memory_size_is_not_called_too_small() {
+        let d = lookup("kernel-memory").unwrap();
+        let with = |ram_gb| {
+            let hw = Specs {
+                ram_gb,
+                ..Default::default()
+            };
+            d.compatible(&hw)
+        };
+        assert!(with(None).unwrap_err().contains("couldn't read"));
+        assert!(with(Some(4)).unwrap_err().contains("at least 8 GB"));
+        assert_eq!(with(Some(8)), Ok(()));
+    }
+
+    #[test]
     fn a_refused_undo_says_why_and_can_be_tried_again() {
         let mut pc = FakePc::new("stuck", &[("gpu-scheduling", "1"), ("game-mode-on", "0")]);
         pc.apply(&["gpu-scheduling", "game-mode-on"]).unwrap();
@@ -1091,9 +1219,13 @@ mod tests {
         let original = d.pack(vec![Some("1".into()), None]).unwrap();
         let wrote = Some(d.desired(&original).unwrap());
         let partial = d.pack(vec![Some("0".into()), None]).unwrap();
-        let external = d.pack(vec![Some("0".into()), Some("7".into())]).unwrap();
-        assert!(d.is_mix_of(&partial, &[&original, &wrote]));
-        assert!(!d.is_mix_of(&external, &[&original, &wrote]));
+        let undo = d.roll_back(&original, &wrote, &partial).unwrap();
+        assert_eq!((undo.target, undo.note), (original.clone(), None));
+        // Both values are someone else's now.
+        let external = d.pack(vec![Some("3".into()), Some("7".into())]).unwrap();
+        let undo = d.roll_back(&original, &wrote, &external).unwrap();
+        assert_eq!(undo.target, external);
+        assert!(undo.note.is_some());
     }
     #[test]
     fn preserves_graphics_preferences() {
