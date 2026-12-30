@@ -72,6 +72,16 @@ test("a page the Windows catalog cites isn’t listed twice", () => {
   assert.ok(proof.sources.some(({ url }) => url === row.evidenceSource));
 });
 
+test("a measured result links to the page that has it", () => {
+  const { url } = sources.find(({ id }) => id === "gamersnexus-power-plan");
+  for (const id of ["power-processor", "scheme"]) {
+    const row = read("src/windows.json").find((entry) => entry.id === id);
+    assert.match(row.evidenceNote, /2017/, id);
+    assert.equal(row.evidenceSource, url, id);
+    assert.equal(proofOf({ key: "windows/" + id, ...row }).cited, null, id);
+  }
+});
+
 test("videos, once there are any, are complete", () => {
   assert.equal(new Set(videos.map(({ url }) => url)).size, videos.length);
   for (const { title, url, tested, settings } of videos) {

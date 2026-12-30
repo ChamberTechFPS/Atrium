@@ -1,6 +1,6 @@
 # Evidence library
 
-This is the list behind Atrium’s Evidence library and the sources shown next to a setting. The app reads it from `src/sources.json`. It lists 34 pages, checked on 23 December 2026. TechPowerUp’s memory test refuses automated visitors, so it was only checked through search excerpts; open it once yourself.
+This is the list behind Atrium’s Evidence library and the sources shown next to a setting. The app reads it from `src/sources.json`. It lists 35 pages, checked on 23 December 2026, and Microsoft’s page about processor power on 30 December 2026. TechPowerUp’s memory test refuses automated visitors, so it was only checked through search excerpts; open it once yourself.
 
 A source never proves a gain on someone else’s PC. The most a page can do is give a reason to try a setting. Only a before and after test in Atrium shows what it did.
 
@@ -197,6 +197,14 @@ Gamers Nexus · Independent
 - **Supports:** On the first Ryzen processors, High performance beat the Balanced plan by about 5% at most.
 - **Limits:** From 2017, about the old Balanced plan. AMD’s own chart for its new plan shows gains of up to 22% over that one.
 - **Shown with:** Performance CPU limits; Chamber power plan and hibernation
+
+### [Processor power management options](https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options)
+
+Microsoft Learn · From the maker
+
+- **Supports:** Processors with two kinds of cores have a second set of clock speed and parking settings.
+- **Limits:** It only describes the settings, and has no game tests.
+- **Shown with:** Performance CPU limits
 
 ## Graphics settings
 
