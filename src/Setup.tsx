@@ -53,6 +53,7 @@ type Props = {
   scan: () => Promise<void>;
   detect: boolean;
   oled: string;
+  startEsports: boolean;
   cancel?: () => void;
   explore: () => void;
   finish: (result: SetupResult) => void;
@@ -96,6 +97,7 @@ export function Setup({
   scan,
   detect,
   oled,
+  startEsports,
   cancel,
   finish,
   privacy,
@@ -110,7 +112,7 @@ export function Setup({
     oled,
   }));
   const [auto, watch] = useState(detect);
-  const [esports, preset] = useState(false);
+  const [esports, preset] = useState(startEsports);
   const heading = useRef<HTMLHeadingElement>(null);
   const change = (key: string) => (value: string) =>
     setAnswers((prev) => ({ ...prev, [key]: value }));

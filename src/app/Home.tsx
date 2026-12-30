@@ -557,8 +557,13 @@ function YourGames({ app }: { app: Atrium }) {
   );
 }
 
-function matchReadyHint(hw: Hardware, inventory?: Inventory) {
-  if (inventory?.restart) return "Windows is waiting for a restart";
+function matchReadyHint(
+  hw: Hardware,
+  waiting: boolean,
+  inventory?: Inventory,
+) {
+  if (waiting || inventory?.restart)
+    return "Windows is waiting for a restart";
   if (inventory?.maxHz && hw.refresh > 1 && inventory.maxHz > hw.refresh + 1)
     return "Check your refresh rate";
   return "Checks before you play";
@@ -577,7 +582,7 @@ function Shortcuts({ app, hw }: { app: Atrium; hw: Hardware }) {
     },
     {
       name: "Match Ready",
-      hint: matchReadyHint(hw, app.inventory),
+      hint: matchReadyHint(hw, app.awaitingRestart.length > 0, app.inventory),
       open: () => app.navigate({ page: "match" }),
     },
     {

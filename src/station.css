@@ -198,6 +198,18 @@ body[data-motion="off"] .deskbar {
 .deskbar .liveChip {
   color: var(--good);
 }
+/* The bar has one line. When every chip is there, they give way before the buttons do. */
+.deskbar :is(.liveChip, .updateChip) {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.deskbar :is(.rescan, .restartChip) {
+  flex-shrink: 0;
+}
 .deskbar .rescan svg {
   width: 15px;
   height: 15px;

@@ -405,14 +405,12 @@ run({
     // The PC the scan found: 240 Hz.
     await page.evaluate(() => {
       window.facts.display.refresh = 240;
+      window.facts.cards[0].driver = "565.01";
       window.dispatchEvent(new Event("focus"));
     });
     const line = page.locator(".labChanged");
-    await line.getByText(/240 Hz now/).waitFor();
-    assert.match(
-      await line.innerText(),
-      /refresh rates \(60 Hz before, 240 Hz now\)\. Runs/,
-    );
+    await line.getByText(/drivers \(560\.09 before, 565\.01 now\)/).waitFor();
+    assert.doesNotMatch(await line.innerText(), /refresh/);
     // What the recorder read is newer than the last scan.
     await button(page, "Record after").click();
     await line.getByText(/drivers \(560\.09 before, 570\.10 now\)/).waitFor();

@@ -95,7 +95,7 @@ export function useRecorder(profile: string, hw?: Hardware) {
   const [message, setMessage] = useState("");
   /** The account Windows keeps from recording, and whether that was found out before trying. */
   const [denied, setDenied] = useState<{ account: string; early: boolean }>();
-  /** This PC as the last scan or the last recording found it, whichever is newer. */
+  /** This PC as the last scan or the last recording found it. Only a recording knows the refresh rate. */
   const [pc, setPc] = useState<Run["setup"]>({});
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step & { since: number }>();
@@ -115,8 +115,8 @@ export function useRecorder(profile: string, hw?: Hardware) {
 
   useEffect(() => {
     if (!hw) return;
+    // The desktop's refresh rate says nothing about the one a fullscreen game runs at.
     setPc({
-      refresh: hw.refresh || undefined,
       driver: hw.gpus.find(({ driver }) => driver)?.driver,
       windows: hw.osVersion || undefined,
     });
@@ -423,5 +423,7 @@ export function useRecorder(profile: string, hw?: Hardware) {
     remove,
     undoRemove: removed && (() => update(removed)),
     saveAgain: unsaved && !busy ? saveAgain : undefined,
+    /** A run of this comparison isn't saved yet, so the comparison can't end. */
+    held: unsaved?.exe === exe,
   };
 }

@@ -1,6 +1,7 @@
 import { History } from "lucide-react";
 import { Trusted } from "../Trusted";
 import { PageHeader, RouteTabs } from "./PageHeader";
+import { NoticeText } from "./Notices";
 import { describeProblem } from "./problems.mjs";
 import { SessionList } from "./SessionList";
 import type { Data, Route } from "./types";
@@ -73,8 +74,8 @@ function BlockedChanges({ app, data }: { app: Atrium; data: Data }) {
     <section className="blockedChanges" aria-labelledby="blocked-title">
       <h2 id="blocked-title">Can’t be undone right now</h2>
       <p>
-        These also stand in the way of older sessions. Fix the cause and rescan,
-        or have Atrium forget the change and leave the setting as it is.
+        These also stand in the way of older sessions. Fix the cause and undo
+        again, or have Atrium forget the change and leave the setting as it is.
       </p>
       <div className="panel record">
         {data.blocked.map((change) => {
@@ -89,9 +90,9 @@ function BlockedChanges({ app, data }: { app: Atrium; data: Data }) {
               >
                 Forget this change
               </button>
-              <p className="reason">
-                {describeProblem(change.why, "undo").message}
-              </p>
+              <div className="reason">
+                <NoticeText notice={describeProblem(change.why, "undo")} />
+              </div>
             </div>
           );
         })}

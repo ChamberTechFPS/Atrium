@@ -48,6 +48,7 @@ function describeGame(app: Atrium, game?: Game) {
 
 function pcChecks(app: Atrium, { hw }: Data, game?: Game): PCCheck[] {
   const { inventory, resetCount } = app;
+  const waiting = app.awaitingRestart.length;
   const maxHz = inventory?.maxHz;
   // Windows gives 0 or 1 when it doesn't know, for example on a remote screen.
   const knowsRate = hw.refresh > 1;
@@ -86,13 +87,17 @@ function pcChecks(app: Atrium, { hw }: Data, game?: Game): PCCheck[] {
         ? "Unknown"
         : inventory.restart
           ? "Windows is waiting for a restart. Save your work and restart before you play."
-          : "No update is waiting for a restart",
-      state: !inventory || inventory.restart ? "attention" : "good",
+          : waiting
+            ? `${countSettings(waiting)} Atrium changed ${waiting === 1 ? "waits" : "wait"} for a restart`
+            : "No update is waiting for a restart",
+      state: !inventory || inventory.restart || waiting ? "attention" : "good",
       inWindows: inventory?.restart,
       open: () =>
         inventory?.restart
           ? app.openSettings("update")
-          : app.navigate({ page: "windows", topic: "network" }),
+          : waiting
+            ? app.open({ kind: "restart" })
+            : app.navigate({ page: "windows", topic: "network" }),
     },
     {
       name: "Changed back",

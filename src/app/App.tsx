@@ -95,6 +95,7 @@ export function App() {
           cancel={app.setup === "again" ? app.cancelSetup : undefined}
           detect={app.detectGames}
           oled={app.profiles.oled}
+          startEsports={app.setup === "again" && app.profiles.isEsports}
         />
         {dialogs}
       </>
@@ -268,7 +269,9 @@ function Page({
     case "support":
       return <Support app={app} data={data} />;
     case "settings":
-      return <SettingsPage app={app} data={data} />;
+      return (
+        <SettingsPage app={app} data={data} recording={recorder.busy} />
+      );
     case "replay":
       return <Replay app={app} data={data} selected={route.test} />;
     case "benchmark":

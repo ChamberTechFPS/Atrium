@@ -18,7 +18,7 @@ The Playbook and GameOptimizer in one app. The version starts again at 0.1.0 bec
 - The Playbook page returns to the question you left. Its Memory Integrity step ticks itself once Windows reports it off.
 - Home tells a first visitor where to start. Search knows words like refresh rate, XMP, FPS and undo.
 - Setup and the top bar fit when you zoom in.
-- Keep a change and test another: your after runs become the before runs of the next comparison. Benchmark also tells you when your driver, Windows version or refresh rate changed since your before runs.
+- Keep a change and test another: your after runs become the before runs of the next comparison. Benchmark also tells you when your driver or Windows version changed since your before runs.
 - If Windows doesn't let your account record, Benchmark shows the fix before your first recording. Two low tones tell you in the game that a recording didn't work.
 - When you come back from Windows Settings, every page shows the new refresh rate, driver and restart state without a rescan.
 - Match Ready opens the Windows page that fixes a low refresh rate or a waiting restart.

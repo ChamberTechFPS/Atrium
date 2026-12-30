@@ -84,7 +84,7 @@ In **Games**, choose **Automatic** to follow the profile, **Keep current** to le
 
 Frame limits, refresh rates and resolutions that follow your monitor need that monitor to be the main screen. Over Parsec, Remote Desktop or a USB display they show as unavailable. Switch to your own monitor and rescan.
 
-**Games → Library folders** accepts up to eight local folders for games a scan misses. Atrium looks up to four levels deep and only reads them. If a game has several settings files, for example one per account, choose yours there. Backups stay tied to the file they came from.
+**Games → Library folders** accepts up to eight local folders for games a scan misses. Atrium looks up to four levels deep and only reads them. If a game has several settings files, for example one per account, choose yours there. Backups follow a file that moved with its folder, but never switch to another account's file.
 
 ## Undo changes
 
@@ -115,7 +115,7 @@ To test several changes in a row, choose **Keep this change and test another**. 
 
 **Replay** keeps every test, so you can look up what a change did, compare frame times and see which Windows and game settings differed between the two sides.
 
-Recording uses the bundled Intel PresentMon 2.6.1, which listens to Windows frame events and doesn't touch the game. Atrium checks the file before it runs it. If Windows blocks the recording, Atrium shows the one command that allows it for your account. You can also import PresentMon CSV files. A run needs at least 100 frames. At least the newest 40 runs per game stay on this PC.
+Recording uses the bundled Intel PresentMon 2.6.1, which listens to Windows frame events and doesn't touch the game. Atrium checks the file before it runs it. If Windows doesn't let your account record, Benchmark shows the one command that allows it before you start. You can also import PresentMon CSV files. A run needs at least 100 frames. At least the newest 40 runs per game stay on this PC.
 
 These numbers describe how frames were presented. They don't measure input latency, and they can't prove what caused a difference.
 
@@ -148,7 +148,7 @@ Updates always install to your account's Atrium folder. A preview zip you still 
 - The 112 controls include 110 with Playbook sources and all ten GameOptimizer definitions. Game Bar recording is split into your account and a rule for the whole PC. All 20 Playbook service changes and nine scheduled tasks are separate settings.
 - 12 guide-only entries explain the rest of the Playbook, including disabling security protections, boot changes and replacing power plans. Atrium never runs the Playbook scripts.
 - Service changes affect how a service starts. They leave running services alone.
-- Power settings change the plan you use now, mostly on AC power. The OLED screen timeout covers AC and battery. Switch back to the same plan before you undo them.
+- Power settings change the plan you use now, mostly on AC power. The OLED screen timeout covers AC and battery. Switch back to the same plan before you undo them, or have **History** forget the change if that plan is gone.
 - The processor power setting skips X3D CPUs with more than eight cores. The paging setting needs at least 8 GB of memory.
 - Four games with editable settings: Call of Duty, Counter-Strike 2, Fortnite and Rocket League. Valorant gets a checklist that you set in the game.
 - Unknown or missing settings, several copies of a file and read-only files can block changes to a game.

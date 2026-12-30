@@ -18,6 +18,7 @@ use std::{
 };
 
 const CHANGED: &str = "The settings file changed after the scan. Scan again.";
+const SCREEN_CHANGED: &str = "Your main screen changed after the scan. Scan again.";
 const NO_MONITOR: &str = "Atrium fills this in from your monitor, but the main screen isn't one it can read, such as Parsec, Remote Desktop or a USB display. Make your own monitor the main screen, then scan again.";
 const OTHER_FILE: &str =
     "Recovery is linked to another settings file. Select the original in Games → Library folders, or forget that change in History.";
@@ -251,6 +252,10 @@ fn edit(
                 ));
             }
             if pick.value != recommended && !s.values.contains_key(&pick.value) {
+                // The recommendation moves with the main screen, so the review is out of date.
+                if s.value.contains('{') {
+                    return Err(SCREEN_CHANGED.into());
+                }
                 return Err(format!("{} can't be set to that value.", s.label));
             }
             Ok(KeyEdit {
@@ -343,7 +348,16 @@ pub fn blocked(dir: &Path, cat: &Catalog, pc: &Pc, h: &History) -> Vec<Value> {
                 let shown = known.and_then(|s| s.values.get(before));
                 format!("{name}: {}", shown.map_or(before, String::as_str))
             });
-            Some(c.blocked(&why, saved.collect()))
+            let mut saved: Vec<String> = saved.collect();
+            // Forgetting deletes the backup, and without a list of values it is the only copy.
+            if let (None, Some(name)) = (&c.keys, &c.before) {
+                let path = dir.join(name);
+                saved.push(format!(
+                    "The whole settings file, saved as {}. Copy it somewhere else first.",
+                    path.display()
+                ));
+            }
+            Some(c.blocked(&why, saved))
         })
         .collect()
 }

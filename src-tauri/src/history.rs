@@ -244,9 +244,23 @@ impl History {
     }
 
     fn parse(bytes: &[u8]) -> Result<Self, Unreadable> {
-        let file: Value = serde_json::from_slice(bytes).map_err(|_| Unreadable::Damaged)?;
+        let mut file: Value = serde_json::from_slice(bytes).map_err(|_| Unreadable::Damaged)?;
         if file["format"].as_u64().unwrap_or_default() > FORMAT {
             return Err(Unreadable::Newer);
+        }
+        // Early previews encoded undo of an absent value as an empty string.
+        // A surviving session still takes precedence in upgrade().
+        if file.get("format").is_none() {
+            if let Some(rows) = file.get_mut("original").and_then(Value::as_object_mut) {
+                for row in rows.values_mut() {
+                    if row.get("restored").is_none()
+                        && row["before"].is_null()
+                        && row["after"] == ""
+                    {
+                        row["restored"] = json!(true);
+                    }
+                }
+            }
         }
         let mut history: Self = serde_json::from_value(file).map_err(|_| Unreadable::Damaged)?;
         history.upgrade();
@@ -790,6 +804,23 @@ mod tests {
         assert_eq!(h.sessions.len(), 10);
         assert_eq!(h.original["x"].before.as_deref(), Some("0"));
         assert_eq!(h.original["x"].after, "12");
+    }
+
+    #[test]
+    fn preview_undo_of_an_absent_value_does_not_claim_a_later_user_change() {
+        let row = json!({"id":"classic-menu","before":null,"after":"","location":""});
+        let mut file = json!({"original":{"classic-menu":row},"sessions":[]});
+        let read = |v: &Value| {
+            History::parse(&serde_json::to_vec(v).unwrap())
+                .ok()
+                .unwrap()
+        };
+        assert!(read(&file).original.is_empty());
+        file["sessions"] = json!([{"at":1,"changes":[row]}]);
+        assert_eq!(read(&file).original.len(), 1);
+        file["sessions"] = json!([]);
+        file["format"] = json!(FORMAT);
+        assert_eq!(read(&file).original.len(), 1);
     }
 
     #[test]

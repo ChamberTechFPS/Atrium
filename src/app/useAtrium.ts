@@ -18,7 +18,7 @@ import {
   errorText,
   ReadableError,
 } from "./problems.mjs";
-import { awaitingRestart } from "./restart.mjs";
+import { awaitingRestart, leftWaiting } from "./restart.mjs";
 import { countSettings, windowsCatalog } from "./settingText";
 import { stored } from "./storage.mjs";
 import type {
@@ -88,6 +88,7 @@ export function useAtrium() {
   const [selectedGame, setSelectedGame] = useStored(stored.selectedGame);
   const [pinnedGames, setPinnedGames] = useStored(stored.pinnedGames);
   const [detectGames, setDetectGames] = useStored(stored.detectGames);
+  const [restartLeft, setRestartLeft] = useStored(stored.restartLeft);
   const profiles = useProfiles(data?.hw, () =>
     setNotice({
       message:
@@ -99,12 +100,19 @@ export function useAtrium() {
     failed: inventoryFailed,
     refresh: refreshInventory,
   } = useInventory(scans);
+  // The main screen as the first light read after a scan found it.
+  const scannedScreen = useRef<string>(undefined);
   const { facts, read: readFacts } = useFacts(!!data && !busy, (found) => {
     setData((old) => {
       const hw = old && currentHardware(old.hw, found);
       return hw === old?.hw ? old : { ...old!, hw: hw! };
     });
     refreshInventory(found);
+    // Game values follow the main screen, so another one needs a new scan.
+    const { width, height, maxRefresh } = found.display ?? {};
+    const shown = [width, height, maxRefresh].join();
+    scannedScreen.current ??= shown;
+    if (scannedScreen.current !== shown) void exclusively(scan).catch(() => {});
   });
   const session = useAwakeSession(!!data);
   const inFront = useWindowInFront();
@@ -209,6 +217,7 @@ export function useAtrium() {
           "Open Atrium.exe to scan your PC. This browser has no access to Windows settings.",
       });
     const result = await invoke<Data>("scan");
+    scannedScreen.current = undefined;
     // Always a new object, so everything derived from the scan is worked out again.
     setData({ ...result });
     setScans((count) => count + 1);
@@ -341,6 +350,17 @@ export function useAtrium() {
       };
     });
   }
+  /** Keeps the restart reminder for what the history no longer lists. */
+  function rememberRestart(fresh: Data) {
+    if (!data) return;
+    const added = leftWaiting(data, fresh);
+    const { bootedAt } = fresh.hw;
+    const old = restartLeft.filter(
+      ({ id, at }) =>
+        at > (bootedAt ?? 0) && !added.some((other) => other.id === id),
+    );
+    setRestartLeft([...added, ...old]);
+  }
   async function undo(target: UndoTarget) {
     const restored = undoSubjects(target);
     setDialog(undefined);
@@ -365,10 +385,10 @@ export function useAtrium() {
         });
       } catch (error) {
         // An undo can stop partway, so show what is set now next to the reason.
-        await scan().catch(() => {});
+        await scan().then(rememberRestart, () => {});
         throw error;
       }
-      await scan();
+      rememberRestart(await scan());
       setOutcome(undoOutcome({ restored, notes }));
     });
   }
@@ -381,7 +401,7 @@ export function useAtrium() {
     setDialog(undefined);
     await run("forget", async () => {
       await invoke("forget", { id });
-      await scan();
+      rememberRestart(await scan());
       setNotice({
         message: `Atrium forgot its change to ${name}. The setting stays as it is now.`,
       });
@@ -498,6 +518,7 @@ export function useAtrium() {
         { id: string; removed: boolean; detail: string | null }[]
       >("remove_apps", { ids });
       const gone = results.filter((r) => r.removed).map((r) => appNames[r.id]);
+      if (gone.length) stored.setupComplete.write(true);
       const kept = results.flatMap((r) => (r.removed ? [] : (r.detail ?? "")));
       setNotice({
         message: [gone.length && `Removed ${gone.join(", ")}.`, ...kept]
@@ -515,6 +536,7 @@ export function useAtrium() {
           "Windows downloads it from its maker. It may ask for permission.",
       });
       await invoke("install_browser", { id });
+      stored.setupComplete.write(true);
       setNotice({ message: name + " is installed." });
     });
   }
@@ -603,8 +625,9 @@ export function useAtrium() {
     setRemindLater,
 
     awaitingRestart: useMemo(
-      () => awaitingRestart(data?.history ?? [], data?.hw.bootedAt),
-      [data],
+      () =>
+        awaitingRestart(data?.history ?? [], data?.hw.bootedAt, restartLeft),
+      [data, restartLeft],
     ),
 
     games,

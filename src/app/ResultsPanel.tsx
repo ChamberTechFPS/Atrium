@@ -9,7 +9,9 @@ const nextSteps = {
   "sign-out": "Sign out of Windows and back in to finish.",
 };
 
-function summarize({ kind, unverified, notes }: Outcome) {
+function summarize({ kind, unverified, notes, details }: Outcome) {
+  if (kind === "undo" && details && !notes.length)
+    return "Not everything went back. Details says what is left.";
   if (kind === "undo")
     return notes.length
       ? "Everything else went back to its earlier value."

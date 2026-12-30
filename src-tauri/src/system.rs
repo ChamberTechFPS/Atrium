@@ -537,16 +537,17 @@ fn scan_with(
             let now = now.and_then(|values| d.pack(values));
             // A session can be stuck on its own, when only its backup is missing. What Windows
             // refused to put back only shows in a try, so the last one counts.
-            let stuck = h
-                .changes_of(&d.id)
-                .find_map(|c| match plan_undo(d, c, now.clone(), &backup) {
-                    Err(Undone::Blocked(why)) => Some(why),
-                    _ => None,
-                })
-                .or_else(|| {
-                    let why = h.refused.get(&d.id)?;
-                    Some(why.trim_start_matches(&format!("{}: ", d.name)).into())
-                });
+            let (mut stuck, mut left) = (None, false);
+            for c in h.changes_of(&d.id) {
+                match plan_undo(d, c, now.clone(), &backup) {
+                    Err(Undone::Blocked(why)) => stuck = stuck.or(Some(why)),
+                    Err(_) => {}
+                    Ok(_) => left = true,
+                }
+            }
+            if let (None, true, Some(why)) = (&stuck, left, h.refused.get(&d.id)) {
+                stuck = Some(why.trim_start_matches(&format!("{}: ", d.name)).into());
+            }
             if let (Some(why), Some(first)) = (stuck, h.changes_of(&d.id).next()) {
                 blocked.push(first.blocked(&why, d.saved(&first.before)));
             }
@@ -1189,6 +1190,12 @@ mod tests {
             assert!(pc.undo(false).is_err());
             let blocked = pc.blocked();
             assert_eq!((blocked[0].0.as_str(), blocked[0].1.as_str()), (id, DENIED));
+            // Once the value is back by other means, there is nothing left to refuse.
+            let written = pc.get(id);
+            pc.set(id, some("1"));
+            assert!(pc.blocked().is_empty());
+            pc.set(id, written);
+            assert_eq!(pc.blocked().len(), 1);
             // Trying again works once Windows allows it, and then nothing is blocked.
             pc.protected.clear();
             assert_eq!(pc.undo(false), Ok(vec![]));

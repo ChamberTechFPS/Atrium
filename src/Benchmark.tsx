@@ -116,12 +116,15 @@ export function Benchmark({
                   See it in Replay
                 </button>
               )}
-              <button onClick={recorder.startOver}>
+              <button disabled={recorder.held} onClick={recorder.startOver}>
                 <Plus />
                 New comparison
               </button>
               {result.state === "judged" && (
-                <button onClick={recorder.testAnother}>
+                <button
+                  disabled={recorder.held}
+                  onClick={recorder.testAnother}
+                >
                   <CopyPlus />
                   Keep this change and test another
                 </button>

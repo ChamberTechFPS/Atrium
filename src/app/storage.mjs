@@ -86,6 +86,14 @@ function entry(key, parse) {
 // The keys are what earlier versions wrote. Renaming one would lose people's choices.
 export const stored = {
   setupComplete: entry("complete", flag(false)),
+  /** Undone or forgotten changes that still need a restart. */
+  restartLeft: entry("atrium.restart.1", (raw) =>
+    Array.isArray(raw)
+      ? raw.filter(
+          (row) => typeof row?.id === "string" && Number.isFinite(row.at),
+        )
+      : [],
+  ),
   /** What setup was answered with. Setup checks every value. */
   setupAnswers: entry("atrium.setup.1", (raw) => (isRecord(raw) ? raw : {})),
   profiles: entry("profiles", parseProfiles),

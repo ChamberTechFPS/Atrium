@@ -6,12 +6,20 @@ import type { Data } from "./types";
 import type { Atrium } from "./useAtrium";
 import { version } from "./version";
 
-export function SettingsPage({ app, data }: { app: Atrium; data: Data }) {
+export function SettingsPage({
+  app,
+  data,
+  recording,
+}: {
+  app: Atrium;
+  data: Data;
+  recording: boolean;
+}) {
   return (
     <>
       <PageHeader title="Settings" />
       <div className="sheet">
-        <Updates app={app} data={data} />
+        <Updates app={app} data={data} recording={recording} />
         <Section title="Look">
           <SettingsRow
             name="Appearance Studio"
@@ -99,7 +107,15 @@ const catalogDate = (version: number) =>
   });
 
 /** Atrium itself and its game settings. Both come from GitHub and have to be signed. */
-function Updates({ app, data }: { app: Atrium; data: Data }) {
+function Updates({
+  app,
+  data,
+  recording,
+}: {
+  app: Atrium;
+  data: Data;
+  recording: boolean;
+}) {
   const { offer, automatic, setAutomatic } = app.updates;
   return (
     <Section title="Updates">
@@ -115,13 +131,14 @@ function Updates({ app, data }: { app: Atrium; data: Data }) {
               </ul>
             )}
             <p>
-              Your settings, profiles and backups stay. Atrium closes, installs
-              the update and opens again.
+              {recording
+                ? "A benchmark is running. You can update when it ends."
+                : "Your settings, profiles and backups stay. Atrium closes, installs the update and opens again."}
             </p>
           </div>
           <button
             className="primary"
-            disabled={app.busy}
+            disabled={app.busy || recording}
             onClick={() => app.installUpdate(offer)}
           >
             Install update
