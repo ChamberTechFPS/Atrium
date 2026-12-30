@@ -122,6 +122,8 @@ async function openApp(browser, errors) {
       hags: false,
       storage: { freeGb: 180, totalGb: 930 },
     };
+    /** What the inventory says instead, for example { restart: true }. */
+    window.pcState = {};
     window.__TAURI_INTERNALS__ = {
       transformCallback: () => 0,
       invoke: async (cmd, args) => {
@@ -152,6 +154,7 @@ async function openApp(browser, errors) {
             scheme: "381b4222",
             disk: [100e9, 200e9],
             restart: false,
+            ...window.pcState,
           };
         if (cmd === "check_update") {
           window.updateChecks = (window.updateChecks ?? 0) + 1;
