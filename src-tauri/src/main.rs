@@ -181,9 +181,9 @@ async fn undo(
         };
         results.push((change, undone));
     }
-    let notes = h.settle(original, results)?;
+    let notes = h.settle(original, results);
     h.save(dir)?;
-    Ok(notes)
+    notes
 }
 
 /// Drop a change that can't be undone from the history. The setting itself stays as it is.

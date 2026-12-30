@@ -535,13 +535,18 @@ fn scan_with(
                 false => d.fields.iter().map(&read).collect::<R<_>>(),
             };
             let now = now.and_then(|values| d.pack(values));
-            // A session can be stuck on its own, when only its backup is missing.
-            let stuck =
-                h.changes_of(&d.id)
-                    .find_map(|c| match plan_undo(d, c, now.clone(), &backup) {
-                        Err(Undone::Blocked(why)) => Some(why),
-                        _ => None,
-                    });
+            // A session can be stuck on its own, when only its backup is missing. What Windows
+            // refused to put back only shows in a try, so the last one counts.
+            let stuck = h
+                .changes_of(&d.id)
+                .find_map(|c| match plan_undo(d, c, now.clone(), &backup) {
+                    Err(Undone::Blocked(why)) => Some(why),
+                    _ => None,
+                })
+                .or_else(|| {
+                    let why = h.refused.get(&d.id)?;
+                    Some(why.trim_start_matches(&format!("{}: ", d.name)).into())
+                });
             if let (Some(why), Some(first)) = (stuck, h.changes_of(&d.id).next()) {
                 blocked.push(first.blocked(&why, d.saved(&first.before)));
             }
@@ -779,7 +784,9 @@ fn plan_undo(
     }
     // The elevated copy trusts nothing else, so don't ask for permission in vain.
     if d.admin {
-        backup(&helper::fingerprint(&c.id, &c.before)).map_err(|why| {
+        let hash = helper::fingerprint(&c.id, &c.before);
+        let intact = backup(&hash).and_then(|original| helper::check(d, &original, &hash));
+        intact.map_err(|why| {
             Undone::Blocked(format!(
                 "{why} The value before Atrium was {}. Set it yourself, then forget this change in History.",
                 d.saved(&c.before).join(", ")
@@ -804,7 +811,7 @@ fn finish_undo(pc: &impl Windows, restore: Restore, refusal: Option<String>) -> 
     if pc.read(d) == Ok(undo.target) {
         return settled(undo.note);
     }
-    Undone::Blocked(
+    Undone::Refused(
         why.unwrap_or_else(|| "Windows didn't put this back and gave no reason.".into()),
     )
 }
@@ -924,9 +931,9 @@ mod tests {
         fn undo(&self, original: bool) -> R<Vec<String>> {
             let mut journal = self.journal();
             let results = undo_on(self, journal.to_undo(original, None)?)?;
-            let notes = journal.settle(original, results)?;
+            let notes = journal.settle(original, results);
             journal.save(&self.dir)?;
-            Ok(notes)
+            notes
         }
     }
     impl Drop for FakePc {
@@ -1165,6 +1172,40 @@ mod tests {
         assert_eq!(blocked[0].0, "retired");
         assert_eq!(blocked[0].2, json!(["7"]));
         assert_eq!(pc.undo(false), Err(format!("retired: {UNKNOWN}")));
+    }
+
+    /// A policy can refuse one setting for good, which only a try shows.
+    #[test]
+    fn a_change_windows_will_not_take_back_can_be_forgotten() {
+        for id in ["gpu-scheduling", "menu-delay-off"] {
+            let mut pc = FakePc::new("refused-undo", &[("game-mode-on", "0"), (id, "1")]);
+            pc.apply(&["game-mode-on"]).unwrap();
+            pc.apply(&[id]).unwrap();
+            pc.protected = vec![if id == "gpu-scheduling" {
+                "gpu-scheduling"
+            } else {
+                "menu-delay-off"
+            }];
+            assert!(pc.undo(false).is_err());
+            let blocked = pc.blocked();
+            assert_eq!((blocked[0].0.as_str(), blocked[0].1.as_str()), (id, DENIED));
+            // Trying again works once Windows allows it, and then nothing is blocked.
+            pc.protected.clear();
+            assert_eq!(pc.undo(false), Ok(vec![]));
+            assert!(pc.blocked().is_empty());
+            assert_eq!(pc.undo(false), Ok(vec![]));
+        }
+    }
+
+    #[test]
+    fn a_damaged_protected_backup_is_noticed_before_the_prompt() {
+        let mut pc = FakePc::new("damaged-backup", &[("gpu-scheduling", "1")]);
+        pc.apply(&["gpu-scheduling"]).unwrap();
+        let hash = helper::fingerprint("gpu-scheduling", &some("1"));
+        pc.vault.vault.save(&hash, &some("9"), &some("2")).unwrap();
+        pc.declines = true; // Fails the undo if it asks.
+        assert!(pc.undo(false).unwrap_err().contains("is damaged"));
+        assert!(pc.blocked()[0].1.contains("is damaged"));
     }
 
     #[test]

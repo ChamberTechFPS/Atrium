@@ -22,6 +22,9 @@ pub struct History {
     pub original: BTreeMap<String, Change>,
     /// Newest first.
     pub sessions: Vec<Session>,
+    /// Why Windows didn't put a setting back when an undo last tried, by its ID.
+    #[serde(default)]
+    pub refused: BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -77,6 +80,8 @@ pub enum Undone {
     Kept(String),
     /// The change is still applied. It stays in the journal, so undo can be tried again.
     Blocked(String),
+    /// Like `Blocked`, but Windows was asked and didn't put it back.
+    Refused(String),
 }
 
 impl Undone {
@@ -86,6 +91,7 @@ impl Undone {
             Self::Restored => Self::Restored,
             Self::Kept(note) => Self::Kept(format!("{name}: {note}")),
             Self::Blocked(why) => Self::Blocked(format!("{name}: {why}")),
+            Self::Refused(why) => Self::Refused(format!("{name}: {why}")),
         }
     }
 }
@@ -303,7 +309,7 @@ impl History {
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
-        let file = json!({"format": FORMAT, "original": self.original, "sessions": self.sessions});
+        let file = json!({"format": FORMAT, "original": self.original, "sessions": self.sessions, "refused": self.refused});
         patch::write_atomic(&path, file.to_string().as_bytes()).map_err(|_| {
             format!(
                 "Atrium couldn't save its change history to {}. Check that the disk isn't full.",
@@ -332,6 +338,7 @@ impl History {
     /// failed apply never costs the oldest session its backups.
     pub fn record(&mut self, changes: Vec<Change>, report: Vec<Value>) {
         for c in &changes {
+            self.refused.remove(&c.id);
             self.original
                 .entry(c.id.clone())
                 .and_modify(|o| o.extend(c))
@@ -414,11 +421,12 @@ impl History {
     }
 
     /// Update the journal to match an undo and collect what the user should know. An error means
-    /// nothing was undone, and the journal stays as it was.
+    /// nothing was undone, and the journal only gains the reasons Windows gave.
     pub fn settle(&mut self, original: bool, results: Vec<(Change, Undone)>) -> R<Vec<String>> {
         let mut finished = vec![];
         let mut notes = vec![];
         for (change, result) in results {
+            self.refused.remove(&change.id);
             match result {
                 Undone::Restored => finished.push(change),
                 Undone::Kept(note) => {
@@ -426,6 +434,10 @@ impl History {
                     finished.push(change);
                 }
                 Undone::Blocked(why) => notes.push(why),
+                Undone::Refused(why) => {
+                    notes.push(why.clone());
+                    self.refused.insert(change.id, why);
+                }
             }
         }
         if finished.is_empty() {
@@ -441,6 +453,7 @@ impl History {
 
     fn forget_everywhere(&mut self, ids: &HashSet<&str>) {
         self.original.retain(|id, _| !ids.contains(id.as_str()));
+        self.refused.retain(|id, _| !ids.contains(id.as_str()));
         for s in &mut self.sessions {
             s.changes.retain(|c| !ids.contains(c.id.as_str()));
             s.report

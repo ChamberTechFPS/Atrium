@@ -71,12 +71,18 @@ fn apply(pc: &impl Windows, vault: &Vault, hw: &Specs, d: &Definition, hash: &st
     pc.write(d, &current, &after)
 }
 
+/// The fingerprint a backup is filed under proves which setting it belongs to and what it held.
+pub(super) fn check(d: &Definition, original: &State, hash: &str) -> R<()> {
+    if fingerprint(&d.id, original) != hash {
+        return Err("The protected backup of this setting is damaged.".into());
+    }
+    Ok(())
+}
+
 fn restore(pc: &impl Windows, vault: &Vault, d: &Definition, hash: &str) -> R<()> {
     let current = pc.read(d)?;
     let original = vault.original(hash)?;
-    if fingerprint(&d.id, &original) != hash {
-        return Err("The protected backup of this setting is damaged.".into());
-    }
+    check(d, &original, hash)?;
     // Backups from before 0.8 don't say what was written, so assume today's target.
     let wrote = match vault.written(hash) {
         Some(wrote) => wrote,
