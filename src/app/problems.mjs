@@ -10,6 +10,7 @@ const unfinished = {
   apply:
     "Atrium couldn’t finish applying your changes. Check what is set now, then try again.",
   undo: "Atrium couldn’t finish restoring your settings. Check what is set now, then try again.",
+  forget: "Atrium couldn’t update its change history. Try again.",
   profile: "Atrium couldn’t read that profile. Export it again, then retry.",
   catalog:
     "Atrium couldn’t install that catalog. Download both files again, then retry.",

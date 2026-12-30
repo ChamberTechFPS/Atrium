@@ -74,6 +74,8 @@ export type Session = {
   report?: ReportRow[];
   changes: { id: string; before?: string | null; after?: string }[];
 };
+/** A change Atrium can't undo as things are, and what it saved from before. */
+export type Blocked = { id: string; why: string; saved: string[] };
 /** Everything one scan returns. */
 export type Data = {
   hw: Hardware;
@@ -83,6 +85,8 @@ export type Data = {
   history: Session[];
   /** Ids of the settings and games whose original values are saved. */
   original: string[];
+  /** Changes that can't be undone right now. */
+  blocked: Blocked[];
   /** Something the engine has to tell the user once, such as a damaged change history. */
   notice?: string | null;
 };
@@ -160,6 +164,7 @@ export type UndoTarget =
 export type Dialog =
   | { kind: "review"; scope: Scope; resetsOnly?: boolean }
   | { kind: "undo"; target: UndoTarget }
+  | { kind: "forget"; change: Blocked }
   | { kind: "import"; profile: ImportedProfile }
   | { kind: "remove-apps"; ids: string[] }
   | {

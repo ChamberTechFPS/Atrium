@@ -9,7 +9,7 @@ import { ProfilesDialog } from "./ProfilesDialog";
 import { ReviewDialog } from "./ReviewDialog";
 import { windowsCatalog } from "./settingText";
 import { SourcesDialog } from "./SourcesDialog";
-import type { ImportedProfile, UndoTarget } from "./types";
+import type { Blocked, ImportedProfile, UndoTarget } from "./types";
 import type { Atrium } from "./useAtrium";
 
 /** Whichever dialog is open. */
@@ -32,6 +32,8 @@ export function Dialogs({
       );
     case "undo":
       return <UndoDialog app={app} target={dialog.target} />;
+    case "forget":
+      return <ForgetDialog app={app} change={dialog.change} />;
     case "profiles":
       return <ProfilesDialog app={app} />;
     case "new-profile":
@@ -82,12 +84,49 @@ function UndoDialog({ app, target }: { app: Atrium; target: UndoTarget }) {
           {names.length > 6 && ` and ${names.length - 6} more`}.
         </p>
       )}
+      {typeof target === "object" && "restore" in target && (
+        <p>
+          This goes back to the values from before Atrium’s first change, not
+          only the latest one.
+        </p>
+      )}
       <p>
         Close your games first. Atrium keeps any value that something else has
         changed since, and tells you which.
       </p>
       <button className="primary" onClick={() => app.undo(target)}>
         Restore
+      </button>
+    </Modal>
+  );
+}
+
+function ForgetDialog({ app, change }: { app: Atrium; change: Blocked }) {
+  return (
+    <Modal
+      title={`Forget the change to ${app.changeName(change.id)}?`}
+      close={app.closeDialog}
+    >
+      <p>
+        Nothing on this PC changes. Atrium deletes the values it saved for this,
+        so it can’t undo the change later.
+      </p>
+      {change.saved.length > 0 && (
+        <>
+          <p>Before Atrium changed it. Note this down if you may need it:</p>
+          <ul className="removeList">
+            {change.saved.map((value) => (
+              <li key={value}>{value}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <button
+        className="primary"
+        disabled={app.busy}
+        onClick={() => app.forget(change.id)}
+      >
+        Forget this change
       </button>
     </Modal>
   );

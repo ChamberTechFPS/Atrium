@@ -7,6 +7,9 @@
 .record + .record {
   border-top: 1px solid var(--border);
 }
+.blockedChanges {
+  margin-bottom: 32px;
+}
 summary {
   cursor: pointer;
 }
