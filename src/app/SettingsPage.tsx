@@ -61,6 +61,7 @@ export function SettingsPage({ app, data }: { app: Atrium; data: Data }) {
             <FileButton
               accept=".json,.sig"
               multiple
+              disabled={app.busy}
               onPick={app.installCatalog}
             >
               Import files

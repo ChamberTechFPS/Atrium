@@ -4,11 +4,13 @@ import type { ReactNode } from "react";
 export function FileButton({
   accept,
   multiple,
+  disabled,
   onPick,
   children,
 }: {
   accept: string;
   multiple?: boolean;
+  disabled?: boolean;
   onPick: (files: File[]) => void;
   children: ReactNode;
 }) {
@@ -20,6 +22,7 @@ export function FileButton({
         className="visuallyHidden"
         accept={accept}
         multiple={multiple}
+        disabled={disabled}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           if (files.length) onPick(files);

@@ -86,6 +86,8 @@ function entry(key, parse) {
 // The keys are what earlier versions wrote. Renaming one would lose people's choices.
 export const stored = {
   setupComplete: entry("complete", flag(false)),
+  /** What setup was answered with. Setup checks every value. */
+  setupAnswers: entry("atrium.setup.1", (raw) => (isRecord(raw) ? raw : {})),
   profiles: entry("profiles", parseProfiles),
   activeProfile: entry("profileIndex", index),
   selectedGame: entry("slug", text("")),

@@ -99,6 +99,20 @@ export const symptoms = [
   },
 ];
 
+/**
+ * Setup answers saved earlier. Questions and values this version doesn't know are dropped.
+ * @param {Record<string, unknown>} saved @returns {Record<string, string>}
+ */
+export const readAnswers = (saved) =>
+  Object.fromEntries(
+    [...features, ...symptoms].flatMap(({ key }) => {
+      const answer = saved[key];
+      return answer === "yes" || answer === "no" || answer === "unknown"
+        ? [[key, answer]]
+        : [];
+    }),
+  );
+
 const key = (id) => "windows/" + id;
 const rulesFor = (chosen) =>
   Object.fromEntries(
