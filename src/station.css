@@ -172,6 +172,18 @@ body[data-motion="off"] .deskbar {
   color: var(--soft);
   font-size: 13px;
 }
+.deskbar .restartChip {
+  gap: 8px;
+  padding: 8px 12px;
+  border-color: transparent;
+  color: var(--warn);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.deskbar .restartChip svg {
+  width: 15px;
+  height: 15px;
+}
 .deskbar .updateChip {
   margin-left: 18px;
   padding: 8px 14px;

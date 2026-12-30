@@ -55,6 +55,8 @@ export type Hardware = {
   os: string;
   ramGb: number;
   osVersion: string;
+  /** When Windows last started, in Unix seconds. */
+  bootedAt?: number | null;
 };
 export type ReportRow = {
   id: string;
@@ -138,7 +140,8 @@ export type PageId =
   | "support"
   | "settings";
 export type Route =
-  | { page: "home" | "playbook" | "match" | "support" | "settings" }
+  | { page: "playbook" | "match" | "support" | "settings" }
+  | { page: "home"; section?: "checkup" }
   | { page: "games"; game?: string }
   | { page: "windows"; view?: "protected"; topic?: string; search?: string }
   /** `test` is the id of the test to open. */
@@ -168,6 +171,7 @@ export type Dialog =
         | "new-profile"
         | "studio"
         | "hardware"
+        | "restart"
         | "sources"
         | "privacy";
     };

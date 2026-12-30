@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, RotateCw } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -167,6 +167,15 @@ function Shell({
             onClick={() => app.navigate({ page: "match" })}
           >
             Awake session on
+          </button>
+        )}
+        {app.awaitingRestart.length > 0 && (
+          <button
+            className="restartChip"
+            onClick={() => app.open({ kind: "restart" })}
+          >
+            <RotateCw aria-hidden="true" />
+            <span>Restart to finish</span>
           </button>
         )}
         {app.updates.offer && (

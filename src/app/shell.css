@@ -311,6 +311,22 @@ main h1 {
   .desktop .hits {
     min-width: 0;
   }
+  /* Room for the search field. Both buttons keep their name for screen readers. */
+  .deskbar .rescan {
+    gap: 0;
+    margin-right: 0;
+    font-size: 0;
+  }
+  .deskbar .updateChip {
+    margin-left: 0;
+  }
+  .deskbar .restartChip span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .desktop .loungeHero > :not(.room) {
     max-width: 100%;
   }

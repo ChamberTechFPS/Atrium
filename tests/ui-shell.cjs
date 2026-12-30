@@ -185,6 +185,118 @@ const tests = {
       "normal",
     );
   },
+
+  async "the Memory Integrity step finishes itself"(page) {
+    await openHome(page, { "atrium.playbook.1": '{"vbs":true}' });
+    await page.evaluate(() => (window.facts.security.memoryIntegrity = true));
+    await rail(page, "Playbook");
+    await button(page, "6 Review").click();
+    const task = page
+      .locator(".playTask")
+      .filter({ hasText: "Turn off Memory Integrity" });
+    await button(page, "Turn off Memory Integrity in Windows").waitFor();
+    await page.evaluate(() => {
+      window.facts.security.memoryIntegrity = false;
+      dispatchEvent(new Event("focus"));
+    });
+    await task.getByText("Done").waitFor();
+    await rail(page, "Home");
+    const checkup = page.locator(".checkup");
+    await checkup.getByText(/checks passed/).click();
+    await checkup.getByText("Memory Integrity is off, as you chose").waitFor();
+  },
+
+  async "a first visit gets one line about where to start"(page) {
+    const tip = heading(page, "Not sure where to start?");
+    await button(page, "Explore dashboard").click();
+    await tip.waitFor();
+    await button(page, "Suggest a profile").click();
+    await button(page, "Scan my PC").waitFor();
+    await button(page, "Cancel").click();
+    await button(page, "Dismiss this tip").click();
+    assert.equal(await tip.count(), 0);
+    await rail(page, "Games");
+    await rail(page, "Home");
+    await heading(page, "Home").waitFor();
+    assert.equal(await tip.count(), 0);
+    // Someone with Playbook answers has started already.
+    await openHome(page, {
+      "atrium.start.1": "false",
+      "atrium.playbook.1": "{}",
+    });
+    assert.equal(await tip.count(), 0);
+  },
+
+  async "search finds the words people type"(page) {
+    await openHome(page);
+    const search = page.getByLabel("Search Atrium");
+    for (const [words, name] of [
+      ["refresh rate", "PC check-up"],
+      ["xmp", "PC check-up"],
+      ["check-up", "PC check-up"],
+      ["changed back", "Changed back"],
+      ["restore", "Recovery"],
+      ["undo", "Recovery"],
+      ["fps", "Benchmark"],
+      ["driver", "Drivers"],
+    ]) {
+      await search.fill(words);
+      const first = page.getByRole("option").first();
+      assert.equal(await first.evaluate((el) => el.firstChild.data), name);
+    }
+    await search.fill("refresh rate");
+    await search.press("Enter");
+    const title = heading(page, "PC check-up");
+    assert.ok(await title.evaluate((el) => el === document.activeElement));
+    const { y } = await title.boundingBox();
+    assert.ok(y > 40 && y < 700, "the check-up starts at " + y);
+  },
+
+  async "the Playbook opens at the question it was left at"(page) {
+    await openHome(page);
+    await rail(page, "Playbook");
+    await button(page, "4 Apps").click();
+    await rail(page, "Windows");
+    await rail(page, "Playbook");
+    await heading(page, "Browser and preinstalled apps").waitFor();
+    await page.reload();
+    await heading(page, "Home").waitFor();
+    await rail(page, "Playbook");
+    await heading(page, "What do you use on this PC?").waitFor();
+  },
+
+  async "a chip keeps reminding of a restart until it happened"(page) {
+    await openHome(page);
+    const chip = button(page, "Restart to finish");
+    const session = (at) =>
+      page.evaluate((at) => {
+        const id = "gpu-scheduling";
+        const now = Date.now() / 1000;
+        window.example.hw.bootedAt = now - 3600;
+        window.example.history = [
+          {
+            at: now + at,
+            changes: [{ id }],
+            report: [{ id, before: "1", after: "2", status: "Verified" }],
+          },
+        ];
+      }, at);
+    await session(-7200);
+    await button(page, "Rescan").click();
+    await page.getByText("Scan complete.").waitFor();
+    assert.equal(await chip.count(), 0);
+    await session(-60);
+    await button(page, "Rescan").click();
+    await chip.click();
+    const dialog = page.getByRole("dialog", { name: "Restart to finish" });
+    await dialog.getByText("GPU scheduling").waitFor();
+    await button(page, "Close").click();
+    for (const width of [960, 480]) {
+      await page.setViewportSize({ width, height: 680 });
+      await chip.waitFor();
+      assert.ok(await fits(page), "sideways scrolling at " + width);
+    }
+  },
 };
 
 module.exports = tests;

@@ -98,5 +98,7 @@ export const stored = {
   trustedSessions: entry("atrium.trusted.1", trustedSessions),
   /** What the Playbook questions were answered with. Its page checks every value. */
   playbook: entry("atrium.playbook.1", (raw) => (isRecord(raw) ? raw : null)),
+  /** Whether the line on Home that says where to start is done with. */
+  startTipDone: entry("atrium.start.1", flag(false)),
   checkUpdates: entry("atrium.updates", flag(true)),
 };

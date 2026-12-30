@@ -97,6 +97,17 @@ test("problems come before the rest, the costliest first", () => {
   ]);
 });
 
+test("Memory Integrity that is off on purpose is not a suggestion", () => {
+  const off = pc({ security: { memoryIntegrity: false } });
+  const last = (chosen) =>
+    findings(off, desktop, NOW, chosen).find(
+      ({ id }) => id === "memory-integrity",
+    );
+  assert.equal(last(false).level, "consider");
+  assert.equal(last(true).level, "good");
+  assert.match(last(true).title, /as you chose/);
+});
+
 test("small refresh rate differences are a choice or a rounding error", () => {
   const rate = (refresh, maxRefresh) =>
     level("display-rate", { display: { refresh, maxRefresh } });

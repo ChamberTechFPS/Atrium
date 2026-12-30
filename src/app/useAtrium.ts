@@ -17,6 +17,7 @@ import {
   errorText,
   ReadableError,
 } from "./problems.mjs";
+import { awaitingRestart } from "./restart.mjs";
 import { countSettings, windowsCatalog } from "./settingText";
 import { stored } from "./storage.mjs";
 import type {
@@ -79,6 +80,8 @@ export function useAtrium() {
   const [practice, setPractice] = useState<{ game?: string; done: string[] }>({
     done: [],
   });
+  // Where someone left the Playbook questions. A new launch starts at the first one again.
+  const [playbookStep, setPlaybookStep] = useState(0);
   const [protections, setProtections] = useState<string[]>(readProtections);
   const [selectedGame, setSelectedGame] = useStored(stored.selectedGame);
   const [pinnedGames, setPinnedGames] = useStored(stored.pinnedGames);
@@ -295,7 +298,10 @@ export function useAtrium() {
       const session = newest?.at === lastSession ? undefined : newest;
       if (failure !== undefined && !session) throw failure;
       // Someone who already uses Atrium doesn't need the first-run welcome again.
-      if (session) stored.setupComplete.write(true);
+      if (session) {
+        stored.setupComplete.write(true);
+        stored.startTipDone.write(true);
+      }
       setOutcome(applyOutcome({ items, session, warnings }));
     });
   }
@@ -567,6 +573,11 @@ export function useAtrium() {
     remindLater,
     setRemindLater,
 
+    awaitingRestart: useMemo(
+      () => awaitingRestart(data?.history ?? [], data?.hw.bootedAt),
+      [data],
+    ),
+
     games,
     game,
     isRunning,
@@ -585,6 +596,9 @@ export function useAtrium() {
     practiceDone: practice.game === game?.slug ? practice.done : [],
     setPracticeDone: (done: string[]) =>
       setPractice({ game: game?.slug, done }),
+
+    playbookStep,
+    setPlaybookStep,
 
     inventory,
     inventoryFailed,
