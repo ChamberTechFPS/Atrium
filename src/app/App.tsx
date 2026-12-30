@@ -11,6 +11,7 @@ import { Replay } from "../Replay";
 import { Setup } from "../Setup";
 import { useAppearance } from "../Studio";
 import { Support } from "../Support";
+import { gameName } from "../tested-games.mjs";
 import { useRecorder, type Recorder } from "../useRecorder";
 import { homeReady } from "./Arrival";
 import { Dialogs } from "./Dialogs";
@@ -170,6 +171,7 @@ function Shell({
             Awake session on
           </button>
         )}
+        <RecorderChip app={app} recorder={recorder} />
         {app.updates.offer && (
           <button
             className="updateChip"
@@ -198,6 +200,34 @@ function Shell({
         <Page key={app.visit} app={app} data={data} recorder={recorder} />
       </main>
     </div>
+  );
+}
+
+/** What the recorder is doing, on every page, and then how it went. Benchmark itself says more. */
+function RecorderChip({ app, recorder }: { app: Atrium; recorder: Recorder }) {
+  const { step, result, dismissResult } = recorder;
+  const here = app.route.page === "benchmark";
+  useEffect(() => {
+    if (here && result) dismissResult();
+  }, [here, result]);
+  const game = gameName(recorder.exe);
+  const text = step
+    ? step.phase === "pause"
+      ? "Next recording soon"
+      : (step.phase === "switch" ? "Switch to " : "Recording ") + game
+    : !here && result?.text;
+  return (
+    <span className="recorderChip" role={here ? undefined : "status"}>
+      {text && (
+        <button
+          className="liveChip"
+          data-failed={(!step && result?.failed) || undefined}
+          onClick={() => app.navigate({ page: "benchmark" })}
+        >
+          {text}
+        </button>
+      )}
+    </span>
   );
 }
 

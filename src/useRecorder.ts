@@ -18,9 +18,9 @@ import { gameName, knownExe } from "./tested-games.mjs";
 import { playTone } from "./tones";
 import { RUNS_NEEDED } from "./verdict.mjs";
 
-/** What the recorder reports while it works. */
+/** What the recorder reports while it works. The pause between two runs is Atrium's own. */
 export type Step = {
-  phase: "check" | "switch" | "settle" | "record" | "read";
+  phase: "check" | "switch" | "settle" | "record" | "read" | "pause";
   seconds: number;
 };
 export type Recording = {
@@ -41,6 +41,8 @@ type Refusal =
 type Measured = ReturnType<typeof measure>;
 
 const RECORD_SECONDS = 30;
+/** Between two runs of a series, to put the scene back. */
+export const RESET_SECONDS = 20;
 export const RUNS_KEPT = 40;
 const LARGEST_FILE_MB = 256;
 
@@ -55,12 +57,23 @@ const nextSide = (runs: Run[]): Side =>
   selected(runs, "Before").length < RUNS_NEEDED ? "Before" : "After";
 
 /** The player is looking at the game, so a tone marks when to start the scene and when to stop. */
-const beep = (frequency: number) =>
-  playTone(0.35, (pitch, volume, start) => {
-    pitch.value = frequency;
-    volume.setValueAtTime(0.12, start);
-    volume.exponentialRampToValueAtTime(0.0001, start + 0.35);
-  });
+const beep = (frequency: number, loudness = 0.12, delay = 0) =>
+  playTone(
+    0.35,
+    (pitch, volume, start) => {
+      pitch.value = frequency;
+      volume.setValueAtTime(loudness, start);
+      volume.exponentialRampToValueAtTime(0.0001, start + 0.35);
+    },
+    delay,
+  );
+/** Two low tones: stop playing the scene, it didn't work. Low ones sound quieter than they are. */
+function beepFailure() {
+  beep(220, 0.24);
+  beep(220, 0.24, 0.45);
+}
+
+const cancelled = (reason: unknown) => Object(reason).kind === "cancelled";
 
 export type Recorder = ReturnType<typeof useRecorder>;
 
@@ -82,6 +95,9 @@ export function useRecorder(profile: string) {
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step & { since: number }>();
   const [stopping, setStopping] = useState(false);
+  const [series, setSeries] = useState({ run: 1, of: 1 });
+  /** How the last recording ended, for whoever is on another page. */
+  const [result, setResult] = useState<{ text: string; failed: boolean }>();
   /** Measured runs that didn't fit in storage. */
   const [unsaved, setUnsaved] = useState<{ exe: string; runs: Run[] }>();
   /** The game another page asked for during a recording. */
@@ -89,6 +105,8 @@ export function useRecorder(profile: string) {
   // A job outlives the render it started in, so it reads these when it ends.
   const working = useRef(false);
   const askedFor = useRef("");
+  const cancelAsked = useRef(false);
+  const endPause = useRef<() => void>(undefined);
 
   function show(game: string) {
     const saved = loadRuns(localStorage, game);
@@ -146,12 +164,21 @@ export function useRecorder(profile: string) {
       }
     }
   }
-  function explain(reason: unknown) {
+  /** Says why a job ended. `saved` counts the runs of its series that are already stored. */
+  function explain(reason: unknown, saved = 0) {
     const { kind, account, message } = Object(reason) as Record<string, string>;
+    const kept =
+      saved === 1
+        ? "The run before it is still saved."
+        : saved && `The ${saved} runs before it are still saved.`;
+    const text =
+      kind === "denied"
+        ? ""
+        : kind === "cancelled"
+          ? "Recording cancelled." + (saved ? "" : " Nothing was saved.")
+          : (message ?? String(reason));
     if (kind === "denied") setAccount(account);
-    else if (kind === "cancelled")
-      setMessage("Recording cancelled. Nothing was saved.");
-    else setMessage(message ?? String(reason));
+    setMessage([text, kept].filter(Boolean).join(" "));
   }
 
   function store(game: string, next: Run[]) {
@@ -179,6 +206,14 @@ export function useRecorder(profile: string) {
     if (!store(game, next)) return false;
     const [first] = added;
     if (game === exe && first.side === "Before") setSide(nextSide(next));
+    const count = selected(next, first.side).length;
+    setResult({
+      text:
+        count > RUNS_NEEDED
+          ? `${first.side} run saved`
+          : `${first.side} ${count} of ${RUNS_NEEDED} saved`,
+      failed: false,
+    });
     setMessage(
       `${first.side} saved: ` +
         (added.length > 1
@@ -235,40 +270,72 @@ export function useRecorder(profile: string) {
         );
     });
 
+  const enter = (next: Step) => setStep({ ...next, since: Date.now() });
+  /** Time to reset the scene. The player hears when the next run starts. */
+  const pause = () =>
+    new Promise<void>((done, stop) => {
+      enter({ phase: "pause", seconds: RESET_SECONDS });
+      const timer = setTimeout(done, 1000 * RESET_SECONDS);
+      endPause.current = () => {
+        clearTimeout(timer);
+        stop({ kind: "cancelled" });
+      };
+    }).finally(() => (endPause.current = undefined));
   async function capture() {
-    const enter = (next: Step) => setStep({ ...next, since: Date.now() });
     enter({ phase: "check", seconds: 0 });
     const progress = new Channel<Step>((next) => {
       enter(next);
       if (next.phase === "record") beep(880);
+      // The recorder forgets a cancel that arrives just before it starts.
+      if (cancelAsked.current) void invoke("cancel_capture").catch(() => {});
     });
     const recording = await invoke<Recording>("capture", { exe, progress });
-    beep(587);
     const run = measure(recording.csv, exe);
     if (run.seconds < 0.9 * RECORD_SECONDS)
       throw Error(
         `Only ${Math.round(run.seconds)} of ${RECORD_SECONDS} seconds were recorded, so nothing was saved. Keep the game running until the second tone.`,
       );
+    beep(587);
     return toRun(run, { profile, setup: setupOf(recording) });
   }
-  const record = () =>
+  /** Records this many runs in a row. Each one is saved as it finishes. */
+  const record = (count = 1) =>
     exclusively(async () => {
       if (!saveAgain()) return;
-      if (!hasRoom(localStorage, 1))
+      if (!hasRoom(localStorage, count))
         throw Error("Storage is full. Export your runs, then remove some.");
       setMessage("");
       setAccount("");
+      setResult(undefined);
       setStopping(false);
-      const run = await capture();
-      if (add(exe, [run])) return;
-      setUnsaved({ exe, runs: [run] });
-      throw Error(
-        "Storage is full, so this run isn’t saved yet. Export your runs, remove some, then try again.",
-      );
+      cancelAsked.current = false;
+      let saved = 0;
+      let failure = "Recording failed";
+      try {
+        for (; saved < count; saved++) {
+          setSeries({ run: saved + 1, of: count });
+          if (saved && cancelAsked.current) throw { kind: "cancelled" };
+          if (saved) await pause();
+          const run = await capture();
+          if (add(exe, [run])) continue;
+          setUnsaved({ exe, runs: [run] });
+          failure = "Recording not saved yet";
+          throw Error(
+            "Storage is full, so this run isn’t saved yet. Export your runs, remove some, then try again.",
+          );
+        }
+      } catch (reason) {
+        explain(reason, saved);
+        if (cancelled(reason)) return setResult(undefined);
+        setResult({ text: failure, failed: true });
+        beepFailure();
+      }
     });
   function cancel() {
+    cancelAsked.current = true;
     setStopping(true);
-    invoke("cancel_capture").catch(explain);
+    if (endPause.current) endPause.current();
+    else invoke("cancel_capture").catch((reason) => explain(reason));
   }
 
   function startOver() {
@@ -304,6 +371,9 @@ export function useRecorder(profile: string) {
     busy,
     step,
     stopping,
+    series,
+    result,
+    dismissResult: () => setResult(undefined),
     asked,
 
     choose,

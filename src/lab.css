@@ -8,6 +8,12 @@
   --gain: var(--good);
   --loss: var(--warn);
 }
+.recorderChip {
+  display: contents;
+}
+.deskbar .recorderChip [data-failed] {
+  color: var(--warn);
+}
 .lab7 {
   display: grid;
   gap: 44px;

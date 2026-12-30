@@ -232,7 +232,9 @@ run({
       .waitFor();
   },
 
-  "tones let the sound device sleep": async (page) => {
+  "tones let the sound device sleep, and a failure sounds different": async (
+    page,
+  ) => {
     await openBenchmark(page, {
       captures: [
         recording(7, 1),
@@ -284,6 +286,76 @@ run({
     await button(page, "Record before").click();
     await says(page, "Recording cancelled. Nothing was saved.");
     assert.deepEqual(await heard(), [[880], "off"]);
+  },
+
+  "every page shows what the recorder is doing": async (page) => {
+    await openBenchmark(page, {
+      captures: [
+        recording(7, 1, { hold: true }),
+        { hold: true, refuse: { kind: "failed", message: "Lost some data." } },
+      ],
+    });
+    await button(page, "Record before").click();
+    await rail(page, "Home");
+    await chip(page).getByText("Recording Counter-Strike 2").waitFor();
+    await finish(page);
+    await chip(page).getByText("Before 1 of 3 saved").waitFor();
+    // A page that opens later still shows it, and Benchmark takes it down.
+    await rail(page, "Windows");
+    await chip(page).getByRole("button").click();
+    await says(page, /^Before saved/);
+    await rail(page, "Home");
+    assert.equal(await chip(page).getByRole("button").count(), 0);
+    await rail(page, "Benchmark");
+    await button(page, "Record before").click();
+    await rail(page, "Home");
+    await finish(page);
+    await chip(page).getByText("Recording failed").click();
+    await says(page, "Lost some data.");
+  },
+
+  "a series records the missing runs and keeps what it finished": async (
+    page,
+  ) => {
+    await openBenchmark(page, {
+      captures: [
+        ...[1, 2, 3, 4].map((i) => recording(7, i)),
+        { refuse: { kind: "failed", message: "Lost some data." } },
+        recording(7, 6),
+      ],
+    });
+    await page.clock.install();
+    const pause = () => page.getByText("Reset the scene").first().waitFor();
+    const skipPause = async () => {
+      await pause();
+      await page.clock.fastForward(20_000);
+    };
+    await button(page, "Record 3 runs").click();
+    await pause();
+    // Saved right away, not at the end of the series.
+    assert.equal((await runsOf(page)).length, 1);
+    await page.getByText("Run 2 of 3.", { exact: false }).waitFor();
+    await skipPause();
+    await page.locator(".labRun").nth(1).waitFor();
+    await pause();
+    await button(page, "Cancel").click();
+    await says(
+      page,
+      "Recording cancelled. The 2 runs before it are still saved.",
+    );
+    await page.clock.fastForward(60_000);
+    assert.equal((await runsOf(page)).length, 2);
+    // One missing run needs no series. The third one completes this side.
+    assert.equal(await page.getByRole("button", { name: /runs$/ }).count(), 0);
+    await button(page, "Record before").click();
+    await button(page, "Record 3 runs").click();
+    await skipPause();
+    await says(page, "Lost some data. The run before it is still saved.");
+    assert.deepEqual(
+      (await runsOf(page)).map(({ side }) => side),
+      ["After", "Before", "Before", "Before"],
+    );
+    await button(page, "Record 2 more runs").waitFor();
   },
 
   "a disabled main button doesn’t light up": async (page) => {

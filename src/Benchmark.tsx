@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   Plus,
+  Repeat,
   Rewind,
   RotateCcw,
   Save,
@@ -24,12 +25,13 @@ import { leftOut, when } from "./runs.mjs";
 import { gameName, games } from "./tested-games.mjs";
 import {
   plural,
+  RESET_SECONDS,
   RUNS_KEPT,
   selected,
   type Recorder,
   type Step,
 } from "./useRecorder";
-import { compare, sourceName } from "./verdict.mjs";
+import { compare, RUNS_NEEDED, sourceName } from "./verdict.mjs";
 
 export type Side = "Before" | "After";
 type Setup = {
@@ -72,8 +74,10 @@ export function Benchmark({
   const result = compare(before, after);
   const comparing = before.length + after.length > 0;
 
-  function record() {
-    if (scene.trim()) return recorder.record();
+  const missing = RUNS_NEEDED - (side === "Before" ? before : after).length;
+
+  function record(count?: number) {
+    if (scene.trim()) return recorder.record(count);
     recorder.setMessage(
       "Name the scene first, so only runs of the same scene are compared.",
     );
@@ -178,10 +182,21 @@ export function Benchmark({
             <Progress step={step} recorder={recorder} />
           ) : (
             <div className="labActions">
-              <button className="primary" disabled={busy} onClick={record}>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => record()}
+              >
                 <Activity />
                 Record {side.toLowerCase()}
               </button>
+              {missing > 1 && (
+                <button disabled={busy} onClick={() => record(missing)}>
+                  <Repeat />
+                  Record {missing}
+                  {missing < RUNS_NEEDED && " more"} runs
+                </button>
+              )}
               <label className="labPick">
                 <Upload />
                 Import CSV
@@ -259,7 +274,8 @@ function Progress({
   step: Step & { since: number };
   recorder: Recorder;
 }) {
-  const { exe, stopping } = recorder;
+  const { exe, series, stopping } = recorder;
+  const more = series.run < series.of;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 200);
@@ -271,11 +287,18 @@ function Progress({
     check: ["Checking access", "This takes a few seconds."],
     switch: [
       `Switch to ${gameName(exe)} now`,
-      "Recording starts 5 seconds after the game is in front. A tone marks the start and the end.",
+      "Recording starts 5 seconds after the game is in front. A tone marks the start and the end. Two low tones mean it didn’t work." +
+        (more
+          ? ` After each run you have ${RESET_SECONDS} seconds to reset the scene.`
+          : ""),
     ],
     settle: ["Starting", "Begin the scene at the tone."],
     record: ["Recording", "Stay in the game until the second tone."],
     read: ["Reading the frames", ""],
+    pause: [
+      "Reset the scene",
+      "Stay in the game. The next recording follows on its own, and a tone marks its start.",
+    ],
   }[step.phase];
   return (
     <div className="labProgress">
@@ -286,7 +309,10 @@ function Progress({
         max={step.seconds || undefined}
         value={step.seconds ? Math.min(passed, step.seconds) : undefined}
       />
-      <span>{help}</span>
+      <span>
+        {series.of > 1 && `Run ${series.run} of ${series.of}. `}
+        {help}
+      </span>
       {step.phase !== "read" && (
         <button disabled={stopping} onClick={recorder.cancel}>
           {stopping ? "Stopping…" : "Cancel"}
