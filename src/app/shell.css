@@ -314,7 +314,7 @@ main h1 {
   .desktop .loungeHero > :not(.room) {
     max-width: 100%;
   }
-  .desktop .loungeHero h2 {
+  .desktop .loungeHero h2:not([data-long]) {
     white-space: normal;
   }
   .desktop .room {

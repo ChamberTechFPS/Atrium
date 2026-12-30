@@ -378,6 +378,9 @@ path.roomSun {
 }
 .lounge .line small {
   font-size: 13px;
+}
+/* A verified or refused change keeps the colour it has in History. */
+.lounge .line small:not(.good, .attention) {
   color: var(--muted);
 }
 .desktop .lounge .panel {
@@ -433,8 +436,10 @@ path.roomSun {
   color: var(--ink);
 }
 .desktop .lounge .hardwareStrip > span {
+  min-width: 0;
   padding: 0;
   border: 0;
+  overflow-wrap: anywhere;
 }
 .desktop .lounge .hardwareStrip > svg {
   display: block;

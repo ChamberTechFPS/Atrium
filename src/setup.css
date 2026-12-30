@@ -524,3 +524,46 @@
     padding-top: 16px;
   }
 }
+/* Narrower than the window can get by itself: the app is zoomed in, so everything is one column. */
+@media (max-width: 800px) {
+  .wizard {
+    padding-inline: 24px;
+  }
+  .wizHeader {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+  .wizHeader > .text {
+    margin-left: auto;
+  }
+  .wizHeader ol {
+    order: 1;
+    flex-wrap: wrap;
+    gap: 4px 22px;
+    width: 100%;
+  }
+  .wizLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+  /* The questions come first, so nobody has to scroll past the hardware on every step. */
+  .rig {
+    position: static;
+    order: 1;
+  }
+  .rigHead {
+    height: 110px;
+  }
+  .questions .answer:not(.gameDetect) {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+  .symptoms [role="group"],
+  .presets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wizActions {
+    flex-wrap: wrap;
+  }
+}
