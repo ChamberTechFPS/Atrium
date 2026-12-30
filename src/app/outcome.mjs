@@ -63,7 +63,11 @@ export function applyOutcome({ items, session, warnings }) {
   // Each unverified row already explains itself, so drop the warning that repeats it.
   const repeated = (/** @type {string} */ warning) =>
     unverified.some(
-      (row) => warning.includes(row.name) || row.detail.includes(warning),
+      (row) =>
+        warning.includes(row.name) ||
+        row.detail.includes(warning) ||
+        // A game's warning is the same sentence with the game's name in front.
+        warning.endsWith(row.detail),
     );
   return {
     kind: "apply",
