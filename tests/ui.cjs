@@ -85,6 +85,8 @@ async function openApp(browser, errors) {
   });
   await page.addInitScript((fixture) => {
     window.isTauri = true;
+    const start = JSON.parse(sessionStorage.start ?? "{}");
+    window.failScan = start.fail;
     window.example = fixture;
     // A new PC with two mistakes people really make: 60 Hz on a 240 Hz monitor, and XMP off.
     const stick = (slot) => ({
@@ -121,6 +123,8 @@ async function openApp(browser, errors) {
     window.__TAURI_INTERNALS__ = {
       transformCallback: () => 0,
       invoke: async (cmd, args) => {
+        if (cmd === "scan" && start.scan)
+          await new Promise((done) => setTimeout(done, start.scan));
         if (cmd === "scan" && window.failScan) {
           window.failScan = false;
           throw Error("Test scan failed");
@@ -1358,6 +1362,62 @@ async function playbookFlow(page) {
     await click("Atrium home");
     await home();
     assert.equal(await page.evaluate(() => window.applied), undefined);
+    // How the startup animation ends, watched from before the first render.
+    await page.addInitScript(() => {
+      const seen = (window.arrival = {});
+      new MutationObserver(() => {
+        const cover = document.querySelector(".arrival");
+        if (cover) seen.on ??= performance.now();
+        if (cover?.classList.contains("leaving") && !seen.early)
+          seen.early = {
+            // Too soon for the fade to have finished: it must start from full.
+            opacity: Number(getComputedStyle(cover).opacity),
+            clickable: !cover.contains(document.elementFromPoint(640, 410)),
+            home: !!document.querySelector(".loungeHero"),
+            at: performance.now() - seen.on,
+          };
+        if (!cover && seen.on) seen.off ??= performance.now() - seen.on;
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        attributeFilter: ["class"],
+      });
+    });
+    const start = async (options, ready) => {
+      await page.evaluate((options) => {
+        sessionStorage.start = JSON.stringify(options);
+      }, options);
+      await page.reload();
+      await ready();
+      await page.locator(".arrival").waitFor({ state: "detached" });
+      return page.evaluate(() => window.arrival);
+    };
+    const paused = () =>
+      page.getByRole("heading", { name: "Scan paused" }).waitFor();
+    const normal = await start({}, home);
+    assert.ok(normal.early, "Home was ready but the animation played in full");
+    assert.ok(normal.early.opacity > 0.5, "The animation went without a fade");
+    assert.ok(
+      !normal.early.clickable,
+      "A skip click reached Home during the fade",
+    );
+    assert.ok(normal.early.home && normal.early.at >= 280);
+    // Home arrives while the full fade is running, which must not start over.
+    const late = await start({ scan: 900 }, home);
+    assert.ok(late.off && !late.early);
+    const failed = await start({ fail: true }, paused);
+    assert.ok(failed.off > 1000 && !failed.early);
+    const slow = await start({ scan: 1800 }, home);
+    assert.ok(slow.off < 1700 && !slow.early);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.deepEqual(await start({}, home), {});
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The first run plays in full in front of setup.
+    await page.evaluate(() => localStorage.removeItem("complete"));
+    const firstLaunch = await start({}, () =>
+      page.getByRole("button", { name: "Scan my PC", exact: true }).waitFor(),
+    );
+    assert.ok(firstLaunch.off > 1000 && !firstLaunch.early);
     assert.deepEqual(errors, []);
     console.log("Passed offline fixture UI flow");
   } finally {
