@@ -1,7 +1,7 @@
 //! Local observations for the dashboard. No arbitrary registry or executable paths from IPC.
 //! Every command works in the background: Tauri runs plain ones on the thread that draws the window,
 //! where a slow answer from Windows would freeze it.
-use crate::{catalog, checkup, detect, err, gpu, load, specs, App, R};
+use crate::{catalog, checkup, detect, err, gpu, load, router, specs, App, R};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, fs, path::Path, sync::Mutex, time::Duration};
 use windows_sys::Win32::{
@@ -77,55 +77,10 @@ fn read_telemetry() -> R<Value> {
     }
 }
 
-/// Finds the router and, only when `ATRIUM_GATEWAY` names that same address, times ten pings to it.
-const GATEWAY_SCRIPT: &str = r#"
-$ErrorActionPreference='Stop'
-$r=Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' |
-  Where-Object {$_.NextHop -ne '0.0.0.0'} |
-  Sort-Object {$_.RouteMetric+$_.InterfaceMetric} | Select-Object -First 1
-$ip=[string]$r.NextHop
-if($ip -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'){exit 2}
-$times=@()
-if($env:ATRIUM_GATEWAY -eq $ip){
-  $ping=[System.Net.NetworkInformation.Ping]::new()
-  for($i=0;$i -lt 10;$i++){
-    try{
-      $reply=$ping.Send([System.Net.IPAddress]::Parse($ip),600)
-      if($reply.Status -eq 'Success'){$times+=$reply.RoundtripTime}
-    }catch{}
-    Start-Sleep -Milliseconds 180
-  }
-  $ping.Dispose()
-}
-@{address=$ip;times=$times}|ConvertTo-Json -Compress
-"#;
-
 // Never accept a remote destination. Only the active private IPv4 gateway is eligible.
 #[tauri::command]
 pub async fn gateway(confirm: Option<String>) -> R<Value> {
-    in_background(move || read_gateway(confirm)).await?
-}
-
-fn read_gateway(confirm: Option<String>) -> R<Value> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let root = std::env::var("SystemRoot").map_err(err)?;
-    let powershell = Path::new(&root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    let output = std::process::Command::new(powershell)
-        .creation_flags(CREATE_NO_WINDOW)
-        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
-        .arg(GATEWAY_SCRIPT)
-        .env("ATRIUM_GATEWAY", confirm.as_deref().unwrap_or(""))
-        .output()
-        .map_err(err)?;
-    if !output.status.success() {
-        return Err("Could not identify an active private IPv4 gateway.".into());
-    }
-    let result: Value = serde_json::from_slice(&output.stdout).map_err(err)?;
-    if confirm.is_some() && result["address"].as_str() != confirm.as_deref() {
-        return Err("The gateway changed. Check the address again.".into());
-    }
-    Ok(result)
+    in_background(move || router::check(confirm.as_deref())).await?
 }
 
 const WINDOWS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion";
