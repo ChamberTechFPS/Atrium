@@ -115,6 +115,7 @@ pub struct FileTarget {
     #[serde(default)]
     pub also: Vec<String>,
     pub format: Format,
+    /// Only false passes validation: Atrium doesn't lock files.
     #[serde(default)]
     pub lock: bool,
     pub settings: Vec<Setting>,
@@ -318,6 +319,18 @@ impl Catalog {
                 || g.find.uninstall.as_deref().is_some_and(|s| !is_text(s))
             {
                 return fail("bad find name".into());
+            }
+            // Drafts may name the install folder, but nothing resolves it yet.
+            let mut paths = g
+                .find
+                .paths
+                .iter()
+                .chain(g.files.iter().flat_map(|f| f.paths()));
+            if paths.any(|p| p.starts_with("{install}")) {
+                return fail("{install} paths don't work yet".into());
+            }
+            if g.files.iter().any(|f| f.lock) {
+                return fail("locking a settings file isn't supported".into());
             }
             for p in &g.find.paths {
                 if let Err(e) = check_path(p, false) {
@@ -823,6 +836,28 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    /// Nothing resolves {install} or locks a file yet. Refusing a catalog that needs either beats
+    /// shipping a game that can never be tuned.
+    #[test]
+    fn a_catalog_cannot_ask_for_what_atrium_does_not_do() {
+        let ok = |path: &str, find: &str, lock: bool| {
+            let game: Game = serde_json::from_value(serde_json::json!({
+                "slug": "g", "name": "G", "tile": "G", "launcher": "other",
+                "find": { "paths": [find] },
+                "files": [{ "path": path, "format": "convar", "lock": lock, "settings": [
+                    { "section": null, "key": "k", "value": "1", "label": "l", "why": "w" }
+                ]}]
+            }))
+            .unwrap();
+            let games = vec![game];
+            Catalog { version: 0, games }.validate().is_ok()
+        };
+        assert!(ok("{documents}/G/x.cfg", "{documents}/G", false));
+        assert!(!ok("{install}/cfg/x.cfg", "{documents}/G", false));
+        assert!(!ok("{documents}/G/x.cfg", "{install}/cfg", false));
+        assert!(!ok("{documents}/G/x.cfg", "{documents}/G", true));
     }
 
     #[test]
