@@ -1,6 +1,7 @@
 import { History } from "lucide-react";
 import { Trusted } from "../Trusted";
 import { PageHeader, RouteTabs } from "./PageHeader";
+import { describeProblem } from "./problems.mjs";
 import { SessionList } from "./SessionList";
 import type { Data, Route } from "./types";
 import type { Atrium } from "./useAtrium";
@@ -59,7 +60,42 @@ function Recovery({ app, data }: { app: Atrium; data: Data }) {
           Restore originals
         </button>
       </div>
+      <BlockedChanges app={app} data={data} />
       <SessionList app={app} sessions={data.history} full />
     </>
+  );
+}
+
+/** Changes that would stop an undo, each with the reason and a way past it. */
+function BlockedChanges({ app, data }: { app: Atrium; data: Data }) {
+  if (!data.blocked?.length) return null;
+  return (
+    <section className="blockedChanges" aria-labelledby="blocked-title">
+      <h2 id="blocked-title">Can’t be undone right now</h2>
+      <p>
+        These also stand in the way of older sessions. Fix the cause and rescan,
+        or have Atrium forget the change and leave the setting as it is.
+      </p>
+      <div className="panel record">
+        {data.blocked.map((change) => {
+          const name = app.changeName(change.id);
+          return (
+            <div className="line" key={change.id}>
+              <strong className="grow">{name}</strong>
+              <button
+                aria-label={"Forget this change: " + name}
+                disabled={app.busy}
+                onClick={() => app.open({ kind: "forget", change })}
+              >
+                Forget this change
+              </button>
+              <p className="reason">
+                {describeProblem(change.why, "undo").message}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

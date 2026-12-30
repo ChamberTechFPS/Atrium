@@ -517,16 +517,6 @@ pub fn is_read_only(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.permissions().readonly())
 }
 
-#[allow(clippy::permissions_set_readonly_false)] // Windows read-only attribute; Unix only runs tests
-pub fn set_read_only(path: &Path, read_only: bool) -> io::Result<()> {
-    let mut perms = fs::metadata(path)?.permissions();
-    if perms.readonly() != read_only {
-        perms.set_readonly(read_only);
-        fs::set_permissions(path, perms)?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

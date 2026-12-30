@@ -91,17 +91,19 @@ async fn scan(app: State<'_, App>) -> R<Value> {
     let mut pc = discovery::probe(&app.dir)?;
     discovery::scan_folders(&mut pc, &cat);
     let hw = specs::read();
-    let h = app.history()?;
+    let mut h = app.history()?;
+    h.adopt_keys(&app.dir, &cat);
     let nvidia = games::has_nvidia(&hw);
     let games: Vec<Value> = cat
         .games
         .iter()
         .map(|g| games::rows(g, &pc, nvidia, &h))
         .collect();
-    let windows = system::scan(&hw, &h);
+    let (windows, mut blocked) = system::scan(&hw, &h);
+    blocked.extend(games::blocked(&app.dir, &cat, &pc, &h));
     let notice = app.notice.lock().map_err(err)?.take();
     Ok(
-        json!({"hw":hw,"games":games,"windows":windows,"version":cat.version,"history":h.sessions,"original":h.original.keys().collect::<Vec<_>>(),"notice":notice}),
+        json!({"hw":hw,"games":games,"windows":windows,"version":cat.version,"history":h.sessions,"original":h.original.keys().collect::<Vec<_>>(),"blocked":blocked,"notice":notice}),
     )
 }
 #[tauri::command]
@@ -179,9 +181,18 @@ async fn undo(
         };
         results.push((change, undone));
     }
-    let notes = h.settle(original, results)?;
+    let notes = h.settle(original, results);
     h.save(dir)?;
-    Ok(notes)
+    notes
+}
+
+/// Drop a change that can't be undone from the history. The setting itself stays as it is.
+#[tauri::command]
+async fn forget(app: State<'_, App>, id: String) -> R<()> {
+    let _guard = app.lock.lock().map_err(err)?;
+    let mut h = app.history()?;
+    h.forget(&id)?;
+    h.save(&app.dir)
 }
 
 /// Open the window and stay until it closes. An error is what stopped Atrium from starting.
@@ -192,6 +203,7 @@ fn start() -> R<()> {
             scan,
             apply,
             undo,
+            forget,
             running,
             install,
             apps::playbook_apps,

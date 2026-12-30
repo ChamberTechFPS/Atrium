@@ -71,25 +71,31 @@ fn apply(pc: &impl Windows, vault: &Vault, hw: &Specs, d: &Definition, hash: &st
     pc.write(d, &current, &after)
 }
 
+/// The fingerprint a backup is filed under proves which setting it belongs to and what it held.
+pub(super) fn check(d: &Definition, original: &State, hash: &str) -> R<()> {
+    if fingerprint(&d.id, original) != hash {
+        return Err("The protected backup of this setting is damaged.".into());
+    }
+    Ok(())
+}
+
 fn restore(pc: &impl Windows, vault: &Vault, d: &Definition, hash: &str) -> R<()> {
     let current = pc.read(d)?;
     let original = vault.original(hash)?;
-    if fingerprint(&d.id, &original) != hash {
-        return Err("The protected backup of this setting is damaged.".into());
-    }
-    let target = d.rolled_back(&original, &current)?;
-    if current == target {
-        return Ok(());
-    }
+    check(d, &original, hash)?;
     // Backups from before 0.8 don't say what was written, so assume today's target.
     let wrote = match vault.written(hash) {
         Some(wrote) => wrote,
         None => Some(d.desired(&original)?),
     };
-    if !d.is_mix_of(&current, &[&original, &wrote]) {
-        return Err("This setting changed after Atrium set it, so it was left alone.".into());
+    let undo = d.roll_back(&original, &wrote, &current)?;
+    if current != undo.target {
+        return pc.write(d, &current, &undo.target);
     }
-    pc.write(d, &current, &target)
+    match undo.note {
+        Some(_) => Err("This setting changed after Atrium set it, so it was left alone.".into()),
+        None => Ok(()),
+    }
 }
 
 /// The complete command line of one request: setting IDs and what they held before.

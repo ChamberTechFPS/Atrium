@@ -8,6 +8,7 @@ const data = {
   version: catalog.version,
   history: [],
   original: [],
+  blocked: [],
   hw: {
     device: "desktop",
     cpu: "AMD Ryzen 7 7800X3D",
@@ -285,6 +286,16 @@ async function openApp(browser, errors) {
             );
           else fixture.history.shift();
           return window.undoNotes ?? [];
+        }
+        if (cmd === "forget") {
+          window.forgotten = args.id;
+          const others = ({ id }) => id !== args.id;
+          fixture.blocked = fixture.blocked.filter(others);
+          fixture.original = fixture.original.filter((id) => id !== args.id);
+          for (const session of fixture.history)
+            session.changes = session.changes.filter(others);
+          fixture.history = fixture.history.filter((s) => s.changes.length);
+          return null;
         }
         throw Error(cmd);
       },

@@ -19,7 +19,9 @@ use std::{
 
 const CHANGED: &str = "The settings file changed after the scan. Scan again.";
 const OTHER_FILE: &str =
-    "Recovery is linked to another settings file. Select the original in Games → Library folders.";
+    "Recovery is linked to another settings file. Select the original in Games → Library folders, or forget that change in History.";
+const FILE_GONE: &str =
+    "The settings file Atrium changed is gone, and this one isn't the same file. Forget that change in History to use this one.";
 
 pub fn has_nvidia(hw: &Specs) -> bool {
     hw.gpus
@@ -82,26 +84,35 @@ fn applied(h: &History, slug: &str) -> BTreeMap<String, String> {
     out
 }
 
-/// True when Atrium's backup belongs to another file, such as another Steam account's settings.
-fn linked_elsewhere(h: &History, slug: &str, path: &Path) -> bool {
+/// An error when a change was made to another file than `path`, such as another Steam account's
+/// settings. A file that moved along with its folder is still the same one.
+fn same_file(file: &FileTarget, change: &Change, path: &Path) -> R<()> {
+    let old = Path::new(&change.location);
+    if catalog::same_path(old, path) {
+        return Ok(());
+    }
+    match old.try_exists() {
+        Ok(false) if file.same_below_root(old, path) => Ok(()),
+        Ok(false) => Err(FILE_GONE.into()),
+        _ => Err(OTHER_FILE.into()),
+    }
+}
+
+/// An error when Atrium's backup of this game belongs to another file.
+fn linked_here(h: &History, slug: &str, file: &FileTarget, path: &Path) -> R<()> {
     h.original
         .get(slug)
-        .is_some_and(|c| Path::new(&c.location) != path)
+        .map_or(Ok(()), |change| same_file(file, change, path))
 }
 
 pub fn rows(g: &Game, pc: &Pc, nvidia: bool, h: &History) -> Value {
     let applied = applied(h, &g.slug);
     let file = target(g, pc);
-    let elsewhere = file
-        .as_ref()
-        .is_ok_and(|(_, path)| linked_elsewhere(h, &g.slug, path));
+    let has_file = file.is_ok();
     let data = file
-        .and_then(|(_, path)| {
-            if elsewhere {
-                Err(OTHER_FILE.into())
-            } else {
-                fs::read(path).map_err(file_problem)
-            }
+        .and_then(|(f, path)| {
+            linked_here(h, &g.slug, f, &path)?;
+            fs::read(path).map_err(file_problem)
         })
         .and_then(|bytes| patch::decode(&bytes).map(|(_, text)| text));
     let found = pc.install_location(g).is_some()
@@ -109,8 +120,7 @@ pub fn rows(g: &Game, pc: &Pc, nvidia: bool, h: &History) -> Value {
             .paths
             .iter()
             .any(|p| catalog::expand(p, &pc.roots).is_ok_and(|p| p.exists()))
-        || elsewhere
-        || data.is_ok();
+        || has_file;
     let mut rows = vec![];
     for f in &g.files {
         for s in &f.settings {
@@ -154,9 +164,7 @@ pub fn apply(
     };
     let pc = probe()?;
     let (file, path) = closed_target(&pc)?;
-    if linked_elsewhere(&history, slug, &path) {
-        return Err(OTHER_FILE.into());
-    }
+    linked_here(&history, slug, file, &path)?;
     let old = fs::read(&path).map_err(file_problem)?;
     let (new, keys) = edit(file, &old, &pc, picks, nvidia)?;
     if new == old {
@@ -285,31 +293,81 @@ pub fn undo(dir: &Path, cat: &Catalog, pc: &Pc, change: &Change) -> Undone {
             change.id
         ));
     };
-    match restore(dir, game, pc, change) {
+    if pc.is_running(game) {
+        return Undone::Blocked(format!("{}: Close the game, then undo again.", game.name));
+    }
+    let undone = plan_undo(dir, game, pc, change).and_then(|plan| {
+        if let Some(restored) = plan.restored {
+            put_back(&plan.path, &plan.current, &restored)?;
+        }
+        Ok(plan.note)
+    });
+    match undone {
         Ok(None) => Undone::Restored,
         Ok(Some(note)) => Undone::Kept(format!("{}: {note}", game.name)),
         Err(why) => Undone::Blocked(format!("{}: {why}", game.name)),
     }
 }
 
+/// The games whose changes can't be undone right now. A running game isn't one: it only has to
+/// close first.
+pub fn blocked(dir: &Path, cat: &Catalog, pc: &Pc, h: &History) -> Vec<Value> {
+    h.original
+        .values()
+        .filter(|c| c.is_game())
+        .filter_map(|c| {
+            let game = cat.game(&c.id).ok();
+            let why = match game {
+                Some(game) => h
+                    .changes_of(&c.id)
+                    .find_map(|c| plan_undo(dir, game, pc, c).err())?,
+                None => {
+                    "This game catalog doesn't cover this game, so its settings stay as they are."
+                        .into()
+                }
+            };
+            let file = game.and_then(|g| g.files.first());
+            let saved = c.keys.iter().flatten().map(|k| {
+                let known = file.and_then(|f| setting(f, k));
+                let name = known.map_or(&k.key, |s| &s.label);
+                let before = k.before.as_deref().unwrap_or("not set");
+                let shown = known.and_then(|s| s.values.get(before));
+                format!("{name}: {}", shown.map_or(before, String::as_str))
+            });
+            Some(c.blocked(&why, saved.collect()))
+        })
+        .collect()
+}
+
+/// What undo does to a game's file.
+struct Plan {
+    path: PathBuf,
+    current: Vec<u8>,
+    /// None when there is nothing to write.
+    restored: Option<Vec<u8>>,
+    /// What was kept.
+    note: Option<String>,
+}
+
 /// When only Atrium changed the file, put back every byte of the backup. Otherwise put back each
 /// value that is still the one Atrium wrote, leave the rest alone and say what was kept.
-fn restore(dir: &Path, game: &Game, pc: &Pc, change: &Change) -> R<Option<String>> {
-    if pc.is_running(game) {
-        return Err("Close the game, then undo again.".into());
-    }
+fn plan_undo(dir: &Path, game: &Game, pc: &Pc, change: &Change) -> R<Plan> {
     let (file, path) = target(game, pc)?;
-    if path != Path::new(&change.location) {
-        return Err(OTHER_FILE.into());
-    }
+    same_file(file, change, &path)?;
     let current = fs::read(&path).map_err(file_problem)?;
     let name = change
         .before
         .as_deref()
         .ok_or("The saved backup is missing.")?;
     let backup = history::read_backup(dir, name)?;
+    let plan = |restored: Vec<u8>, note| Plan {
+        restored: (restored != current).then_some(restored),
+        path: path.clone(),
+        current: current.clone(),
+        note,
+    };
     if current == backup {
-        return Ok(None);
+        return Ok(plan(backup, None));
     }
     let Some(keys) = &change.keys else {
         if digest(&current) != change.after {
@@ -319,19 +377,16 @@ fn restore(dir: &Path, game: &Game, pc: &Pc, change: &Change) -> R<Option<String
                 path.display()
             ));
         }
-        return put_back(&path, &current, &backup).map(|_| None);
+        return Ok(plan(backup, None));
     };
     if rewrite(file, &backup, keys).as_ref() == Some(&current) {
-        return put_back(&path, &current, &backup).map(|_| None);
+        return Ok(plan(backup, None));
     }
     let (encoding, text) = patch::decode(&current)?;
     let (text, kept) = engine::undo(file.format, &text, keys)?;
     let restored = patch::encode(encoding, &text);
-    if restored != current {
-        put_back(&path, &current, &restored)?;
-    }
     let names: Vec<_> = kept.iter().map(|k| label(file, k)).collect();
-    Ok(match names.len() {
+    let note = match names.len() {
         0 => None,
         n if n == keys.len() => Some(format!(
             "Kept the newer {}, so there was nothing to put back.",
@@ -341,7 +396,8 @@ fn restore(dir: &Path, game: &Game, pc: &Pc, change: &Change) -> R<Option<String
             "Kept the newer {}. Everything else is back.",
             list(&names)
         )),
-    })
+    };
+    Ok(plan(restored, note))
 }
 
 /// The file Atrium would have written over `backup`. None when these edits didn't start from it.
@@ -413,6 +469,8 @@ mod tests {
     /// Fortnite's settings file and Atrium's data in a folder of their own.
     struct Sandbox {
         dir: PathBuf,
+        /// Where Windows says local app data is.
+        root: PathBuf,
         file: PathBuf,
         catalog: Catalog,
     }
@@ -425,11 +483,16 @@ mod tests {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(&file, bytes).unwrap();
             let catalog = bundled().unwrap();
-            Self { dir, file, catalog }
+            Self {
+                root: dir.clone(),
+                dir,
+                file,
+                catalog,
+            }
         }
         fn pc(&self, running: bool) -> Pc {
             let mut pc = Pc::default();
-            pc.roots.insert("localappdata", self.dir.clone());
+            pc.roots.insert("localappdata", self.root.clone());
             if running {
                 let process = &self.catalog.game("fortnite").unwrap().process[0];
                 pc.running.insert(process.to_lowercase());
@@ -655,6 +718,104 @@ mod tests {
             Err(why.into())
         );
         assert_eq!(journal.sessions.len(), 1);
+        assert_eq!(game.undo(false, None), Ok(vec![]));
+        assert_eq!(game.text(), SETTINGS);
+    }
+
+    /// Windows moves Documents when OneDrive starts to back it up, and the game's file with it.
+    #[test]
+    fn a_settings_file_that_moved_can_still_be_undone_and_tuned() {
+        let mut game = Sandbox::new("moved", SETTINGS);
+        game.apply(&[(SHADOWS, "3", "0")]).unwrap();
+        let moved = game.dir.join("OneDrive");
+        fs::create_dir(&moved).unwrap();
+        fs::rename(game.dir.join("FortniteGame"), moved.join("FortniteGame")).unwrap();
+        game.root = moved.clone();
+        game.file = moved.join("FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini");
+        let fortnite = game.catalog.game("fortnite").unwrap();
+        let shown = rows(fortnite, &game.pc(false), true, &game.journal());
+        assert_eq!(shown["issue"], Value::Null);
+        // A new change and both ways to undo reach the file where it is now.
+        assert_eq!(game.apply(&[(VSYNC, "True", "False")]), Ok(vec![]));
+        assert_eq!(game.undo(false, None), Ok(vec![]));
+        game.play("MasterVolume=1.000000", "MasterVolume=0.350000");
+        assert_eq!(game.undo(true, None), Ok(vec![]));
+        let expected = SETTINGS.replace("MasterVolume=1.000000", "MasterVolume=0.350000");
+        assert_eq!(game.text(), expected);
+        assert!(game.journal().original.is_empty());
+    }
+
+    #[test]
+    fn the_original_file_wins_while_it_exists() {
+        let mut game = Sandbox::new("two-files", SETTINGS);
+        game.apply(&[(SHADOWS, "3", "0")]).unwrap();
+        let written = game.text();
+        let other = game.dir.join("other");
+        let file = other.join("FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, &written).unwrap();
+        assert!(blocked(&game.dir, &game.catalog, &game.pc(true), &game.journal()).is_empty());
+        game.root = other;
+        assert!(game.undo(true, None).is_err());
+        assert!(game.apply(&[(VSYNC, "True", "False")]).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), written);
+        assert_eq!(game.text(), written);
+        // The scan names the saved value, and forgetting it makes the other file usable.
+        let mut journal = game.journal();
+        let blocked = blocked(&game.dir, &game.catalog, &game.pc(false), &journal);
+        assert_eq!(blocked[0]["saved"], json!(["Shadows: Epic"]));
+        assert!(blocked[0]["why"].as_str().unwrap().contains("in History"));
+        journal.forget("fortnite").unwrap();
+        journal.save(&game.dir).unwrap();
+        assert_eq!(game.apply(&[(VSYNC, "True", "False")]), Ok(vec![]));
+        assert!(fs::read_to_string(file)
+            .unwrap()
+            .contains("bUseVSync=False"));
+        assert_eq!(game.text(), written);
+    }
+
+    #[test]
+    fn a_deleted_steam_account_never_lends_its_values_to_another() {
+        let dir = std::env::temp_dir().join(format!("atrium-games-steam-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let of = |id: u32| dir.join(format!("userdata/{id}/730/local/cfg/cs2_video.txt"));
+        for id in [101, 102] {
+            fs::create_dir_all(of(id).parent().unwrap()).unwrap();
+            fs::write(
+                of(id),
+                "\"video.cfg\"\n{\n\t\"setting.mat_vsync\"\t\t\"0\"\n}\n",
+            )
+            .unwrap();
+        }
+        let edit = KeyEdit {
+            section: None,
+            key: "setting.mat_vsync".into(),
+            before: Some("1".into()),
+            after: "0".into(),
+        };
+        let backup = history::back_up(&dir, b"whatever 101 had").unwrap();
+        let change = Change::game("cs2", &of(101), backup, b"", vec![edit]);
+        fs::remove_dir_all(dir.join("userdata/101")).unwrap();
+        let mut pc = Pc::default();
+        pc.steam_libraries.push(dir.clone());
+        let before = fs::read(of(102)).unwrap();
+        let undone = super::undo(&dir, &bundled().unwrap(), &pc, &change);
+        assert_eq!(
+            undone,
+            Undone::Blocked(format!("Counter-Strike 2: {FILE_GONE}"))
+        );
+        assert_eq!(fs::read(of(102)).unwrap(), before);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn letter_case_does_not_make_another_file() {
+        let mut game = Sandbox::new("letter-case", SETTINGS);
+        game.apply(&[(SHADOWS, "3", "0")]).unwrap();
+        game.root = PathBuf::from(game.dir.to_string_lossy().to_uppercase());
+        let fortnite = game.catalog.game("fortnite").unwrap();
+        let shown = rows(fortnite, &game.pc(false), true, &game.journal());
+        assert_eq!(shown["issue"], Value::Null);
         assert_eq!(game.undo(false, None), Ok(vec![]));
         assert_eq!(game.text(), SETTINGS);
     }

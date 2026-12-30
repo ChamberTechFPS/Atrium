@@ -358,6 +358,21 @@ export function useAtrium() {
       setOutcome(undoOutcome({ restored, notes }));
     });
   }
+  /** What to call a changed setting or game. A newer or older version may not know it. */
+  const changeName = (id: string) =>
+    windowsCatalog[id]?.name ?? games.find((g) => g.slug === id)?.name ?? id;
+  /** Takes a change that can't be undone out of the history. Nothing on the PC changes. */
+  async function forget(id: string) {
+    const name = changeName(id);
+    setDialog(undefined);
+    await run("forget", async () => {
+      await invoke("forget", { id });
+      await scan();
+      setNotice({
+        message: `Atrium forgot its change to ${name}. The setting stays as it is now.`,
+      });
+    });
+  }
 
   function setMode(key: string, mode: string) {
     const copy = profiles.setMode(key, mode);
@@ -609,6 +624,8 @@ export function useAtrium() {
     apply,
     undo,
     undoSubjects,
+    changeName,
+    forget,
     installCatalog,
     updates,
     checkForUpdates,

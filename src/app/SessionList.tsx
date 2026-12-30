@@ -19,12 +19,15 @@ function ChangeRow({
   session,
   row,
   undo,
+  restore,
 }: {
   app: Atrium;
   session: Session;
   row: ReportRow;
   /** What to undo to take back only this row, if that is possible. */
   undo?: string;
+  /** Whether the value from before Atrium's first change can come back from here. */
+  restore?: boolean;
 }) {
   const setting = windowsCatalog[row.id];
   const change = session.changes.find((c) => c.id === row.id);
@@ -34,9 +37,10 @@ function ChangeRow({
       ? formatValue({ ...setting, id: row.id } as Row, value)
       : (value ?? "Not set");
   const verified = row.status === "Verified";
+  const name = row.label ?? setting?.name ?? row.id;
   return (
     <div className="line">
-      <strong>{row.label ?? setting?.name ?? row.id}</strong>
+      <strong>{name}</strong>
       <span>
         {show(row.before)} → {show(row.after)}
       </span>
@@ -51,6 +55,7 @@ function ChangeRow({
           Undo this change
         </button>
       )}
+      {restore && <RestoreButton app={app} id={row.id} name={name} />}
       {!verified && (
         <p className="reason">{row.detail || explainStatus(row.status)}</p>
       )}
@@ -65,6 +70,27 @@ function ChangeRow({
         />
       )}
     </div>
+  );
+}
+
+/** Puts back what one setting or game held before Atrium first changed it. */
+function RestoreButton({
+  app,
+  id,
+  name,
+}: {
+  app: Atrium;
+  id: string;
+  name: string;
+}) {
+  return (
+    <button
+      aria-label={"Restore original: " + name}
+      disabled={app.busy}
+      onClick={() => app.open({ kind: "undo", target: { restore: [id] } })}
+    >
+      Restore original
+    </button>
   );
 }
 
@@ -102,7 +128,14 @@ export function SessionList({
     );
     return [...new Set(names)].join(" + ");
   };
-  // Only the newest session can be undone in parts. Anything older may have been built on since.
+  // Later sessions may have built on an older one, so from there only the original can come back.
+  const restorable = (session: Session) =>
+    full && session !== sessions[0]
+      ? session.changes
+          .map(({ id }) => id)
+          .filter((id) => app.data?.original.includes(id))
+      : [];
+  // Only the newest session can be undone in parts.
   function undoTarget(session: Session, row: ReportRow) {
     if (!full || session !== sessions[0]) return;
     if (!session.changes.some(({ id }) => id === row.id)) return;
@@ -128,11 +161,21 @@ export function SessionList({
                 session={session}
                 row={row}
                 undo={undoTarget(session, row)}
+                restore={!row.key && restorable(session).includes(row.id)}
               />
             ))
           ) : (
             <p>This older backup has no list of settings.</p>
           )}
+          {/* A game's settings share one file and one original, so they go back together. */}
+          {app.games
+            .filter(({ slug }) => restorable(session).includes(slug))
+            .map(({ slug, name }) => (
+              <div className="line" key={slug}>
+                <strong className="grow">All {name} settings</strong>
+                <RestoreButton app={app} id={slug} name={name} />
+              </div>
+            ))}
         </details>
       ))}
     </div>

@@ -10,6 +10,7 @@ const unfinished = {
   apply:
     "Atrium couldn’t finish applying your changes. Check what is set now, then try again.",
   undo: "Atrium couldn’t finish restoring your settings. Check what is set now, then try again.",
+  forget: "Atrium couldn’t update its change history. Try again.",
   profile: "Atrium couldn’t read that profile. Export it again, then retry.",
   catalog:
     "Atrium couldn’t install that catalog. Download both files again, then retry.",
@@ -96,7 +97,7 @@ const known = [
   ],
   [
     /^Recovery is linked to another settings file/,
-    "The backup belongs to another settings file. Choose the original one in Games → Library folders.",
+    "The backup belongs to another settings file. Choose the original one in Games → Library folders, or forget that change in History.",
   ],
   [
     /^Selected file missing|^Rescan to choose an existing file/,
