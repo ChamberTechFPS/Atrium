@@ -93,9 +93,16 @@ pub fn running_exes() -> HashSet<String> {
     }
 }
 
-/// The primary screen: its mode now, the best it can do, and the graphics adapter behind it.
+/// A screen the desktop is on: its mode now, the best it can do, and the graphics adapter behind it.
 #[derive(Debug, Clone, Default)]
 pub struct Screen {
+    /// The one Windows calls the main display. Most games open on it.
+    pub main: bool,
+    /// The monitor's own name, such as "LG ULTRAGEAR". None when it has none or shares this desktop.
+    pub name: Option<String>,
+    /// Exactly one monitor shows this desktop. False when it is duplicated on another one, and when
+    /// Windows doesn't say.
+    pub one_monitor: bool,
     pub width: u32,
     pub height: u32,
     /// Whole hertz the way monitors are sold: 143.98 reads as 144.
@@ -150,6 +157,18 @@ pub fn screen() -> Option<Screen> {
     #[cfg(not(windows))]
     {
         None
+    }
+}
+
+/// Every screen the desktop is on. Duplicated monitors count as one.
+pub fn screens() -> Vec<Screen> {
+    #[cfg(windows)]
+    {
+        windows::screens()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
     }
 }
 
@@ -281,11 +300,13 @@ mod windows {
     use windows_sys::core::GUID;
     use windows_sys::Win32::Devices::Display::{
         DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
-        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_MODE_INFO,
-        DISPLAYCONFIG_MODE_INFO_TYPE_TARGET, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED,
+        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+        DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_MODE_INFO_TYPE_TARGET,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED,
         DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS,
         DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED, DISPLAYCONFIG_PATH_INFO,
-        DISPLAYCONFIG_SOURCE_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS, QDC_VIRTUAL_REFRESH_RATE_AWARE,
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
+        QDC_VIRTUAL_REFRESH_RATE_AWARE,
     };
     use windows_sys::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
     use windows_sys::Win32::Graphics::Gdi::{
@@ -429,8 +450,17 @@ mod windows {
     }
 
     pub(super) fn screen() -> Option<Screen> {
+        read_screen(&active_devices().find(is_main)?)
+    }
+
+    pub(super) fn screens() -> Vec<Screen> {
+        active_devices()
+            .filter_map(|device| read_screen(&device))
+            .collect()
+    }
+
+    fn read_screen(device: &DISPLAY_DEVICEW) -> Option<Screen> {
         use windows_sys::Win32::Graphics::Gdi::{DM_INTERLACED, ENUM_CURRENT_SETTINGS};
-        let device = primary_device()?;
         let now = mode(&device.DeviceName, ENUM_CURRENT_SETTINGS)?;
         let adapter = Adapter {
             name: text(&device.DeviceString),
@@ -442,7 +472,7 @@ mod windows {
         // Duplicated screens share one desktop. The fastest is the one to compare.
         let refresh = signals
             .iter()
-            .map(|signal| signal.rate)
+            .filter_map(|signal| signal.rate)
             .max()
             .or(listed_rate(now.dmDisplayFrequency));
         let size = |m: &DEVMODEW| (m.dmPelsWidth, m.dmPelsHeight, m.dmBitsPerPel);
@@ -459,7 +489,14 @@ mod windows {
             })
             .flatten()
             .map(|fastest| fastest.max(refresh.unwrap_or(0)));
+        let only = match &signals[..] {
+            [signal] => Some(signal),
+            _ => None,
+        };
         Some(Screen {
+            main: is_main(device),
+            name: only.and_then(|signal| signal.monitor.clone()),
+            one_monitor: only.is_some(),
             width: now.dmPelsWidth,
             height: now.dmPelsHeight,
             refresh,
@@ -472,8 +509,14 @@ mod windows {
     /// Far more than any driver lists; stops the walk if one never says "no more".
     const MOST_MODES: u32 = 8192;
 
-    fn primary_device() -> Option<DISPLAY_DEVICEW> {
+    fn is_main(device: &DISPLAY_DEVICEW) -> bool {
         use windows_sys::Win32::Graphics::Gdi::DISPLAY_DEVICE_PRIMARY_DEVICE;
+        device.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0
+    }
+
+    /// The display outputs that are part of the desktop.
+    fn active_devices() -> impl Iterator<Item = DISPLAY_DEVICEW> {
+        use windows_sys::Win32::Graphics::Gdi::DISPLAY_DEVICE_ATTACHED_TO_DESKTOP;
         (0..)
             .map_while(|i| {
                 // SAFETY: a zeroed DISPLAY_DEVICEW with cb set is the documented way to call this.
@@ -484,7 +527,7 @@ mod windows {
                         .then_some(device)
                 }
             })
-            .find(|device| device.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0)
+            .filter(|device| device.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP != 0)
     }
 
     fn mode(device: &[u16; 32], index: u32) -> Option<DEVMODEW> {
@@ -498,8 +541,10 @@ mod windows {
 
     /// What a screen is really sent.
     struct Signal {
-        rate: u32,
+        rate: Option<u32>,
         built_in: bool,
+        /// The name of the monitor that gets it.
+        monitor: Option<String>,
     }
 
     /// The signal to each screen that shows this desktop. DEVMODE drops the fraction, and on
@@ -514,25 +559,32 @@ mod windows {
         paths
             .iter()
             .filter(|path| source_name(path).is_some_and(|name| text(&name) == text(device)))
-            .filter_map(|path| {
-                // SAFETY: infoType says which half of each union Windows filled in.
-                let rate = unsafe {
-                    let mode = modes.get(path.targetInfo.Anonymous.modeInfoIdx as usize)?;
-                    (mode.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_TARGET)
-                        .then(|| mode.Anonymous.targetMode.targetVideoSignalInfo.vSyncFreq)?
-                };
-                (rate.Numerator > 0 && rate.Denominator > 0).then(|| Signal {
-                    rate: (f64::from(rate.Numerator) / f64::from(rate.Denominator)).round() as u32,
-                    built_in: matches!(
-                        path.targetInfo.outputTechnology,
-                        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL
-                            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS
-                            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
-                            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED
-                    ),
-                })
+            .map(|path| Signal {
+                rate: signal_rate(path, &modes),
+                built_in: matches!(
+                    path.targetInfo.outputTechnology,
+                    DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL
+                        | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS
+                        | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
+                        | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED
+                ),
+                monitor: monitor_name(path),
             })
             .collect()
+    }
+
+    fn signal_rate(
+        path: &DISPLAYCONFIG_PATH_INFO,
+        modes: &[DISPLAYCONFIG_MODE_INFO],
+    ) -> Option<u32> {
+        // SAFETY: infoType says which half of each union Windows filled in.
+        let rate = unsafe {
+            let mode = modes.get(path.targetInfo.Anonymous.modeInfoIdx as usize)?;
+            (mode.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_TARGET)
+                .then(|| mode.Anonymous.targetMode.targetVideoSignalInfo.vSyncFreq)?
+        };
+        (rate.Numerator > 0 && rate.Denominator > 0)
+            .then(|| (f64::from(rate.Numerator) / f64::from(rate.Denominator)).round() as u32)
     }
 
     fn display_paths(
@@ -581,6 +633,21 @@ mod windows {
             (DisplayConfigGetDeviceInfo(&mut request.header) == 0)
                 .then_some(request.viewGdiDeviceName)
         }
+    }
+
+    /// What the monitor at the end of a display path calls itself. Built-in panels often don't.
+    fn monitor_name(path: &DISPLAYCONFIG_PATH_INFO) -> Option<String> {
+        // SAFETY: a zeroed request with its header filled in is the documented way to call this.
+        let name = unsafe {
+            let mut request: DISPLAYCONFIG_TARGET_DEVICE_NAME = std::mem::zeroed();
+            request.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+            request.header.size = std::mem::size_of_val(&request) as u32;
+            request.header.adapterId = path.targetInfo.adapterId;
+            request.header.id = path.targetInfo.id;
+            (DisplayConfigGetDeviceInfo(&mut request.header) == 0)
+                .then(|| text(&request.monitorFriendlyDeviceName))?
+        };
+        Some(name.trim().to_owned()).filter(|name| !name.is_empty())
     }
 
     /// Physical cores, logical processors and performance cores from the CPU's own topology.
@@ -826,6 +893,24 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn the_main_screen_is_one_of_the_screens() {
+        let all = screens();
+        let main: Vec<_> = all.iter().filter(|screen| screen.main).collect();
+        // A build machine may have no screen at all.
+        if let Some(screen) = screen() {
+            assert_eq!(main.len(), 1);
+            assert_eq!(
+                (main[0].width, main[0].height),
+                (screen.width, screen.height)
+            );
+        } else {
+            assert!(main.is_empty());
+        }
+        assert!(all.iter().all(|s| s.one_monitor || s.name.is_none()));
+    }
+
     #[test]
     fn only_a_real_graphics_card_has_a_trusted_mode_list() {
         let card = |id: &str| {
@@ -886,7 +971,8 @@ mod tests {
     #[test]
     #[ignore = "reads this PC"]
     fn probe() {
-        println!("screen: {:#?}", screen());
+        println!("main screen: {:#?}", screen());
+        println!("all screens: {:#?}", screens());
         println!("cores: {:?}", cores());
         println!("filled into games: {:?}", vars(screen(), cores()));
     }

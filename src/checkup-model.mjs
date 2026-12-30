@@ -5,8 +5,8 @@
 /**
  * What the engine's `checkup` command returns. Null means Windows or the firmware didn't say.
  * @typedef {object} Facts
- * @property {{ width: number, height: number, refresh: number | null, maxRefresh: number | null, builtIn: boolean } | null} display
- *   `maxRefresh` is null for virtual and remote screens.
+ * @property {Display | null} display The main screen.
+ * @property {Display[]} otherDisplays The other screens the desktop is on.
  * @property {{ totalGb: number, modules: Stick[], emptySlots: number, channels: { used: number, available: number } | null } | null} memory
  *   Soldered memory counts towards the total but isn't a stick.
  * @property {{ name: string, driverVersion: string | null, driverDate: string | null } | null} gpu
@@ -16,6 +16,17 @@
  * @property {{ memoryIntegrity: boolean | null }} security
  * @property {boolean | null} hags Null when the graphics card doesn't offer it.
  * @property {{ freeGb: number, totalGb: number } | null} storage The drive Windows is on.
+ * @property {boolean | null} restart Windows is waiting for a restart. Match Ready shows it.
+ */
+/**
+ * @typedef {object} Display
+ * @property {string | null} name What the monitor calls itself.
+ * @property {boolean} oneMonitor False when the desktop is duplicated, or when that isn't known.
+ * @property {number} width
+ * @property {number} height
+ * @property {number | null} refresh
+ * @property {number | null} maxRefresh Null for virtual and remote screens.
+ * @property {boolean} builtIn
  */
 /**
  * @typedef {object} Stick
@@ -161,6 +172,59 @@ function refreshRate(pc) {
         how,
         action,
       );
+}
+
+/** @typedef {Display & { refresh: number, maxRefresh: number }} Monitor */
+
+/** One real monitor whose rates mean something. @param {Display | null} display @returns {display is Monitor} */
+const isKnown = (display) =>
+  !!display?.oneMonitor && !!display.refresh && !!display.maxRefresh;
+
+/** @param {Display} display @param {number} others How many screens it could be. */
+function otherName({ name, builtIn }, others) {
+  if (builtIn) return "Your built-in screen";
+  if (name) return "Your " + name;
+  return others === 1 ? "Your second monitor" : "One of your other monitors";
+}
+
+/** Many players have a fast monitor next to a slower one. @param {PC} pc */
+function mainDisplay({ display, otherDisplays }) {
+  const others = otherDisplays.filter(isKnown);
+  if (!isKnown(display) || !others.length) return null;
+  const fastest = others.reduce((best, other) =>
+    other.maxRefresh > best.maxRefresh ? other : best,
+  );
+  // 144 next to 165 makes no difference worth moving a desktop for.
+  if (fastest.maxRefresh / display.maxRefresh <= 1.25) return null;
+  const name = otherName(fastest, otherDisplays.length);
+  return consider(
+    "Your fastest screen isn’t the main one",
+    `Most games open on the main one, which supports up to ${display.maxRefresh} Hz. ${name} supports up to ${fastest.maxRefresh} Hz.`,
+    "If you play on the faster one, select it in the display settings and choose “Make this my main display”. If you play on the main one, leave it.",
+    { label: "Open display settings", settings: "monitors" },
+  );
+}
+
+/** @param {PC} pc */
+function otherRates(pc) {
+  const { otherDisplays } = pc;
+  const slow = otherDisplays
+    .filter(isKnown)
+    .filter(({ refresh, maxRefresh }) => maxRefresh / refresh >= 1.04)
+    .filter(({ builtIn }) => !builtIn || pluggedIn(pc));
+  if (!slow.length) return null;
+  const [{ refresh, maxRefresh }] = slow;
+  const alone = slow.length === 1;
+  return consider(
+    alone
+      ? `${otherName(slow[0], otherDisplays.length)} runs at ${refresh} Hz but supports ${maxRefresh} Hz`
+      : `${slow.length} of your other monitors run below their best rate`,
+    "Games on your main screen don’t need it. A higher rate makes the mouse, scrolling and games on that screen smoother.",
+    alone
+      ? `Open the display settings, select that screen and set the refresh rate to ${maxRefresh} Hz. Leave it if you chose this rate on purpose.`
+      : "Open the display settings, select each screen and raise its refresh rate. Leave them if you chose these rates on purpose.",
+    { label: "Open display settings", settings: "display" },
+  );
 }
 
 /** @param {PC} pc */
@@ -402,6 +466,34 @@ function memoryIntegrity({ security }) {
 }
 
 /**
+ * The scan's hardware with what a light read found since. The same object when nothing changed.
+ * @template {object} T
+ * @param {T} hw
+ * @param {Pick<Facts, "display" | "cards">} facts
+ * @returns {T}
+ */
+export function currentHardware(hw, { display, cards }) {
+  const next = { ...hw };
+  if (display) {
+    const { width, height, refresh } = display;
+    Object.assign(next, { width, height, refresh: refresh ?? 0 });
+  }
+  if (cards.length) Object.assign(next, { gpus: cards });
+  return JSON.stringify(next) === JSON.stringify(hw) ? hw : next;
+}
+/**
+ * @template {{ maxHz: number | null, restart: boolean }} T
+ * @param {T} inventory
+ * @param {Pick<Facts, "display" | "restart">} facts
+ * @returns {T}
+ */
+export const currentInventory = (inventory, { display, restart }) => ({
+  ...inventory,
+  maxHz: display ? display.maxRefresh : inventory.maxHz,
+  restart: restart ?? inventory.restart,
+});
+
+/**
  * Every check, in order of what getting it wrong costs a player.
  * @type {[id: string, check: (pc: PC) => Verdict | null][]}
  */
@@ -409,6 +501,8 @@ const checks = [
   ["display-driver", displayDriver],
   ["display-cable", displayCable],
   ["display-rate", refreshRate],
+  ["main-display", mainDisplay],
+  ["other-rates", otherRates],
   ["power-mode", powerMode],
   ["memory-channels", memoryChannels],
   ["memory-speed", memorySpeed],

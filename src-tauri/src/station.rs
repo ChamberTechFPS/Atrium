@@ -194,7 +194,7 @@ fn drivers() -> BTreeSet<(String, String, &'static str, String)> {
     drivers
 }
 
-fn restart_pending() -> bool {
+pub fn restart_pending() -> bool {
     [
         r"Component Based Servicing\RebootPending",
         r"WindowsUpdate\Auto Update\RebootRequired",

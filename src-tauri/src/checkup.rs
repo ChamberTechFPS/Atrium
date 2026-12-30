@@ -3,14 +3,17 @@
 //! page can say "not checked" instead of guessing. What the facts mean is decided in
 //! `src/checkup.mjs`.
 
-use super::{detect, specs, R};
+use super::{detect, specs, station, R};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, sync::LazyLock};
 
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Facts {
+    /// The main screen.
     display: Option<Display>,
+    /// The other screens the desktop is on.
+    other_displays: Vec<Display>,
     memory: Option<Memory>,
     /// The card behind the screen.
     gpu: Option<Gpu>,
@@ -21,11 +24,16 @@ pub struct Facts {
     /// Hardware-accelerated GPU scheduling. None when no card in this PC supports it.
     hags: Option<bool>,
     storage: Option<Storage>,
+    /// Windows is waiting for a restart. Shown elsewhere, and read here so it stays current.
+    restart: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Display {
+    name: Option<String>,
+    /// False when the desktop is duplicated on another monitor, or when that isn't known.
+    one_monitor: bool,
     width: u32,
     height: u32,
     refresh: Option<u32>,
@@ -89,6 +97,20 @@ struct Storage {
     total_gb: f64,
 }
 
+impl From<detect::Screen> for Display {
+    fn from(screen: detect::Screen) -> Self {
+        Display {
+            name: screen.name,
+            one_monitor: screen.one_monitor,
+            width: screen.width,
+            height: screen.height,
+            refresh: screen.refresh,
+            max_refresh: screen.max_refresh,
+            built_in: screen.built_in,
+        }
+    }
+}
+
 /// Never fails: whatever can't be read is null.
 #[tauri::command]
 pub async fn checkup() -> Facts {
@@ -98,19 +120,16 @@ pub async fn checkup() -> Facts {
 }
 
 fn read() -> Facts {
-    let screen = isolated(detect::screen);
+    let screens = isolated(|| Some(detect::screens())).unwrap_or_default();
+    let (mut main, others): (Vec<_>, Vec<_>) = screens.into_iter().partition(|s| s.main);
+    let screen = main.pop();
     let source = isolated(windows::power_source);
     let cards = isolated(|| Some(specs::gpus())).unwrap_or_default();
     Facts {
         gpu: gpu(screen.as_ref().map(|s| &s.adapter), &cards),
         cards,
-        display: screen.map(|s| Display {
-            width: s.width,
-            height: s.height,
-            refresh: s.refresh,
-            max_refresh: s.max_refresh,
-            built_in: s.built_in,
-        }),
+        display: screen.map(Display::from),
+        other_displays: others.into_iter().map(Display::from).collect(),
         memory: isolated(|| memory(&windows::firmware_tables()?)),
         power: Power {
             source,
@@ -124,6 +143,7 @@ fn read() -> Facts {
             free_gb: gigabytes(free),
             total_gb: gigabytes(total),
         }),
+        restart: isolated(|| Some(station::restart_pending())),
     }
 }
 
@@ -455,8 +475,9 @@ fn structures(tables: &[u8]) -> impl Iterator<Item = Structure<'_>> {
 }
 
 /// The Settings pages the check-up links to. The page sends a name from this list, never an address.
-const PAGES: [(&str, &str); 9] = [
+const PAGES: [(&str, &str); 10] = [
     ("display", "ms-settings:display-advanced"),
+    ("monitors", "ms-settings:display"),
     ("graphics", "ms-settings:display-advancedgraphics"),
     ("power", "ms-settings:powersleep"),
     ("security", "ms-settings:windowsdefender"),
@@ -1147,6 +1168,7 @@ mod tests {
             empty,
             serde_json::json!({
                 "display": null,
+                "otherDisplays": [],
                 "memory": null,
                 "gpu": null,
                 "cards": [],
@@ -1154,6 +1176,7 @@ mod tests {
                 "security": { "memoryIntegrity": null },
                 "hags": null,
                 "storage": null,
+                "restart": null,
             })
         );
     }
