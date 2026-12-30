@@ -18,6 +18,8 @@ rsa = "0.9"
 sha2 = { version = "0.10", features = ["oid"] }
 
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
 winreg = "0.55"
 windows = { version = "0.62", features = [
   "ApplicationModel",

@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod apps;
+mod background;
 mod benchmark;
 mod catalog;
 mod checkup;
@@ -186,6 +187,7 @@ async fn undo(
 /// Open the window and stay until it closes. An error is what stopped Atrium from starting.
 fn start() -> R<()> {
     let app = tauri::Builder::default()
+        .on_window_event(background::follow)
         .invoke_handler(tauri::generate_handler![
             scan,
             apply,
